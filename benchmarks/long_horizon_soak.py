@@ -860,7 +860,7 @@ def clean_guide_output(text: str) -> str:
 
 
 def guide_turn_with_retry(guide: "CloudModel", spreadsheet: dict, msgs: list[dict],
-                          max_tokens: int = 8000, max_attempts: int = 5,
+                          max_tokens: int = 32768, max_attempts: int = 5,
                           cooldown: float = 300.0,
                           label: str = "user turn") -> str:
     """Call the cloud guide, clean the output, and validate it (non-empty, no
@@ -3104,7 +3104,7 @@ class SoakRun:
             t0 = time.time()
             soak_log(f"  auditor: beat {beat['id']} vs DSS state ({self.auditor.model}) ...")
             try:
-                verdict = self.auditor.json_complete(msgs, max_tokens=1600, json_mode=True)
+                verdict = self.auditor.json_complete(msgs, max_tokens=32768, json_mode=True)
             except CloudError as e:
                 soak_log(f"  auditor: beat {beat['id']} call failed: {e}")
                 verdict = {"id": beat["id"], "status": "error", "detail": str(e)}
@@ -3297,7 +3297,7 @@ class SoakRun:
         t0 = time.time()
         soak_log(f"  replan: calling cloud guide ({self.guide.model}) json_mode ...", ts=True)
         try:
-            raw = self.guide.complete(msgs, max_tokens=4000, json_mode=True,
+            raw = self.guide.complete(msgs, max_tokens=32768, json_mode=True,
                                       reasoning_effort="low")
         except CloudError as e:
             # Replan is optional steering — an endpoint failure here keeps the
@@ -3683,7 +3683,7 @@ class SoakRun:
                                     synthetic=bool(getattr(self.args, "synthetic_chat", False)),
                                     memory_key=memory_key)
         try:
-            result = self.judge.json_complete(msgs, max_tokens=8000, json_mode=True)
+            result = self.judge.json_complete(msgs, max_tokens=32768, json_mode=True)
         except CloudError as e:
             print(f"[soak] judge call failed at turn {turn}: {e}")
             return {"error": str(e)}
@@ -3735,7 +3735,7 @@ class SoakRun:
         )
         try:
             result = self.judge.json_complete(
-                msgs, max_tokens=16000, json_mode=True, reasoning_effort="low",
+                msgs, max_tokens=32768, json_mode=True, reasoning_effort="low",
             )
         except CloudError as e:
             print(f"[soak] {scope} overview call failed: {e}")
@@ -3854,7 +3854,7 @@ def _backfill_overview(run_dir: Path, scope: str = "final", checkpoint: int | No
     judge_provider = provider or m_args.get("cloud_provider") or None
     judge_model = model or m_args.get("judge_model") or "deepseek-v4-flash"
     judge = CloudModel(endpoint=judge_endpoint, model=judge_model,
-                       max_tokens=8000, timeout=300,
+                       max_tokens=32768, timeout=300,
                        reasoning_effort="low", fallback_reasoning=False,
                        request_interval=m_args.get("request_interval", 5.0),
                        status_dir=str(live_dir) if live_dir else None, role="judge",
@@ -3875,7 +3875,7 @@ def _backfill_overview(run_dir: Path, scope: str = "final", checkpoint: int | No
                                          memory_key=memory_key, ledger_text=ledger_text)
     try:
         result = judge.json_complete(
-            msgs, max_tokens=16000, json_mode=True, reasoning_effort="low",
+            msgs, max_tokens=32768, json_mode=True, reasoning_effort="low",
         )
     except CloudError as e:
         print(f"[soak] {scope} overview call failed: {e}")
@@ -4053,19 +4053,19 @@ def main() -> int:
         except OSError:
             pass
 
-    guide = CloudModel(endpoint=cloud_endpoint, model=args.guide_model, max_tokens=8000,
+    guide = CloudModel(endpoint=cloud_endpoint, model=args.guide_model, max_tokens=32768,
                        reasoning_effort="low", fallback_reasoning=False,
                        max_empty_retries=args.cloud_empty_retries,
                        empty_cooldown=args.cloud_empty_cooldown,
                        request_interval=args.request_interval,
                        status_dir=live_dir, role="guide", provider=args.cloud_provider)
-    judge = CloudModel(endpoint=cloud_endpoint, model=args.judge_model, max_tokens=8000,
+    judge = CloudModel(endpoint=cloud_endpoint, model=args.judge_model, max_tokens=32768,
                        reasoning_effort="low", fallback_reasoning=False, timeout=300,
                        max_empty_retries=args.cloud_empty_retries,
                        empty_cooldown=args.cloud_empty_cooldown,
                        request_interval=args.request_interval,
                        status_dir=live_dir, role="judge", provider=args.cloud_provider)
-    auditor = CloudModel(endpoint=cloud_endpoint, model=args.auditor_model, max_tokens=1600, timeout=300,
+    auditor = CloudModel(endpoint=cloud_endpoint, model=args.auditor_model, max_tokens=32768, timeout=300,
                           max_empty_retries=args.cloud_empty_retries,
                           empty_cooldown=args.cloud_empty_cooldown,
                           request_interval=args.request_interval,
