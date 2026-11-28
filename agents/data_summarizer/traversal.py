@@ -362,14 +362,15 @@ class DSTraversalMixin:
         if field_def.no_update:
             return
 
-        # 3. Initialize missing data
-        if field_name not in parent_data:
-            self._initialize_field(parent_data, field_name, field_def)
-
+        # 3. Guard non-dict parent (LLM writes null/scalar for dict-of-dataclass fields)
         if not isinstance(parent_data, dict):
             print(f"{_GRAY}Skipping '{full_path}': parent container is "
                   f"{type(parent_data).__name__}, not dict.{_RESET}")
             return
+
+        # 4. Initialize missing data
+        if field_name not in parent_data:
+            self._initialize_field(parent_data, field_name, field_def)
 
         current_value = parent_data[field_name]
         field_type = field_def.type
