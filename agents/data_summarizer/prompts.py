@@ -106,6 +106,28 @@ class DSPromptsMixin:
         # Entity type not tracked in the graph — fail-open
         return True
 
+    def _scene_present_names(self, branch_name: str) -> set[str]:
+        """Entry names physically present in the current scene (for roster marking).
+
+        Distinct from _get_relevance_names (scene cast + graph extras): this is the
+        strict cast, so the select-filter roster can mark who is actually on-stage
+        instead of letting the model default to always-present POV characters.
+        """
+        try:
+            ctx = self.summarizer.last.context[0]
+            scene = ctx.scene_entities
+        except (AttributeError, IndexError, KeyError):
+            return set()
+        if not scene:
+            return set()
+        lower = branch_name.lower()
+        if lower.endswith(".entries"):
+            lower = lower.rsplit(".", 1)[0]
+        for key in (lower, lower.removesuffix("s"), f"{lower}s"):
+            if key in scene:
+                return set(scene[key])
+        return set()
+
     def _build_subject_routing_guide(self, subject_name: str) -> str:
         """Compose a dynamic routing block listing every subject and what belongs in each.
 
@@ -476,8 +498,13 @@ class DSPromptsMixin:
                         if k.startswith("_") or k in rel_names
                     }
             existing_keys = list(branch_data.keys()) if isinstance(branch_data, dict) else []
+            scene_present = self._scene_present_names(item_name)
+            scene_lower = {n.lower() for n in scene_present}
             if existing_keys:
-                branch_list_str = lambda: "\n".join(f"- {k}" for k in existing_keys)
+                branch_list_str = lambda: "\n".join(
+                    f"- {k} (in current scene)" if k.lower() in scene_lower else f"- {k}"
+                    for k in existing_keys
+                )
             else:
                 list_template_key = f"{item_name}_list"
                 if target_schema_or_type and hasattr(target_schema_or_type, "defaults"):

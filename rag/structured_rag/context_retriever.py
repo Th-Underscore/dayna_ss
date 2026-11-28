@@ -82,6 +82,11 @@ class RetrievalContext:
     character_status: dict[str, dict] = field(default_factory=dict)
     character_milestones: dict[str, list[dict]] = field(default_factory=dict)
     relevant_entities: dict[str, dict[str, float]] = field(default_factory=dict)
+    # Strict current-scene cast (who is actually present), keyed by subject name.
+    # Distinct from relevant_entities (scene cast + graph extras): the select-filter
+    # roster marks these so the LLM prefers scene-present entries instead of
+    # defaulting to always-present POV characters.
+    scene_entities: dict[str, set[str]] = field(default_factory=dict)
     # Full stored events (unfiltered) as a separate view from the capped
     # ``events`` render block, so scene-boundary/scene-key consumers never lose
     # far-away archived scenes to the selection cap.
@@ -1628,6 +1633,7 @@ class StoryContextRetriever:
                 print(char["name"], "-", scene_characters)
                 if char["name"] not in scene_characters:
                     scene_characters.append(char["name"])
+        result.scene_entities["characters"] = set(scene_characters)
 
         # Add characters mentioned in context and last messages
         context_to_search = current_context + "\n" + "\n".join(last_x_messages)
@@ -1654,6 +1660,7 @@ class StoryContextRetriever:
             for element in current_scene["now"]["who"].get("elements", []):
                 if isinstance(element, dict) and element.get("name") and element["name"] not in scene_elements:
                     scene_elements.append(element["name"])
+        result.scene_entities["elements"] = set(scene_elements)
 
         # Add elements mentioned in context and last messages
         mentioned_elements = self._extract_entity_names(self._entity_patterns.get("Element", {}), self._entity_alias_maps.get("Element", {}), context_to_search)
@@ -1680,6 +1687,7 @@ class StoryContextRetriever:
                     scene_groups.append(grp["name"])
                 elif isinstance(grp, str) and grp and grp not in scene_groups:
                     scene_groups.append(grp)
+        result.scene_entities["groups"] = set(scene_groups)
 
         # Dedup guards make this a no-op for subjects already fully covered
         # (Character: text+semantic); it adds new signals for the rest.
