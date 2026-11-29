@@ -424,8 +424,17 @@ class DSDiscoveryMixin:
 
         # Derive final key from the LLM's name/title
         final_name = refined.get(key_field, programmatic_name)
-        if not final_name or (placeholder_prefix and final_name.startswith(placeholder_prefix)):
+        if not final_name or (placeholder_prefix and str(final_name).startswith(placeholder_prefix)):
             final_name = programmatic_name
+        # The Scenes template ships its own placeholder title, so the guard above can
+        # still land on a placeholder; fall back to a deterministic unit name rather
+        # than committing "SCENE #N — REPLACE..." as a dict key.
+        if placeholder_prefix and str(final_name).startswith(placeholder_prefix):
+            unit = branch_key[:-1] if branch_key != "scenes" else "scene"
+            numbering = _defaults.get("numbering_field")
+            n = int(current_scene.get(numbering) or 0) if numbering else 0
+            final_name = f"{unit.capitalize()} {n}" if n else final_name
+            refined[key_field] = final_name
 
         # Stamp message node (schema-driven)
         if _defaults.get("stamp_message_node"):
