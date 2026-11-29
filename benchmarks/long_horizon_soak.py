@@ -675,12 +675,14 @@ def _resolve_spreadsheet(raw: str) -> dict:
     return load_spreadsheet(p)
 
 
-def note_window_start(note: dict) -> int:
-    plant = note.get("plant", {}).get("turn")
-    if plant is not None:
-        return int(plant)
-    recall = note.get("recall", {}).get("due")
-    return int(recall) if recall is not None else 0
+# Guide note windows. A note is plantable for a few turns after its plant turn
+# (the guide may need a turn or two to weave it in), then drops out of the
+# timely set. Notes already planted stay only as bounded continuity context:
+# showing the full recall window grows the guide's prompt to 30+ indistinguishable
+# notes by mid-run (recall.due is often 200+ turns out), and the model then
+# pattern-matches onto the evergreen notes instead of planting anything.
+NOTE_PLANT_GRACE = 5
+NOTE_CONTINUITY_DEPTH = 6
 
 
 def note_window_end(note: dict, spread: int = 8) -> int:
@@ -691,15 +693,50 @@ def note_window_end(note: dict, spread: int = 8) -> int:
     return (int(plant) + spread) if plant is not None else 0
 
 
-def notes_visible_at(notes: list[dict], turn: int, guide_style: str, spread: int = 8) -> list[dict]:
-    """Windowed notes for the guide at ``turn`` (plan §5/§6: never full outline)."""
+def note_in_story(note: dict, history: list[list[str]], use_syns: bool = False) -> bool:
+    """True once the note has actually appeared in the story.
+
+    The planting gate uses the primary needle only: a broad synonym ("the ledger")
+    otherwise matches any generic occurrence and the note drops out of the
+    to-plant tier without its real content (Tob Ferren's soot-stained ledger)
+    ever entering the story. The recall probe passes use_syns=True, where a
+    paraphrased echo is a legitimate hit.
+    """
+    story_text = "\n".join(u + "\n" + r for u, r in history).lower()
+    terms = [(note.get("needle") or "").strip()]
+    if use_syns:
+        terms += [str(s) for s in (note.get("needle_syns") or [])]
+    return any(t and t.lower() in story_text for t in terms)
+
+
+def notes_to_plant_at(notes: list[dict], turn: int, history: list[list[str]] | None = None,
+                      grace: int = NOTE_PLANT_GRACE) -> list[dict]:
+    """Notes due for introduction now: planting window open and not yet in the story."""
     out = []
     for note in notes:
-        start = note_window_start(note)
-        end = note_window_end(note, spread)
-        if start <= turn <= end:
-            out.append(note)
+        plant = note.get("plant", {}).get("turn")
+        if plant is None or not int(plant) <= turn <= int(plant) + grace:
+            continue
+        if history is not None and note_in_story(note, history):
+            continue
+        out.append(note)
+    out.sort(key=lambda n: abs(turn - int(n["plant"]["turn"])))
     return out
+
+
+def notes_continuity_at(notes: list[dict], turn: int, history: list[list[str]] | None = None,
+                        depth: int = NOTE_CONTINUITY_DEPTH) -> list[dict]:
+    """Notes already in the story and still inside their recall window — continuity context only."""
+    recent = []
+    for note in notes:
+        plant = note.get("plant", {}).get("turn")
+        if plant is None or int(plant) > turn or turn > note_window_end(note):
+            continue
+        if history is not None and not note_in_story(note, history):
+            continue
+        recent.append(note)
+    recent.sort(key=lambda n: int(n["plant"]["turn"]), reverse=True)
+    return recent[:depth]
 
 
 # ------------------------------------------------------------- engine p1 ---
@@ -963,6 +1000,24 @@ def _first_seen(terms: list[str], history: list[list[str]]) -> int | None:
     return None
 
 
+def beat_entity_names(beat: dict) -> list[str]:
+    """Entity-name candidates for a beat's expectation, across the spreadsheet shapes.
+
+    ``{"name": ...}`` yields that name; ``{"contains": {entity: detail}}`` yields the
+    contains keys. Unknown shapes yield [] (the beat is then always assessable).
+    """
+    expect = beat.get("expect")
+    if not isinstance(expect, dict):
+        return []
+    name = str(expect.get("name", "") or "").strip()
+    if name:
+        return [name]
+    contains = expect.get("contains")
+    if isinstance(contains, dict):
+        return [str(k).strip() for k in contains.keys() if str(k).strip()]
+    return []
+
+
 def memory_answer_key(spreadsheet: dict, history: list[list[str]], grace: int = MEMORY_GRACE_DEFAULT,
                       in_beat_ids: set[str] | None = None) -> dict:
     """What the memory is expected to hold right now, derived in code from the outline + transcript.
@@ -993,9 +1048,9 @@ def memory_answer_key(spreadsheet: dict, history: list[list[str]], grace: int = 
     for b in spreadsheet.get("dss_beats", []) or []:
         if int(b.get("turn", 0) or 0) > last:
             continue
-        name = ((b.get("expect") or {}).get("name") or "").strip()
-        first = _first_seen([name], history) if name else None
-        if name and first is None:
+        names = beat_entity_names(b)
+        first = next((_first_seen([n], history) for n in names if _first_seen([n], history) is not None), None)
+        if names and first is None:
             continue  # the entity has not appeared in the story yet
         if first is not None and last - first < grace:
             pending_beats.append(b["id"])
@@ -1718,12 +1773,15 @@ def beat_precheck(beat: dict, state_dir: Path | None, history: list[list[str]]) 
     Anything else is left to the LLM auditor, which is given the facts.
     """
     expect = beat.get("expect")
-    if not isinstance(expect, dict) or not str(expect.get("name", "")).strip():
+    if not isinstance(expect, dict):
         return None
-    name = str(expect["name"]).strip()
-    if _first_seen([name], history) is None:
+    names = beat_entity_names(beat)
+    if not names:
+        return None
+    name = next((n for n in names if _first_seen([n], history) is not None), None)
+    if name is None:
         return {"decisive": True, "status": "unassessable", "facts": "",
-                "detail": f"Deterministic: '{name}' never appeared in the story, so DSS could not have saved it."}
+                "detail": f"Deterministic: '{names[0]}' never appeared in the story, so DSS could not have saved it."}
     entries = _state_entries(state_dir)
     target = beat.get("subject")
     nn = _norm_name(name)
@@ -1752,9 +1810,11 @@ def beat_precheck(beat: dict, state_dir: Path | None, history: list[list[str]]) 
     subj, key, entry = found
     text = json.dumps(entry, ensure_ascii=False).lower()
     cov, lines = [], []
-    for attr, val in expect.items():
-        if attr == "name":
-            continue
+    contains = expect.get("contains")
+    attr_pairs = list(contains.items()) if isinstance(contains, dict) else [
+        (k, v) for k, v in expect.items() if k != "name"
+    ]
+    for attr, val in attr_pairs:
         toks = re.findall(r"[a-z0-9]{4,}", str(val).lower())
         if not toks:
             continue
@@ -1903,8 +1963,8 @@ Return STRICT JSON only, exactly this shape. Inside each memory_checks item, fil
 }}"""
 
 
-def build_guide_messages(spreadsheet: dict, active_notes: list[dict], recent: list[list[str]],
-                         guide_style: str, memory_summary: str,
+def build_guide_messages(spreadsheet: dict, planting_notes: list[dict], continuity_notes: list[dict],
+                         recent: list[list[str]], guide_style: str, memory_summary: str,
                          plan_view: str = "", greeting: str = "") -> list[dict]:
     chars = spreadsheet["characters"]
     ws = spreadsheet["writing_style"]
@@ -1926,8 +1986,16 @@ def build_guide_messages(spreadsheet: dict, active_notes: list[dict], recent: li
             f"{chars['name1']['name']}'s first turn is the direct response to that greeting — "
             f"same scene, same moment, continuing where it left off."
         )
-    user_parts.append(f"Private outline notes for THIS turn: {json.dumps([{'id': n['id'], 'content': n['content']} for n in active_notes])}"
-                      if active_notes else "No private outline notes for this turn.")
+    user_parts.append(
+        "Notes to introduce THIS turn (weave them in naturally — at most one or two): "
+        + json.dumps([{"id": n["id"], "content": n["content"]} for n in planting_notes])
+        if planting_notes else "No new outline notes are due this turn."
+    )
+    if continuity_notes:
+        user_parts.append(
+            "Continuity context — these are already in the story, do NOT re-introduce them: "
+            + json.dumps([{"id": n["id"], "content": n["content"]} for n in continuity_notes])
+        )
     if plan_view:
         user_parts.append(f"Your current SHORT-TERM PLAN (your own working agenda for the next ~15 exchanges — follow it):\n{plan_view}")
     if memory_summary:
@@ -3342,14 +3410,16 @@ class SoakRun:
         soak_log(1)
 
         # 1. guide writes the user turn
-        active_notes = notes_visible_at(spread["notes"], turn, args.guide_style)
+        planting_notes = notes_to_plant_at(spread["notes"], turn, self.history)
+        continuity_notes = notes_continuity_at(spread["notes"], turn, self.history)
+        notes_in_play = planting_notes + continuity_notes
         state_dir = self._current_state_dir()
         _cloud_t0 = time.time()
         replanned = self._maybe_replan(turn, state_dir)
         memory = self._guide_memory_view(state_dir)
         soak_log(1.5)
-        guide_msgs = build_guide_messages(spread, active_notes, self.history, args.guide_style,
-                                          memory, self._plan_view(),
+        guide_msgs = build_guide_messages(spread, planting_notes, continuity_notes, self.history,
+                                          args.guide_style, memory, self._plan_view(),
                                           greeting=spread.get("greeting", ""))
         user_input = guide_turn_with_retry(
             self.guide, spread, guide_msgs,
@@ -3408,7 +3478,7 @@ class SoakRun:
             retrieval = retrieval_metrics(
                 retrieval_payload, state_dir, list(self.history), user_input,
                 notes=self.spreadsheet.get("notes", []),
-                due_note_ids=self._due_note_ids(turn, active_notes),
+                due_note_ids=self._due_note_ids(turn, notes_in_play),
                 section_types=self._section_types())
         except Exception as e:
             soak_log(f"  retrieval metrics failed: {e}")
@@ -3474,7 +3544,7 @@ class SoakRun:
 
         # 7. judge pass (background worker — merged into result.json when it lands)
         if turn > 0 and args.judge_every and turn % args.judge_every == 0:
-            self._pending_judge.append(self._make_judge_task(turn, active_notes, reply, cur))
+            self._pending_judge.append(self._make_judge_task(turn, notes_in_play, reply, cur))
 
         # 8. DSS-save audit (dss_beats, background worker)
         if args.audit_every or self._beats_due(turn):
@@ -3520,11 +3590,13 @@ class SoakRun:
         schema_parser = SchemaParser(schema_path, include_descriptions=not self.args.no_schema_descriptions)
 
         # guide writes the turn
-        active_notes = notes_visible_at(spread["notes"], turn, self.args.guide_style)
+        planting_notes = notes_to_plant_at(spread["notes"], turn, self.history)
+        continuity_notes = notes_continuity_at(spread["notes"], turn, self.history)
+        notes_in_play = planting_notes + continuity_notes
         memory = self._guide_memory_view(state_dir)
         replanned = self._maybe_replan(turn, state_dir)
-        guide_msgs = build_guide_messages(spread, active_notes, self.history, self.args.guide_style,
-                                          memory, self._plan_view(),
+        guide_msgs = build_guide_messages(spread, planting_notes, continuity_notes, self.history,
+                                          self.args.guide_style, memory, self._plan_view(),
                                           greeting=spread.get("greeting", ""))
         user_input = guide_turn_with_retry(
             self.guide, spread, guide_msgs,
@@ -3608,7 +3680,7 @@ class SoakRun:
 
         # judge + audit run on background workers (merged into result.json when they land)
         if turn > 0 and self.args.judge_every and turn % self.args.judge_every == 0:
-            self._pending_judge.append(self._make_judge_task(turn, active_notes, reply, state_out))
+            self._pending_judge.append(self._make_judge_task(turn, notes_in_play, reply, state_out))
         if self.args.audit_every or self._beats_due(turn):
             task = self._make_audit_task(turn, state_out)
             if task is not None:
