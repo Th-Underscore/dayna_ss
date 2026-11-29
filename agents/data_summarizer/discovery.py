@@ -68,6 +68,26 @@ ADD_NEW_MAX_TOTAL_ENTRIES = 1000
 
 
 class DSDiscoveryMixin:
+    def _scene_exchange_text(self) -> str:
+        """The exchanges since the current scene's start message, as dialogue text.
+
+        Used by the new-entry query so content narrated between scene turns is
+        still offered for minting. Empty when no scene boundary is recorded.
+        """
+        cs = self.all_subjects_data.get("current_scene") or {}
+        start_msg = cs.get("_scene_start_message")
+        history = getattr(self, "real_history", None) or []
+        if not isinstance(start_msg, int) or start_msg <= 0 or not history:
+            return ""
+        start_idx = max(0, (start_msg - 1) // 2)
+        span = [h for h in history[start_idx:] if isinstance(h, (list, tuple)) and len(h) == 2]
+        if not span:
+            return ""
+        try:
+            return self.summarizer.format_dialogue(self.custom_state, [list(h) for h in span])
+        except Exception:
+            return ""
+
     def _detect_and_add_new_entries_to_branch(
         self,
         branch_name: str,
@@ -114,7 +134,12 @@ class DSDiscoveryMixin:
 
         print(f"{_INPUT}Querying for new entries to add to '{branch_name}'...{_RESET}")
 
-        # Step 1: Query for names of new entries
+        # Step 1: Query for names of new entries.
+        # add_new fires on scene turns only, so "the latest exchange" would miss
+        # everything narrated between two scene boundaries; the query therefore
+        # carries the exchanges of the current scene (real_history is the
+        # authoritative one — custom_state's internal history is artificial).
+        scene_exchanges = self._scene_exchange_text()
         subject_name = branch_name.split(".")[0]
         routing_guide = self._build_subject_routing_guide(subject_name)
         query_prompt = self._create_update_prompt(
@@ -124,8 +149,13 @@ class DSDiscoveryMixin:
             prompt_template_str=new_query_template,
             target_schema_or_type=branch_schema_class,
             keys=keys,
+            scene_exchanges=scene_exchanges,
         )
-        query_prompt = f"{routing_guide}\n\n{query_prompt}"
+        if scene_exchanges:
+            query_prompt = (f"{routing_guide}\n\n{query_prompt}\n\n"
+                            f"EXCHANGES OF THE CURRENT SCENE (from its start to now):\n{scene_exchanges}")
+        else:
+            query_prompt = f"{routing_guide}\n\n{query_prompt}"
 
         query_stopping_strings = ["NO", "[]"]
         llm_query_response, stop_reason = self.summarizer.generate_using_tgwui(
