@@ -451,6 +451,20 @@ class DSDiscoveryMixin:
             if key.startswith("_") and temp_data[key] is not None:
                 refined[key] = temp_data[key]
 
+        # A reused title would silently overwrite the earlier entry and orphan its
+        # messages from every scene range; disambiguate the key instead (the title
+        # field keeps what the LLM wrote).
+        if final_name in data:
+            base_name = final_name
+            suffix = 2
+            while f"{base_name} ({suffix})" in data:
+                suffix += 1
+            final_name = f"{base_name} ({suffix})"
+            print(
+                f"{_WARNING}Archive title '{base_name}' already exists; storing as '{final_name}'"
+                f" to avoid overwriting the earlier entry.{_RESET}"
+            )
+
         data[final_name] = refined
         expanded_data = recursive_get(formatted_data.data, keys, default=None)
         if isinstance(expanded_data, dict):
