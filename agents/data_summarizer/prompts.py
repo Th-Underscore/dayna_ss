@@ -87,6 +87,37 @@ class DSPromptsMixin:
 
         return None
 
+    def _other_subject_entries(self, exclude_root: str) -> str:
+        """Entry names tracked in the OTHER DSS subjects, for cross-subject dedup at mint time.
+
+        Each subject's minting query only sees its own roster, so the same entity can be
+        minted twice ("the gate guards" as both a character and a group). Only entry
+        containers are walked: a top-level ``entries`` dict, or one level of nested
+        dict-of-dict containers (events' scenes/beats/...) — singleton subjects are
+        excluded because their values are not all dicts.
+        """
+        lines = []
+        for subj_name, subj in (self.all_subjects_data or {}).items():
+            if subj_name == exclude_root or not isinstance(subj, dict):
+                continue
+            containers = []
+            entries = subj.get("entries")
+            if isinstance(entries, dict):
+                containers.append((subj_name, entries))
+            else:
+                for sub_key, sub_val in subj.items():
+                    if sub_key.startswith("_") or not isinstance(sub_val, dict) or not sub_val:
+                        continue
+                    if all(isinstance(v, dict) for k, v in sub_val.items() if not k.startswith("_")):
+                        containers.append((f"{subj_name}.{sub_key}", sub_val))
+            for label, container in containers:
+                names = [k for k in container if not k.startswith("_")]
+                if names:
+                    lines.append(f"- {label}: " + ", ".join(names[:40]))
+            if len(lines) >= 8:
+                break
+        return "\n".join(lines) or "(nothing tracked in other subjects yet)"
+
     def _branch_has_relevance_presence(self, branch_name: str) -> bool:
         """True if the branch's entity type has at least one entity in
         relevant_entities, or if no relevance data is available (fail-open)."""
@@ -527,6 +558,7 @@ class DSPromptsMixin:
             "example_json": example_json_str,
             "enum_constraints": enum_constraints,
             "branch_list": branch_list_str,
+            "other_branch_lists": lambda: self._other_subject_entries(item_name.split(".")[0]),
             "user_input": self.user_input,
             "output": self.output,
             "exchange": lambda: self.summarizer.format_dialogue(self.custom_state, [[self.user_input, self.output]]),
