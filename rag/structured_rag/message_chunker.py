@@ -542,13 +542,21 @@ Do not include generic terms like "you", "someone", "they". Only include charact
         return results
 
     def delete_message_chunks(self, message_idx: int):
-        """Delete all chunks for a given message index."""
+        """Delete all raw chunks for a given message index.
+
+        Summary nodes share the message_idx with the raw chunks (both granularities are
+        keyed by the same message), so deleting by message_idx alone would erase the
+        per-message summaries that the retrieval context reads back. Only raw chunks are
+        in scope here; summaries are replaced by the summarizer, never by this path.
+        """
         # Get all nodes
         all_nodes = self.index.docstore.docs
 
         # Find nodes to delete
         nodes_to_delete = []
         for node_id, node in all_nodes.items():
+            if node.metadata.get("is_summary"):
+                continue
             if node.metadata["message_idx"] == message_idx:
                 nodes_to_delete.append(node_id)
 

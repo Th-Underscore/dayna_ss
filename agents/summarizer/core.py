@@ -844,6 +844,16 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
             self.log_activity("Messages Summarized", "Message chunks saved", "success")
             pm.done_phase("message_summary")
 
+            # Production parity: raw sentence/quote-level chunks for verbatim retrieval.
+            # script.py stores the user input before generation and the output after
+            # summarization; storing both here keeps every driver (soak, tests) on the same
+            # path instead of depending on the TGWUI entry point. Speaker determination is
+            # deferred for the user message exactly as production does it. Idempotent per
+            # message_idx, so the production calls overwrite rather than duplicate.
+            self.save_message_chunks(user_input, message_idx - 1, current_timestamp_str, do_determine_speakers=False)
+            self.save_message_chunks(output, message_idx, current_timestamp_str)
+            self.update_previous_message_speakers(message_idx)
+
             self._update_chunk_scene_event_metadata(processed_subjects_data)
 
             self.log_activity("Summarization Complete", f"Scene saved at {new_history_path.name}", "success")
