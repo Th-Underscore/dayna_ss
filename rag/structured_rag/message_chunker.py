@@ -578,6 +578,7 @@ Do not include generic terms like "you", "someone", "they". Only include charact
                     id_=node.id_,
                     metadata=new_metadata,
                     # relationships=node.relationships # Preserve relationships if any
+                    embedding=node.embedding,  # re-inserting without it re-embeds on CPU
                 )
                 nodes_to_update.append(updated_node)
                 # node_ids_to_delete_for_update.append(node_id)
@@ -591,6 +592,39 @@ Do not include generic terms like "you", "someone", "they". Only include charact
                 print(f"{_ERROR}Error during post-update operations for message_idx {message_idx}: {e}{_RESET}")
         else:
             print(f"{_HILITE}No nodes found for message_idx {message_idx} to update metadata.{_RESET}")
+
+    def update_nodes_metadata_bulk(
+        self, updates: dict[int, dict[str, Any]], persist_dir: PathLike | None = None
+    ) -> int:
+        """Apply metadata updates to many message indices in ONE docstore pass and persist once.
+
+        Stamping one message_idx at a time walks the whole docstore and re-persists it
+        per index; re-stamping every archival range on every turn therefore costs tens of
+        full docstore writes. Nodes already carrying every requested value are skipped,
+        so an idempotent re-stamp is a walk with no writes. Returns the node count updated.
+        """
+        if not TYPE_CHECKING:
+            TextNode = get_imported_attribute("llama_index.core.schema", "TextNode")
+        wanted = {int(k): v for k, v in updates.items()}
+        touched: list = []
+        for node in self.index.docstore.docs.values():
+            upd = wanted.get(node.metadata.get("message_idx"))
+            if not upd or all(node.metadata.get(k) == v for k, v in upd.items()):
+                continue
+            new_metadata = node.metadata.copy()
+            new_metadata.update(upd)
+            touched.append(
+                TextNode(
+                    text=node.text,
+                    id_=node.id_,
+                    metadata=new_metadata,
+                    embedding=node.embedding,
+                )
+            )
+        if touched:
+            self.index.insert_nodes(touched)
+            self.index.storage_context.persist(persist_dir=str(persist_dir or self.storage_dir))
+        return len(touched)
 
     def process_message(self, message: str, message_idx: int, current_timestamp: str, do_determine_speakers: bool = True) -> list:
         """Process and store a new message. Overwrites existing chunks if message_idx exists."""

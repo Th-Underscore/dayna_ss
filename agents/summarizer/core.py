@@ -672,42 +672,41 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
             persist_dir = context_retriever.history_path / "message_index"
             chunker_instance = context_retriever.chunker
             events_data = processed_subjects_data.get("events", {})
+            pending_stamps: dict[int, dict] = {}
 
-            # Process scenes from the processed events_data
-            for scene_info in get_values(events_data.get("scenes", {})):
-                scene_id = scene_info.get("name")
-                scene_start_node_str = scene_info.get("start", {}).get("_message_node", "")
-                scene_end_node_str = scene_info.get("end", {}).get("_message_node", "")
-
-                if scene_id and scene_start_node_str and scene_end_node_str:
+            # Stamp chunk metadata from every archival container under events (scenes,
+            # beats, offscreen, chapters). Entry identity is the dict key or the title field —
+            # these entries have no "name" field, so a .get("name") lookup silently matched
+            # nothing and no chunk was ever stamped.
+            for container_name, container in (events_data.items() if isinstance(events_data, dict) else []):
+                if container_name.startswith("_") or not isinstance(container, dict):
+                    continue
+                for entry_key, entry_info in container.items():
+                    if not isinstance(entry_info, dict):
+                        continue
+                    entry_id = entry_info.get("title") or str(entry_key)
+                    start_node = (entry_info.get("start") or {}).get("_message_node", "")
+                    end_node = (entry_info.get("end") or {}).get("_message_node", "")
+                    if not (start_node and end_node):
+                        continue
+                    meta_key = "scene_id" if container_name == "scenes" else "event_id"
                     try:
-                        start_msg_idx = int(scene_start_node_str.split("_")[0])
-                        end_msg_idx = int(scene_end_node_str.split("_")[0])
-
+                        start_msg_idx = int(start_node.split("_")[0])
+                        end_msg_idx = int(end_node.split("_")[0])
+                        # Accumulate, then stamp once: the per-index walk persists the
+                        # whole docstore, so re-stamping every archival range on every
+                        # turn costs one full write per message in the story.
                         for msg_idx_to_update in range(start_msg_idx, end_msg_idx + 1):
-                            chunker_instance.update_node_metadata_by_message_idx(
-                                msg_idx_to_update, {"scene_id": scene_id}, persist_dir=persist_dir
-                            )
+                            pending_stamps.setdefault(msg_idx_to_update, {})[meta_key] = entry_id
                     except (ValueError, IndexError) as e:
-                        print(f"{_ERROR}Could not parse message nodes for scene '{scene_id}': {e}{_RESET}")
+                        print(f"{_ERROR}Could not parse message nodes for '{entry_id}': {e}{_RESET}")
 
-            # Process events from the processed events_data
-            for event_info in get_values(events_data.get("events", {})):
-                event_id = event_info.get("name")
-                event_start_node_str = event_info.get("start", {}).get("_message_node", "")
-                event_end_node_str = event_info.get("end", {}).get("_message_node", "")
-
-                if event_id and event_start_node_str and event_end_node_str:
-                    try:
-                        start_msg_idx = int(event_start_node_str.split("_")[0])
-                        end_msg_idx = int(event_end_node_str.split("_")[0])
-
-                        for msg_idx_to_update in range(start_msg_idx, end_msg_idx + 1):
-                            chunker_instance.update_node_metadata_by_message_idx(
-                                msg_idx_to_update, {"event_id": event_id}, persist_dir=persist_dir
-                            )
-                    except (ValueError, IndexError) as e:
-                        print(f"{_ERROR}Could not parse message nodes for event '{event_id}': {e}{_RESET}")
+            if pending_stamps and hasattr(chunker_instance, "update_nodes_metadata_bulk"):
+                updated = chunker_instance.update_nodes_metadata_bulk(pending_stamps, persist_dir=persist_dir)
+                print(
+                    f"{_SUCCESS}Stamped chunk scene/event metadata: {updated} chunk nodes across "
+                    f"{len(pending_stamps)} messages{_RESET}"
+                )
 
         else:
             print(f"{_ERROR}Cannot update scene/event IDs for chunks: Summarizer.last.context not available.{_RESET}")
