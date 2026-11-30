@@ -491,14 +491,6 @@ class DSDiscoveryMixin:
                 pass
         return "1_1_1"
 
-    def _check_force_override(self, numbering_field: str | None) -> bool:
-        """Check if a forced boundary transition was staged (e.g. force_next_chapter)."""
-        if not numbering_field:
-            return False
-        # _chapter_number -> chapter, _arc_number -> arc
-        unit = numbering_field.lstrip("_").removesuffix("_number")
-        return bool(self.summarizer.last and getattr(self.summarizer.last, f"force_next_{unit}", False))
-
     def _handle_check_archive(
         self,
         branch_name: str,
