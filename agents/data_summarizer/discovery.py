@@ -436,11 +436,15 @@ class DSDiscoveryMixin:
             final_name = f"{unit.capitalize()} {n}" if n else final_name
             refined[key_field] = final_name
 
-        # Stamp message node (schema-driven)
+        # Stamp message nodes (schema-driven). `end` is the current message; `start` is the
+        # boundary just after the previous unit's end — the engine knows it and the LLM
+        # never can, and stamping start with the current node collapsed every scene range
+        # to a single message, leaving the anchor hop with nothing to scan.
         if _defaults.get("stamp_message_node"):
             current_message_node = self._resolve_current_message_node()
             if "start" in refined and isinstance(refined["start"], dict):
-                refined["start"]["_message_node"] = current_message_node
+                start_node = self._resolve_boundary_start_node(data, current_scene)
+                refined["start"]["_message_node"] = start_node or current_message_node
 
         # Restore structural fields from the programmatic template (LLM may null or corrupt them)
         for key in temp_data:
@@ -455,6 +459,37 @@ class DSDiscoveryMixin:
         self._new_entry_names.setdefault(branch_name, set()).add(final_name)
         print(f"{_SUCCESS}Archived {branch_key[:-1] if branch_key != 'scenes' else 'scene'} '{final_name}' to '{branch_name}'.{_RESET}")
         return data
+
+    def _resolve_boundary_start_node(self, data: dict, current_scene: dict) -> str | None:
+        """Message node where the unit being archived began.
+
+        Ground truth is the previously archived unit's end node plus one, so ranges chain
+        without gaps (a chapter derives from the last chapter, an arc from the last arc).
+        The first unit in an empty container falls back to the scene's own start tracker,
+        then to the first message.
+        """
+        last_entry = next(
+            (
+                v
+                for k, v in reversed(list(data.items()))
+                if not k.startswith("_") and isinstance(v, dict)
+            ),
+            None,
+        )
+        if last_entry:
+            end_node = (last_entry.get("end") or {}).get("_message_node")
+            if end_node:
+                try:
+                    return f"{int(str(end_node).split('_')[0]) + 1}_1_1"
+                except (ValueError, IndexError):
+                    pass
+        scene_start = current_scene.get("_scene_start_message")
+        if scene_start is not None:
+            try:
+                return f"{int(scene_start)}_1_1"
+            except (ValueError, TypeError):
+                pass
+        return "1_1_1"
 
     def _check_force_override(self, numbering_field: str | None) -> bool:
         """Check if a forced boundary transition was staged (e.g. force_next_chapter)."""
