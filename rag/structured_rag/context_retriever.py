@@ -486,10 +486,10 @@ class StoryContextRetriever:
         against the query context, (2) events of the CURRENT scene (start at/after
         the scene's opening message node), (3) recency fill (freshest remaining)
         up to max_events. Returns the FULL category shape the events format
-        template renders (``{offscreen, scenes, events, chapters, entries}``).
+        template renders (``{offscreen, scenes, events, chapters, beats, entries}``).
         """
         by_cat: dict[str, dict] = {}
-        for bucket in ("offscreen", "scenes", "events", "chapters"):
+        for bucket in ("offscreen", "scenes", "events", "chapters", "beats"):
             bd = self._get_field_value(self.events, "Event", bucket, {}) or {}
             by_cat[bucket] = {k: v for k, v in bd.items() if isinstance(v, dict)} if isinstance(bd, dict) else {}
 

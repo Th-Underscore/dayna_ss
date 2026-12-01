@@ -433,7 +433,12 @@ class DSDiscoveryMixin:
             unit = branch_key[:-1] if branch_key != "scenes" else "scene"
             numbering = _defaults.get("numbering_field")
             n = int(current_scene.get(numbering) or 0) if numbering else 0
-            final_name = f"{unit.capitalize()} {n}" if n else final_name
+            # The counter is absent until the scene-turn stamp runs (population
+            # creates current_scene without it); the branch's own entry count is
+            # then the best available position, and a placeholder is never a key.
+            if not n:
+                n = len([k for k in data if not str(k).startswith("_")]) + 1
+            final_name = f"{unit.capitalize()} {n}"
             refined[key_field] = final_name
 
         # Stamp message nodes (schema-driven). `end` is the current message; `start` is the
