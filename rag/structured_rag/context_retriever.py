@@ -99,6 +99,9 @@ class RetrievalContext:
 # [1] at consecutive checkpoints) underneath the physically-recent beats.
 _RAG_RECENCY_MESSAGES = 15
 _RAG_ANCHOR_COUNT_DEFAULT = 5
+# R10: a query naming >=2 archival units triggers the retrospective scan
+_R10_MIN_UNITS = 2
+_R10_MAX_RANGE = 400
 
 
 class StoryContextRetriever:
@@ -296,6 +299,127 @@ class StoryContextRetriever:
     # descriptively; near-names ("Kael" vs "Kaelan") typically score
     # 0.75-0.82 and are correctly rejected.
     _SEMANTIC_ENTITY_THRESHOLD = 0.85
+
+    _R10_STOP = {"the", "a", "an", "of", "and", "at", "in", "to", "for", "on", "with", "during", "after", "before"}
+    _R10_WORD = re.compile(r"[a-z0-9']+")
+
+    @classmethod
+    def _r10_ngrams(cls, text: str) -> set[tuple[str, ...]]:
+        """2-3 token phrases with >=2 content words: a bare unigram ('trial')
+        matches whole unrelated units, while a phrase ('ashen gate') is a real anchor."""
+        toks = [t for t in cls._R10_WORD.findall(text.casefold()) if len(t) >= 3]
+        grams = set()
+        for n in (2, 3):
+            for i in range(len(toks) - n + 1):
+                g = tuple(toks[i:i + n])
+                if sum(t not in cls._R10_STOP for t in g) >= 2:
+                    grams.add(g)
+        return grams
+
+    def _r10_archival_units(self) -> list[tuple[str, int, int, dict]]:
+        """(name, start_msg, end_msg, entry) for every archival unit with a
+        message range. Containers are discovered from the loaded events/arcs
+        data itself, so new buckets need no code change here."""
+        units: list[tuple[str, int, int, dict]] = []
+        containers = []
+        if isinstance(self.events, dict):
+            containers.extend(v for v in self.events.values() if isinstance(v, dict))
+        arcs = self.arcs.get("entries", self.arcs) if isinstance(self.arcs, dict) else None
+        if isinstance(arcs, dict):
+            containers.append(arcs)
+        for bucket in containers:
+            for name, entry in bucket.items():
+                if str(name).startswith("_") or not isinstance(entry, dict):
+                    continue
+                s = self._r10_node_idx((entry.get("start") or {}).get("_message_node"))
+                e = self._r10_node_idx((entry.get("end") or {}).get("_message_node"))
+                if s is None or e is None:
+                    continue
+                units.append((str(name), s, e, entry))
+        return units
+
+    @staticmethod
+    def _r10_node_idx(node) -> int | None:
+        if not node:
+            return None
+        try:
+            return int(str(node).split("_")[0])
+        except (ValueError, IndexError):
+            return None
+
+    def _r10_anchor_seeds(self, context: str) -> dict[str, set[str]] | None:
+        """Names recovered by reading the message ranges of archival units the
+        query anchors to. Returns {'characters': {...}, 'elements': {...}} or
+        None when the gate (>= _R10_MIN_UNITS resolved units) does not open."""
+        if self.chunker is None:
+            return None
+        try:
+            units = self._r10_archival_units()
+            qg = self._r10_ngrams(context)
+            hits = []
+            for name, s, e, entry in units:
+                aliases = entry.get("aliases") or []
+                if not isinstance(aliases, (list, tuple)):
+                    aliases = []
+                hay = [name, entry.get("title"), entry.get("formal_name"), *aliases]
+                ug = set()
+                for h in hay:
+                    if isinstance(h, str):
+                        ug |= self._r10_ngrams(h)
+                if ug & qg:
+                    hits.append((name, s, e))
+            if len(hits) < _R10_MIN_UNITS:
+                return None
+            lo = min(min(s, e) for _, s, e in hits)
+            hi = max(max(s, e) for _, s, e in hits)
+            if hi - lo > _R10_MAX_RANGE:
+                return None
+            docs = getattr(getattr(self.chunker, "index", None), "docstore", None)
+            nodes = getattr(docs, "docs", {}) if docs is not None else {}
+            text_parts = []
+            for node in nodes.values():
+                # live nodes are TextNode objects; serialized docstores keep the
+                # same data under __data__ -- support both
+                meta = getattr(node, "metadata", None)
+                text = getattr(node, "text", None)
+                if isinstance(node, dict):
+                    meta = meta or (node.get("__data__") or {}).get("metadata")
+                    text = text or (node.get("__data__") or {}).get("text")
+                meta = meta or {}
+                i = meta.get("message_idx")
+                if not isinstance(i, int) or not (lo <= i <= hi):
+                    continue
+                if meta.get("is_summary"):
+                    continue
+                if text:
+                    text_parts.append(str(text))
+            if not text_parts:
+                return None
+            text = "\n".join(text_parts)
+            found: dict[str, set[str]] = {"characters": set(), "elements": set()}
+            for subj in ("Character", "Element"):
+                names = self._extract_entity_names(
+                    self._entity_patterns.get(subj, {}),
+                    self._entity_alias_maps.get(subj, {}),
+                    text,
+                )
+                if names:
+                    found["characters" if subj == "Character" else "elements"].update(names)
+            for subj, already in (("Character", found["characters"]), ("Element", found["elements"])):
+                pool = list(self._get_entries(
+                    self.characters if subj == "Character" else self.elements, subj
+                ).keys())
+                extra = self._semantic_entity_fallback(text, already, pool)
+                if extra:
+                    found["characters" if subj == "Character" else "elements"].update(extra)
+            found = {k: v for k, v in found.items() if v}
+            if not found:
+                return None
+            print(f"{_DEBUG}R10 retrospective: {len(hits)} units anchored, range {lo}-{hi}, +{ {k: len(v) for k, v in found.items()} }{_RESET}")
+            return found
+        except Exception as e:
+            print(f"{_WARNING}R10 retrospective scan failed ({type(e).__name__}: {e}); skipping{_RESET}")
+            return None
 
     def _semantic_entity_fallback(
         self, text: str, known_names: set[str], all_names: list[str],
@@ -1727,6 +1851,14 @@ class StoryContextRetriever:
             print(f"{_DEBUG}scene_elements to look up: {scene_elements}{_RESET}")
             print(f"{_DEBUG}self.characters keys: {list(self.characters.keys()) if self.characters else 'empty'}{_RESET}")
 
+            _r10 = self._r10_anchor_seeds(context_to_search)
+            if _r10:
+                for c in _r10.get("characters", ()):  # seeds join the base set, so the
+                    if c not in scene_characters:      # graph traversal starts from them
+                        scene_characters.append(c)
+                for e in _r10.get("elements", ()):
+                    if e not in scene_elements:
+                        scene_elements.append(e)
             initial_entities = {"Character": set(scene_characters), "Element": set(scene_elements)}
             all_data = {
                 "Character": self.characters,
