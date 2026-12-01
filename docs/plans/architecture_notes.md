@@ -225,9 +225,8 @@ A/B smoke, same seed, current vs scene-stable:
   at commit would close a whole error class (with the `str item assignment` family).
 - **R0 retrieval eval (retrieval_plan.md)** remains unbuilt and gates all threshold tuning
   (two-tier Tier-2 sizing, decay weights, re_traverse). Replay-only, no LLM, minutes per run.
-- **Knowledge stance rendering (quality 4.2 Consumption):** per-stance view
-  (`knows: A, B | suspects: C | unaware: D`) computed in code from edges + scene cast — the
-  uncollected epistemics payoff; knowledge currently renders flat. Zero LLM cost.
+- **Knowledge stance rendering (quality 4.2 Consumption):** flat per-stance lines shipped 2026-12-01 (`- slug: stance` lines in the character block, 12/16 populated); the grouped per-stance view (`knows: A, B | suspects: C | unaware: D`) over scene cast remains the uncollected payoff. Zero LLM cost.
+- **Per-turn O(N) work is a standing hazard class** (found in the s610 timing analysis, 2026-12-01): a non-scene turn cost ~235s, ~half of it non-LLM inside `summarize_latest_state`. The chunk-metadata stamping pass re-stamped every archival range every turn with a full docstore persist per message (~98s/turn, O(story length)) — fixed by bulk stamping with no-op skipping (`88dd9d71`), but the retrieval context is also built twice per turn (`generate_instr_prompt` + `prepare_context`, ~10–15s). Any new per-turn subsystem needs a scaling check against story length, not just turn-1 cost.
 - **Scene `end._message_node` stamp gap:** the post-apply stamp in `generate()` does not fire for
   `check_archive`-created scenes (`_archive_boundary_entry` path). Minor consistency gap.
 - **Population wrapper-vs-individual mismatch** (todo.md AI notes): still open, Options A/B/C

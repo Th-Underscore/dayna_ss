@@ -1,6 +1,6 @@
 # DAYNA DSS — Project State & Session Handoff
 
-*Hub doc for cross-session continuity. Last updated: 2026-08-25.*
+*Hub doc for cross-session continuity. Last updated: 2026-12-01.*
 
 Durable engine facts live in agent memory (magic-context); run-level forensics live in
 `soak_optimization_plan.md` and `long_horizon_soak_plan.md`; this file holds **current position**,
@@ -8,74 +8,31 @@ the **decisions ledger**, the **sequenced queue**, and anything that exists only
 
 ---
 
-## Current position (2026-08-25, evening)
+## Current position (2026-12-01, seed 610 era)
 
-- Aggregation-unit fixes (§33) are now **live-validated** (§34): budget splits, content-bearing gate
-  (LLM YES on a real span digest), list-chapter rendering all confirmed working — and the smoke caught a
-  real bug the hermetic tests missed: boundary archives were never persisted to disk (fixed + regression-
-  tested). Same session: dead NEXT CHAPTER:/NEXT ARC: prefixes fixed via persistent_ui_state staging;
-  cloud_client endpoint flipped to OpenRouter; **cadence profiles shipped** (`--cadence-profile`).
-- Canon Synopsis P0 **design doc written pre-code**: docs/plans/canon_synopsis_p0.md (home =
-  general_info.synopsis; regenerate-from-inputs at each archive; render-time staleness demotion). Next
-  step is implementation against that design.
-- Engine stabilized after the T4 package refactor (five casualty classes swept) and the aggregation-unit
-  fixes (soak_optimization_plan.md §33): Chapters/Arcs archival chain is now functional end-to-end — real span math, content-bearing gates (span digests), list-branch add_new, duplicate-trigger removal.
-- Unit semantics encoded in gate + transition templates: SCENE = one continuous stretch
-  (action/tone/cast-presence/setting shifts start a new one); CHAPTER = TV episode / few GN chapters; ARC = TV season / few GN volumes.
-- Latest baseline: `cyberpunk_thriller__4e29a512` — 40 turns, **3.5/5 under the new calibration ladder**, flaws fully root-caused (memory #221). Best prior run: `fantasy_epic__551bcf41` 4.0/5.
-- Cloud stack migrated to **OpenRouter** (`stealth/ox-alpha` trio; cloud_client default flipped 2026-08-25);
-  local server currently Qwen3.6-35B-A3B-abliterated-AWQ (27B Queen config in `CMD_FLAGS_2.txt`).
-- Default test configuration: Type 2 Mode B — `--schema-type 2 --message-mode rolling
-  --retrieval-placement system --rolling-summaries 20`. Standing rule: rendered context < 40k tokens.
+- Local model: `G4-MeroMero-26B-A4B-it-uncensored-heretic-NVFP4-W4ATTN-AWQ` (`tmp.sh`, seed tracked there). Cloud guide/judge on the router (`:5007`), judge `max_tokens` 32768.
+- **Retrieval substrate shipped and validated** (s605–s610): verbatim message chunks stored in every driver, scene/event ids stamped onto chunks, scene ranges derived from the previous boundary (spans are the real 3-6 messages, chained), duplicate archive titles disambiguated, placeholder keys never committed. R10's prerequisites are all live.
+- **Character/epistemic fields shipped**: values, goals and the `plan` KnowledgeItem type populate (16/16 characters by s610), `knows` renders as flat stance lines, beats now reach the writer (retrieval buckets), and the format templates render every populated schema field — audited by the hermetic suite `scripts/selftest_format_render.py`.
+- **Archival is hierarchical**: `on_{unit}_archived` triggers make arc archival wait for a chapter, scene ranges are inclusive off-by-one correct, counters/tracking fields are engine-managed underscore fields invisible to the LLM.
+- **Perf**: the s610 analysis attributed a non-scene turn at ~235s — DSS phase ~186s of which ~98s was non-LLM. Root causes found: a per-turn O(story length) docstore persist storm in chunk stamping (fixed in bulk, `88dd9d71`) and duplicate retrieval per turn (~10-15s, open). Next big levers are the scene-stable prefix and async DSS (`architecture_notes.md`, `async_dss.md`).
+- Open decisions: Policy A (permissive minting of unnamed presences) vs Policy B (strict minting + R10 retrieval); the Prefix-A rebuild trigger (recommendation: scene boundary).
 
 ## Decisions ledger
 
-1. **Unit cadence numbers are calibration, not truth** (2026-08-25). Unit lengths are goal-relative
-   (D&D-campaign framing): scene/chapter/arc size depends on the campaign's intended scope. The
-   schema's current numbers (chapter 4–8 scenes / hard 10; arc 3–6 chapters / hard 12) are one
-   profile chosen low because test runs only produce ~7–10 scenes total — at true scale a 40-turn
-   run is barely one episode.
-2. **Machinery ≠ judgment.** Aggregation machinery (span math, archival chaining, caps, rendering)
-   is scale-free and verifiable hermetically at any cadence. Boundary *judgment* ("is this a
-   complete episode?") is only meaningful at realistic scale. Numeric bounds stay in prompts as
-   anti-drift guardrails but become config-declared.
-3. **Cadence profiles** (BUILT 2026-08-25): named profiles selectable via config/harness flags —
-   `compressed` (schema numbers: chapter 4–8 scenes / hard 10; arc 2–5 chapters / hard 8) vs `campaign`
-   (chapter ≈ 15–40 scenes; arc ≈ 8–24 chapters; true-scale deployments). Same engine/templates;
-   pure plumbing via UNIT_CADENCE_PROFILES + `summarizer.config["cadence_profile"]`.
-4. **Test ladder** (the reconciliation of small spreadsheets with true-scale targets):
-   - Tier 1 — hermetic stress: script 300–500 turn-cycles, assert archives chain, caps hold,
-     render bounded, no O(N²) resurgence. Free, no GPU.
-   - Tier 2 — single 100-turn live run on the compressed profile. Requires **Canon Synopsis P0
-     first** (render pressure valve; elements hit 173KB by t40).
-   - Tier 3 — chained-session campaigns: resolved-state export/import makes each ~40-turn soak one
-     "session" (D&D model). Chain 4–6 sessions to reach 160–240 effective turns; notes planted in
-     session 1 come due in session 3; arcs fire at campaign cadence. Production campaigns ARE
-     multi-session, so this tests the real usage pattern instead of an artificial marathon.
-5. **Spreadsheet implication**: don't bloat single sheets to 100 notes — distribute notes across
-   chained sessions (cheaper per run, tests cross-session retention).
-6. **P0 order**: Canon Synopsis BEFORE Epistemics — the pressure valve precedes features that add
-   rendered content, and the synopsis settles the render shape (closed-arc entities demoted to
-   roster lines) that secrets rendering composes with.
-7. **`[[...]]` inline user-steering directives**: worthwhile guide-side steering feature
-   (structured version of parked P3 beat-steering; addresses guide thread-abandonment like the
-   drone failure). Not required for 100-turn validity; schedule after canon synopsis.
-8. **Engine-native spreadsheet/planning system**: PARKED until good 100-turn results — a persistent
-   planner on top of a repetition-prone director just hides loops better.
-9. **Judge calibration ladder shipped** (long_horizon_soak_plan.md §28): never compare judge scores
-   across cloud-model generations; each judge model is its own scale.
+1. **Unit cadence numbers are calibration, not truth** (2026-08-25). Unit lengths are goal-relative (D&D-campaign framing): scene/chapter/arc size depends on the campaign's intended scope. The schema's current numbers (chapter 4–8 scenes / hard 10; arc 3–6 chapters / hard 12) are one profile chosen low because test runs only produce ~7–10 scenes total — at true scale a 40-turn run is barely one episode.
+2. **Machinery ≠ judgment.** Aggregation machinery (span math, archival chaining, caps, rendering) is scale-free and verifiable hermetically at any cadence. Boundary *judgment* ("is this a complete episode?") is only meaningful at realistic scale. Numeric bounds stay in prompts as anti-drift guardrails but become config-declared.
+3. **Judge calibration ladder shipped** (long_horizon_soak_plan.md §28): never compare judge scores across cloud-model generations; each judge model is its own scale.
+4. **Permissive minting, measured** (2026-12-01): unknown presences are minted on purpose (a presence may be revealed later), so name-level dedup can never catch synonyms; the cost is measured, not theoretical (s605: 10 of 14 post-cast characters unnamed). Policy A vs B is an open decision, not a settled rule.
+5. **Stamps are programmatic, never LLM-authored** (2026-12-01): structural underscore fields (`_starting_scene`/`_ending_scene`/`_message_node`) are always restored from the engine's own computation — the LLM's value is ignored, not validated (s590: `_starting_scene: 21`).
 
 ## Sequenced queue
 
-1. Canon Synopsis P0 implementation (design done: canon_synopsis_p0.md — general_info.synopsis home,
-   regenerate-from-inputs at archive, render-time staleness demotion; settle the four open questions, then code)
-2. Export/import session chaining (Tier-3 enabler; was P1 on the comparison.html roadmap)
-3. Campaign-scale spreadsheet generation for the chained pilot
-4. Post-mortem follow-ups from cyberpunk_thriller__4e29a512:
-   uncertainty-preservation directives in character update templates (Pike/Kell class);
-   discovery similarity guard (P2); continuity contradiction probe (P1);
-   rolling-overview findings → instruction-generation feedback loop
-5. Then: Epistemics P0 (adopted design in memory #212)
+1. Validate the bulk-stamp fix and re-measure the non-LLM per-turn share (smoke on seed 611).
+2. R10 mechanism (anchor → unit range → R4 scoped scan), the payoff of the substrate that just shipped; it also settles the Policy A/B decision with data.
+3. Parallel-work/O(N) hygiene: the duplicate retrieval per turn, then re-audit per-turn costs against the new baseline.
+4. Scene-stable prefix architecture (`architecture_notes.md` Wave 2, staged with A/B gates), then async DSS (Wave 3) — the two big unlocks.
+5. Quality riders: knowledge stance rendering depth, deterministic `end.*` sync, threads (7.2), provenance guardrails (7.1).
+6. R0 retrieval eval (replay-only infra) gating all threshold tuning; verbatim retrieval quality tier; dual-POV spreadsheet restructure.
 
 ## Run inventory (validity eras)
 
@@ -86,25 +43,24 @@ the **decisions ledger**, the **sequenced queue**, and anything that exists only
 | cozy_mystery seeds ≤ 104 | historical only — pre-greedy-fix / pre-calibration eras |
 | runs suffixed `_TRUNCBUG`, `_baseline` | preserved debris of fixed bugs (drain race, greedy decode) |
 | dots-model-guided runs | dead class: free-tier endpoints reject long prompts with HTTP 400 |
+| `shounen_adventure__*` s601–s610 | current era — MeroMero local + router cloud; analysis docs in `benchmarks/docs/` |
 
 ## Ops notes
 
-- `~/.local/bin/llmping` — quick liveness probe for local/OpenRouter endpoints.
-- Frozen soak + idle GPUs → probe/kick; frozen + busy GPUs → genuinely decoding, wait.
-  Avoid `kill -9` mid-generation (zombie sequences stall the TurboMind scheduler).
-- From the user's own terminal `| tee -a runs/logs/*.log` is safe and gives full stdout; the
-  self-logs are filtered/concise (memory #215).
-- Cloud live status streams to `{run_dir}/live/cloud_{role}_{pid}.json`, surfaced in the dashboard's
-  Cloud activity block.
+- Gpu-touching runs go through the `gpu-quiesce` skill (never alongside the user's servers).
+- `run_analysis_method.md` is the canonical analysis workflow; `analyze_run.py` + `deep_timing.py` produce the bulk, then prompt-level attribution via `dss_calls.jsonl`.
+- Hermetic suites in `scripts/`: `selftest_memory_fidelity.py`, `selftest_format_render.py`.
+- Log-line timestamps can be misleading when the engine's stdout is buffered — trust the harness's internal phase timers and `dss_calls.jsonl` durations, not line gaps.
 
 ## Where things live
 
-- `docs/comparison.html` — Smart-Memory feature matrix + P0–P3 adoption roadmap
-- `docs/performance_estimator.py` — prefill/decode cost model (referenced by comparison.html)
-- `docs/architecture.html` — engine architecture
 - `docs/plans/*.md` — per-topic plans (this directory)
-- Agent memory — durable engine facts: endpoint configs, parallelism/prefix-cache rules, guard
-  architectures, importance system, epistemics design (#212), aggregation fixes (#221/#222)
+- `docs/plans/architecture_notes.md` — subject order, compilation, prefix architecture
+- `docs/plans/retrieval_plan.md` — read-side ranking + R10
+- `docs/plans/performance_optimization.md` — perf levers and status
+- `docs/plans/quality_enhancements.md` — schema quality items and rollout order
+- `todo.md` — user-maintained TODO (far-future UI/engine items)
+- Agent memory — durable engine facts: schema-driven stamping, graph construction rules, underscore invariants, gate architectures.
 
 ---
 
@@ -161,6 +117,9 @@ long_horizon_soak_plan.md sections noted in parentheses.
 
 **Refactor casualty classes (2026-08-24)**
 - T1–T3 earlier user refactor rounds (pre-session); T4 = the big split-and-shrink pass — casualty classes fixed: lost import block, module-globals stranded, missing self, decorator contradictions, lost return statements.
+
+**Retrieval substrate + archival hierarchy (2026-11/12)**
+- Verbatim chunks in every driver · scene/event stamping with identity from key/title · scene ranges `prev end + 1` · bulk chunk stamping · duplicate-title disambiguation · placeholder-key guard · `on_{unit}_archived` triggers · underscore structural fields · inclusive off-by-one bounds · validation consolidation (`_generate_validated_entry`).
 
 **comparison.html roadmap (standing)**
 - P0 Canon Synopsis / P0 Epistemics / P1 continuity probe + export-import / P2 similarity guard + ledger pack + dyad canonicalization / P3 polish tier. Order decision: Synopsis BEFORE Epistemics.

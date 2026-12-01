@@ -143,6 +143,41 @@ Scoping the context that DSS update calls receive is the same allocator with a d
 
 Knowledge selection (`quality_enhancements.md` 4.2), thread ranking (7.2), rule scoping (4.1) and message ranking all need a score built from importance, recency or staleness, graph proximity and similarity. Build one scorer module with weights in config instead of an ad-hoc function per consumer. Smart-Memory's `hybridScore` is the cautionary example: linear weights with hand-set constants (100, 60, 30, 80, 40, 50) and no eval behind them. Here every weight is tuned against R0 and recorded in config with the run that justified it.
 
+### R10 Multi-hop retrospective scan (alternative to minting presences)
+
+Framing correction: R10 is not a complement to minting unknown presences — it is the *reason not to mint them*. Policy A mints every unknown presence as a character entry; s605 measured its cost: of 14 post-cast characters, 10 were unnamed presences, crowds, or descriptive clauses, and one presence was minted twice under synonym names ("a silhouette" / "the silhouette") that no name roster can dedup. Policy B mints nothing ambiguous and relies on message-level retrieval to recover the presence if it ever becomes relevant ("I was watching in the shadows during the Ember Trials" -> the early scenes where the watcher appeared). Un-minted detail is then only as durable as the message index.
+
+What already exists (measured on s605, run shounen_adventure__d6ae1808):
+- Full-history coverage: 102 chunks, one per message, all the way back, embedded with all-mpnet-base-v2.
+- The anchor inputs: scenes carry correct `start._message_node` / `end._message_node` (e.g. 100_1_1, 106_1_1).
+
+Both prerequisites shipped (commits 88dd9d71, 0c43bda9) and validated on s606 (27 turns, 0 tracebacks):
+1. Verbatim chunks now exist. `save_message_chunks()` is wired into `summarize_latest_state` — every driver stores sentence/quote-level chunks, not just the production entry (which never called it in the soak: zero `Stored ... message chunks` lines in any pre-fix log). Measured cost: speaker determination, 55 of 315 calls and 169s of 3209s (5.3%) on the first segment. Raw-chunk deletion is scoped to non-summary nodes, because summaries share the message_idx with raw chunks and the old delete-first erased the output message's summary every turn in production.
+2. Scene ids stamp onto raw chunks. The backfill now resolves entry identity from the dict key or `title` (the code read a `name` field these entries do not have, and looked for an `events.events` container no subject writes), so chunks carry scene_id — verified on live data: 5 raw chunks stamped `The Breach at the Iron-Bound Gate`.
+
+Scene ranges are real (commit 4edeef76). The archive path had stamped `start._message_node` with the *current* message node — the unit's end — so every range was one message and the anchor hop scanned almost nothing; the LLM was never the cause. `start` is now the previous unit's `end` + 1 (first unit falls back to the scene's start tracker, then message 1). Validated on s607: spans went 1 -> 4-6 messages, chained with no gaps, 20 raw chunks stamped per scene instead of 1-2. Commit 885b3175 additionally disambiguates a reused archive title, which had been silently overwriting the earlier entry and orphaning its messages from every range (7 archivals -> 6 entries in s607).
+
+Mechanism once 1+2 land: query -> resolve anchors to their archival units -> read each unit's message range -> run an R4 lexical+vector pass scoped to those ranges -> merge hits as extra seeds. Gate on the anchor resolving to >= 2 archival units so ordinary turns pay nothing. Verification: plant a presence early, reveal it late, and measure whether the reveal turn's context contains the early scenes.
+
+Decision still open: Policy A (mint + roster dedup) vs Policy B (don't mint + R10). They are mutually exclusive — under B the presence entry is never created, so the minting gate should return to a strict re-identifiability rule.
+
+### R11 Speaker attribution as a typed decision (replace the speakers_llm call)
+
+**Current shape and cost** (`message_chunker._determine_speakers`, measured s606): three stages per paragraph — `Name:` regex prefilter, LLM call (`speakers_llm`), spaCy fallback. The LLM stage returns a free-form JSON array of names that is *unioned* with the regex set, so it can introduce phantom names, no stage validates against the cast, and the prompt carries no candidate list at all. 55 of 315 LLM calls and 169s of 3209s (5.3%) in one segment, one call per paragraph.
+
+**Shape of the refactor:** speaker attribution is a closed decision — the answer is always a member of the current scene's cast plus pseudo-speakers (user, narration). That is exactly the decision-model shape: state (paragraph + candidate pool + one-line descriptor per candidate) and typed Choice questions in, a calibrated probability per option out, nothing generated and nothing to parse. Candidates:
+- **Jev** (TypeSafe AI decision / "System One" model; Cloudflare Workers AI's Clef family is the same shape). Batching is the point — six questions cost about one call.
+- **Open-weight smalls** (e.g. femto-jev, ~7.7M params) run locally on CPU beside the LLM server, so they add no GPU contention; the decision model is tiny.
+- **Interim, no new dependency:** keep the local LLM but constrain it — send the cast list, demand one name per quoted segment, and validate parsed names against the pool with one retry on violation. Most of the type-safety win today, and it adds the pool validation the current path lacks.
+
+**Is the current embedding model fit for this?** all-mpnet-base-v2 measures semantic similarity, and speaker identity is not content similarity — everyone in a scene talks about the same thing and a quoted segment is short. It is not fit as the decision mechanism. It *is* fit for the complementary signals: segment vs. each candidate's recent dialogue as a style-match tie-breaker when the decision distribution is flat, and quoted-vs-narration segmentation. Recorded here so the question stays settled.
+
+**Mechanism:** per paragraph, split into quoted segments; one Choice question per segment with options = the cast; merge results; fall back to the existing regex/spaCy path only when the pool is empty or every option sits under a confidence floor. Options are canonical names, so alias handling is explicit (R2's resolution feeds this directly), phantom names become structurally impossible, and per-decision latency is constant. Speaker metadata composes with R3/R10 since it rides on chunk `scene_id` stamping.
+
+**Verification:** hand-label a small golden set (30-50 quoted segments across 3 runs, cast known from those runs' state snapshots), then compare paths on precision/recall/name-exactness plus calls eliminated and p50 latency.
+
+**Open:** (1) runtime — local small decision model vs API through the router (`:5007`); (2) whether user and narration need explicit pseudo-speaker options in the pool; (3) the confidence-floor value below which the fallback path runs.
+
 ### R9 Intent-aware routing (low priority)
 
 OpenVault classifies a query as broad ("what has happened so far") or local (a scene question) and, for broad ones, injects the global world summary instead of scene-level memories. DSS has the pieces: the canon synopsis (`canon_synopsis_p0.md`) and the archives. A cheap rule with no LLM call could route recap-style user messages to the synopsis block. Do it only if R0 shows recap questions failing.
@@ -156,6 +191,7 @@ OpenVault classifies a query as broad ("what has happened so far") or local (a s
 4. R7. It also unlocks `soak_optimization_plan.md` §36.
 5. R4 and R5, only if R0 shows the gap they target.
 6. R6 and R8, then R9 if R0 shows recap failures.
+7. R11 independence: it removes calls rather than adding retrieval, so it can land any time; alias-resolved option names arrive with R2.
 
 ## 6. Not planned
 

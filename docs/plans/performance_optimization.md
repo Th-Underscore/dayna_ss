@@ -272,8 +272,9 @@ These optimizations remain valid and are independent of the new sections above:
 
 | # | Change | Status | Notes |
 |---|--------|--------|-------|
-| 1 | Gate `add_new_query` with relevance presence | ⬜ pending | |
-| 2 | Two-tier prompt structure (roster + full data) | ⬜ pending | |
+| 1 | Gate `add_new_query` with relevance presence | ✅ done `24c527aa` | Measured a **no-op** in s578: entities are always in the relevance graph once a story runs (146 vs 189 calls is the turn-count ratio). Kept for early-run safety |
+| 2 | Two-tier prompt structure (roster + full data) | folded into Wave 2 | Absorbed by the scene-stable prefix design: the roster tier is Prefix A, the detail tier is Prefix C (`architecture_notes.md` §3.3) |
+| 4 | Score-graded relevance filter | ⬜ pending | Still blocked on R0 (needs replay-only eval infra) |
 | 3 | `select_entries_to_update` for accumulating branches | ✅ done | events `apply_updates` 78→5 (s573→s585) |
 | 4 | Score-graded relevance filter | ⬜ pending | |
 | 5 | Relevance threshold tuning (data-driven) | ⬜ pending | |
@@ -312,3 +313,20 @@ Example for chapters:
 The override values are rendered first, then merged into the LLM's response (override wins on key conflicts). This lets the LLM freely name the entry and fill narrative fields while structural integrity is guaranteed.
 
 **Status:** Superseded. The underscore-prefixing approach achieves the same goal more broadly: structural fields are invisible to the LLM in both the prompt and the update path, and `_archive_boundary_entry` always restores them from the programmatic template output (not just when nulled). No separate `archive_override` mechanism needed.
+
+**Additional completed work (not in the original plan):**
+- Cadence tuning: `suggested_min_scenes` 4→6 (schema)
+- Validation consolidation: shared `_generate_validated_entry` helper across all data-write paths
+- Hierarchical archival: schema-derived `on_{unit}_archived` triggers (arc waits for chapter)
+- Underscore-prefixed structural fields + inclusive off-by-one fix + `_chapter_start_scene`/`_arc_start_scene` tracking
+- Scene/chapter/arc ranges: `start._message_node` derived from the previous boundary's end + 1 (was stamped with the current node, collapsing every range to one message)
+- Chunk metadata stamped once per turn in bulk (`update_nodes_metadata_bulk`): the per-message walk persisted the full docstore ~56 times per turn, O(story length) — measured ~98s/turn, 23% of local runtime on s610
+- Duplicate archive titles disambiguated instead of silently overwriting (orphaned message ranges)
+- Placeholder-title keys never committed (deterministic name from the branch's entry count when the counter is absent)
+- Beats added to the retrieval buckets (the writer never saw `events.beats` despite the roster rendering)
+- Format-template field coverage: skills, element attributes/properties, group_status, knows, milestones, knowledge source, scene catalyst/outcome and beats now render (audited schema vs template vs on-disk population; hermetic suite `scripts/selftest_format_render.py`)
+
+## 11. Open perf items found in the s610 timing analysis
+
+- **Duplicate retrieval per turn** (~10–15s): `generate_instr_prompt` builds the retrieval context, then `summarize_latest_state` → `prepare_context` builds it again. Cheap to dedupe, but it changes freshness semantics (which context the DSS acts on) — decide before batching into the prefix re-architecture.
+- **Non-LLM per-turn work stays the percentile to watch**: the s610 attribution showed the DSS phase at ~half non-LLM before the bulk stamping. Whatever remains is the new baseline to re-measure on the next run.

@@ -14,10 +14,10 @@ Section numbers differ from the earlier item numbering. A map is at the end.
 | 3.3 | Entity resolution shared by write and read paths | 0 | High |
 | 3.4 | Rewind safety for swipes, edits and deletes | 0 | High |
 | 4.1 | ~~World rules as deviations from real life~~ **DONE** | 1 call per scene boundary (rules query only) | ✅ |
-| 4.2 | ~~Epistemics (who knows what)~~ **DONE** — `Knowledge` subject + `KnowledgeItem` dataclass + `on_new_scene` trigger + format template; writer-side rendering fixed, scene-cast stances proposed in 4.2 Consumption | 1 call per scene | ✅ |
-| 4.3 | Plans (KnowledgeItem `type: plan`) | Rides on existing knowledge calls | **Next** |
-| 5.2 | Values for characters | Set at creation | **In progress** |
-| 5.3 | Goals / intent | Folded into the scene-boundary call | Medium |
+| 4.2 | ~~Epistemics (who knows what)~~ **DONE** — `Knowledge` subject + `KnowledgeItem` dataclass + `on_new_scene` trigger + format template; writer-side rendering fixed; per-character stance lines (`knows`) now render in the character block, 12/16 populated (s610) | 1 call per scene | ✅ |
+| 4.3 | ~~Plans (KnowledgeItem `type: plan`)~~ **DONE** | Rides on existing knowledge calls | ✅ |
+| 5.2 | ~~Values for characters~~ **DONE** — 16/16 characters populated, `source: inferred` dominant (s610) | Set at creation, revised on milestone | ✅ |
+| 5.3 | ~~Goals / intent~~ **DONE** — 16/16 populated with sensible horizons (s610) | Folded into the scene-boundary call | ✅ |
 | 5.4 | Spatial and physical state | Mostly code-derived | Medium |
 | 6 | Skills, aptitudes and anchored scales | Small, plus a short `can_do` per entry | ✅ schema rework done (attributes/skills as keyed dicts) |
 | 7.1 | Event provenance and milestone types | ~1–3 tokens per item | High (provenance), Medium (types) |
@@ -532,18 +532,17 @@ The current `format_templates.json` renders all subjects as flat `Field --- valu
 2a. **3.4** Rewind safety. First implement `backtrack_history` by nearest-prefix snapshot (tail swipes already work). Then add `node` and `actor` to `_history` if finer rollback is wanted.
 2b. **3.3** Entity resolution. One shared resolver, then move the retriever onto it (`retrieval_plan.md` R2). Needs the Resolution probe first.
 2c. **3.2 (user rung)** Stamp `user` and lock paths in code. Needed before the UI allows editing (`headless_engine_ui_plan.md` P1).
-3. **4.1** Rules harvest. **PARTIAL** `9e93e070` (harvest trigger) + shape migration (`dict[str, WorldRule]`). Remaining: deviation framing in prompt, scoped patches, regex-gated harvest (step 7).
+3. **4.1** Rules harvest. **PARTIAL** — trigger + `dict[str, WorldRule]` shape done. Remaining: deviation framing in prompt, scoped patches, regex-gated harvest (step 7).
 4. **7.2** Deterministic parts (`end.*` from `current_scene`, stale and due computation).
 5. **5.4** Code-derived `last_seen`.
 6. **7.1** Guardrails (cross-tier dedup, `origin` validation). Deterministic and independent of the rest.
 7. **4.1** Scoped patches and regex-gated harvest, replacing the `general_info` rewrite.
-8. **4.2, 7.2 (creation and resolution) and 5.3** behind one batched scene-boundary call. **5.3 in progress** — schema + prompts done, pending soak validation. Committed together with 4.3 and 5.2 after testing.
 9. **7.1** Milestone types and enums, once milestones are actually being populated.
-10. **5.2** Values. Set at creation first, then add revision on `transformation`, `betrayal` and `oath` milestones once milestones populate. **In progress** — schema + prompts done, pending soak validation.
-10a. **4.3** Plans. Add `plan` to `KnowledgeItem` `type_options` + update placeholder. Rides on existing knowledge `on_new_scene` trigger. **In progress** — schema done, pending soak validation. Committed together with 5.2 and 5.3 after testing.
 11. **3.2** Precedence rule, then `source` on goals, threads, rules and character and group relationships, after knowledge and values exist.
 12. **7.2** Roll-up of arc `plot_threads` from threads, once threads exist and arcs close during a run.
-13. **6** Skills, aptitudes and ladders. **PARTIAL** — schema rework done (attributes/skills as keyed dicts with `can_do`, `tier`, `source`). Remaining: ladder definitions, code validation, migration of existing `list[str]` data.
+13. **6** Skills, aptitudes and ladders. **PARTIAL** — schema rework done (attributes/skills as keyed dicts with `can_do`, `tier`, `source`) and both ladders render (`capability_ladders` block in `format_templates.json`). Remaining: code validation, migration of old `list[str]` data.
+
+**5.2 / 5.3 / 4.3 — DONE, validated s594–s610.** Values and goals populate for every character (16/16 by s610), sources mix stated/demonstrated/inferred with behavior-derived maxims, and the `plan` KnowledgeItem type rides the existing knowledge trigger (0 entries early is expected — plans need multi-character machination to observe). Both render in the writer context; 4.2's per-stance `knows` lines shipped flat as designed.
 
 ## 9. Measurement
 

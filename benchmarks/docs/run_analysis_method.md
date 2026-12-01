@@ -337,6 +337,45 @@ Keep them for regression monitoring but they are no longer the primary focus.
 - **Chapter LLM gate check** — Signal-detection framing (s563: 11 chapters,
   proper titles). ✅
 
+### Character fields: values / goals / plans (s594–s610)
+
+Schema + prompt rework for `values`, `goals` and the `plan` KnowledgeItem type.
+Verify from the final state snapshot and the writer context:
+
+- **Values populated** — every character carries 2-4 values with `maxim`,
+  `drives`, `source`; no `"N/A": null` placeholder entries (s610: 16/16).
+- **Goals populated** — `want` + `horizon` + `source` per character; horizons
+  split scene/arc sensibly (s610: 16/16).
+- **No N/A regression** — the "Never emit N/A" directive must not cause field
+  omission; `coping`/`in_tension_with` may be `null` but must be PRESENT.
+- **Rendered in writer context** — `Values:`, `Goals:` appear in the
+  characters block of `context.txt`.
+
+### knows / beats / template field coverage (s607–s610)
+
+- **Beats reach the writer** — `#### Beats` appears in the events section of
+  `context.txt` when `events.beats` has entries (was: retrieval buckets omitted
+  beats, so the roster rendered nothing).
+- **Stance lines render** — `Knows:` flat lines (`- slug: stance`) appear in the
+  characters block for the ~75% of characters with `knows`.
+- **Element attributes/properties render** — `Attributes:`/`Properties:` appear
+  for high-importance elements (detail tier only).
+- **scene catalyst/outcome render** — `catalyst:`/`outcome:` appear on scene
+  roster lines in the events section.
+- **No placeholder archive keys** — grep the final `events.json` scenes/chapters
+  for keys containing `REPLACE` or starting `SCENE #`/`CHAPTER #` (expect 0).
+- **Scene ranges chain** — scene N's `start._message_node` = scene N-1's
+  `end._message_node` + 1, spans are the scene's true 3-6 messages, and every
+  message in the cover range belongs to exactly one scene (no gaps/overlaps).
+
+### Chunk stamping cost (s610 regression watch)
+
+The bulk-stamp fix removed a per-turn O(story length) docstore persist storm
+(~98s/turn). On the next run, confirm via the harness's internal phase timers
+(`summarization done in Xs` in the log) that the DSS phase's non-LLM share is
+back to a small fraction — and that `Updated metadata for N nodes` lines no
+longer number in the dozens per turn.
+
 ### Offscreen events (renamed from PastEvents)
 
 The `events.past` field is now `events.offscreen`. Verify:
