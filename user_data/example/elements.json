@@ -11,11 +11,26 @@
         "corroded",
         "vibrating"
       ],
-      "attributes": [
-        "structural integrity compromised by corrosion",
-        "conducts sound easily",
-        "vibrates with building systems"
-      ],
+      "attributes": {
+        "structural_integrity_compromised_by_corr": {
+          "can_do": "structural integrity compromised by corrosion",
+          "tier": 3,
+          "limits": "",
+          "source": "demonstrated"
+        },
+        "conducts_sound_easily": {
+          "can_do": "conducts sound easily",
+          "tier": 3,
+          "limits": "",
+          "source": "demonstrated"
+        },
+        "vibrates_with_building_systems": {
+          "can_do": "vibrates with building systems",
+          "tier": 3,
+          "limits": "",
+          "source": "demonstrated"
+        }
+      },
       "properties": {
         "material": "corrugated metal",
         "condition": "corroded",
@@ -59,10 +74,20 @@
         "encrypted comms-link capability",
         "low-volume alert function"
       ],
-      "attributes": [
-        "Signal Range: limited to internal network",
-        "Encryption Level: standard corporate grade"
-      ],
+      "attributes": {
+        "signal_range:_limited_to_internal_networ": {
+          "can_do": "Signal Range: limited to internal network",
+          "tier": 3,
+          "limits": "",
+          "source": "demonstrated"
+        },
+        "encryption_level:_standard_corporate_gra": {
+          "can_do": "Encryption Level: standard corporate grade",
+          "tier": 3,
+          "limits": "",
+          "source": "demonstrated"
+        }
+      },
       "properties": {
         "status": "active",
         "connection_type": "comm-bead wired comms"
@@ -106,11 +131,26 @@
         "metallic",
         "industrial"
       ],
-      "attributes": [
-        "material - corroded steel",
-        "structure - multi-tiered grating and supports",
-        "visibility - partially concealed by shadows and machinery"
-      ],
+      "attributes": {
+        "material___corroded_steel": {
+          "can_do": "material - corroded steel",
+          "tier": 3,
+          "limits": "",
+          "source": "demonstrated"
+        },
+        "structure___multi_tiered_grating_and_sup": {
+          "can_do": "structure - multi-tiered grating and supports",
+          "tier": 3,
+          "limits": "",
+          "source": "demonstrated"
+        },
+        "visibility___partially_concealed_by_shad": {
+          "can_do": "visibility - partially concealed by shadows and machinery",
+          "tier": 3,
+          "limits": "",
+          "source": "demonstrated"
+        }
+      },
       "properties": {
         "connection": "links maintenance tiers",
         "condition": "weathered by condensation and neglect",
@@ -165,11 +205,26 @@
         "metallic",
         "noisy"
       ],
-      "attributes": [
-        "structural integrity - degraded",
-        "acoustics - amplifies movement",
-        "visibility - obstructed"
-      ],
+      "attributes": {
+        "structural_integrity___degraded": {
+          "can_do": "structural integrity - degraded",
+          "tier": 3,
+          "limits": "",
+          "source": "demonstrated"
+        },
+        "acoustics___amplifies_movement": {
+          "can_do": "acoustics - amplifies movement",
+          "tier": 3,
+          "limits": "",
+          "source": "demonstrated"
+        },
+        "visibility___obstructed": {
+          "can_do": "visibility - obstructed",
+          "tier": 3,
+          "limits": "",
+          "source": "demonstrated"
+        }
+      },
       "properties": {
         "material": "corroded metal",
         "sound_profile": "vibrating ducts",
@@ -198,18 +253,33 @@
     "the building's lifeblood": {
       "kind": "resource",
       "description": [
-        "The building's lifeblood \u2014 the complex network of power, air, water, and data flowing through the structure's systems."
+        "The building's lifeblood — the complex network of power, air, water, and data flowing through the structure's systems."
       ],
       "traits": [
         "ubiquitous",
         "essential",
         "constant"
       ],
-      "attributes": [
-        "uninterrupted flow",
-        "audible hum",
-        "tactile vibration"
-      ],
+      "attributes": {
+        "uninterrupted_flow": {
+          "can_do": "uninterrupted flow",
+          "tier": 3,
+          "limits": "",
+          "source": "demonstrated"
+        },
+        "audible_hum": {
+          "can_do": "audible hum",
+          "tier": 3,
+          "limits": "",
+          "source": "demonstrated"
+        },
+        "tactile_vibration": {
+          "can_do": "tactile vibration",
+          "tier": 3,
+          "limits": "",
+          "source": "demonstrated"
+        }
+      },
       "properties": {
         "state": "active",
         "audibility": "constant low hum",
@@ -244,9 +314,14 @@
         "corroded",
         "structural"
       ],
-      "attributes": [
-        "Supports Dex's weight"
-      ],
+      "attributes": {
+        "supports_dex's_weight": {
+          "can_do": "Supports Dex's weight",
+          "tier": 3,
+          "limits": "",
+          "source": "demonstrated"
+        }
+      },
       "properties": {
         "material": "corroded metal",
         "feature": "structural support beam"
@@ -280,9 +355,14 @@
         "synchronized movement",
         "high alert status"
       ],
-      "attributes": [
-        "equipment: pulse-rifles, thermal scanners, mag-locks"
-      ],
+      "attributes": {
+        "equipment:_pulse_rifles,_thermal_scanner": {
+          "can_do": "equipment: pulse-rifles, thermal scanners, mag-locks",
+          "tier": 3,
+          "limits": "",
+          "source": "demonstrated"
+        }
+      },
       "properties": {
         "scan_cycle": "3 seconds",
         "weaponry": "pulse-rifles"
@@ -325,10 +405,20 @@
         "active monitoring",
         "tamper-sensitive"
       ],
-      "attributes": [
-        "Ping frequency - 30 seconds",
-        "Detection method - sub-network connectivity checks"
-      ],
+      "attributes": {
+        "ping_frequency___30_seconds": {
+          "can_do": "Ping frequency - 30 seconds",
+          "tier": 3,
+          "limits": "",
+          "source": "demonstrated"
+        },
+        "detection_method___sub_network_connectiv": {
+          "can_do": "Detection method - sub-network connectivity checks",
+          "tier": 3,
+          "limits": "",
+          "source": "demonstrated"
+        }
+      },
       "properties": {
         "status": "active",
         "location": "Vault eastern grid"
@@ -371,10 +461,20 @@
         "mechanical override panel",
         "secondary grid pings active"
       ],
-      "attributes": [
-        "status: vulnerable to manual bypass",
-        "function: secondary grid monitoring"
-      ],
+      "attributes": {
+        "status:_vulnerable_to_manual_bypass": {
+          "can_do": "status: vulnerable to manual bypass",
+          "tier": 3,
+          "limits": "",
+          "source": "demonstrated"
+        },
+        "function:_secondary_grid_monitoring": {
+          "can_do": "function: secondary grid monitoring",
+          "tier": 3,
+          "limits": "",
+          "source": "demonstrated"
+        }
+      },
       "properties": {
         "location": "outside Vault eastern quadrant",
         "status": "compromised via manual override"
@@ -434,10 +534,20 @@
         "biometric-locked",
         "surveillance-monitored"
       ],
-      "attributes": [
-        "security level - Tier-4 authorization required",
-        "scan time - 3 seconds"
-      ],
+      "attributes": {
+        "security_level___tier_4_authorization_re": {
+          "can_do": "security level - Tier-4 authorization required",
+          "tier": 3,
+          "limits": "",
+          "source": "demonstrated"
+        },
+        "scan_time___3_seconds": {
+          "can_do": "scan time - 3 seconds",
+          "tier": 3,
+          "limits": "",
+          "source": "demonstrated"
+        }
+      },
       "properties": {
         "material": "reinforced polymer",
         "scanner_type": "biometric",
@@ -483,11 +593,26 @@
       "traits": [
         "tactical scanner"
       ],
-      "attributes": [
-        "biometric authentication bypass",
-        "thermal imaging overlays",
-        "real-time targeting data"
-      ],
+      "attributes": {
+        "biometric_authentication_bypass": {
+          "can_do": "biometric authentication bypass",
+          "tier": 3,
+          "limits": "",
+          "source": "demonstrated"
+        },
+        "thermal_imaging_overlays": {
+          "can_do": "thermal imaging overlays",
+          "tier": 3,
+          "limits": "",
+          "source": "demonstrated"
+        },
+        "real_time_targeting_data": {
+          "can_do": "real-time targeting data",
+          "tier": 3,
+          "limits": "",
+          "source": "demonstrated"
+        }
+      },
       "properties": {
         "model": "Zeiss-7",
         "status": "active"
@@ -542,10 +667,20 @@
         "invisible to the naked eye",
         "requires Zeiss-7 thermal imaging to detect"
       ],
-      "attributes": [
-        "pulse frequency - 880 milliseconds per cycle",
-        "wavelength - 435 nanometers"
-      ],
+      "attributes": {
+        "pulse_frequency___880_milliseconds_per_c": {
+          "can_do": "pulse frequency - 880 milliseconds per cycle",
+          "tier": 3,
+          "limits": "",
+          "source": "demonstrated"
+        },
+        "wavelength___435_nanometers": {
+          "can_do": "wavelength - 435 nanometers",
+          "tier": 3,
+          "limits": "",
+          "source": "demonstrated"
+        }
+      },
       "properties": {
         "detection_method": "thermal imaging required",
         "alarm_trigger": "immediate security alert"
@@ -589,10 +724,20 @@
         "structural component of the eastern grid",
         "audible vibration from internal cooling systems"
       ],
-      "attributes": [
-        "surface texture: brushed metal",
-        "internal components: quantum processors, coolant systems, memory storage arrays"
-      ],
+      "attributes": {
+        "surface_texture:_brushed_metal": {
+          "can_do": "surface texture: brushed metal",
+          "tier": 3,
+          "limits": "",
+          "source": "demonstrated"
+        },
+        "internal_components:_quantum_processors,": {
+          "can_do": "internal components: quantum processors, coolant systems, memory storage arrays",
+          "tier": 3,
+          "limits": "",
+          "source": "demonstrated"
+        }
+      },
       "properties": {
         "material": "reinforced polymer housing",
         "orientation": "parallel rows",
@@ -663,9 +808,14 @@
       "traits": [
         "structural support"
       ],
-      "attributes": [
-        "liquid nitrogen circulation"
-      ],
+      "attributes": {
+        "liquid_nitrogen_circulation": {
+          "can_do": "liquid nitrogen circulation",
+          "tier": 3,
+          "limits": "",
+          "source": "demonstrated"
+        }
+      },
       "properties": {
         "location": "behind the central terminal",
         "purpose": "quantum processor cooling"
@@ -687,11 +837,26 @@
         "quantum-encrypted",
         "high-security containment"
       ],
-      "attributes": [
-        "Processing Power - Exascale quantum operations",
-        "Security - Biometric and proximity-based lockout systems",
-        "Containment - Reinforced polymer casing with internal sensor array"
-      ],
+      "attributes": {
+        "processing_power___exascale_quantum_oper": {
+          "can_do": "Processing Power - Exascale quantum operations",
+          "tier": 3,
+          "limits": "",
+          "source": "demonstrated"
+        },
+        "security___biometric_and_proximity_based": {
+          "can_do": "Security - Biometric and proximity-based lockout systems",
+          "tier": 3,
+          "limits": "",
+          "source": "demonstrated"
+        },
+        "containment___reinforced_polymer_casing_": {
+          "can_do": "Containment - Reinforced polymer casing with internal sensor array",
+          "tier": 3,
+          "limits": "",
+          "source": "demonstrated"
+        }
+      },
       "properties": {
         "location": "Unknown location - stolen by unknown third party",
         "status": "Stolen by third party using unknown backdoors or valid credentials; residual thermal signatures indicate recent extraction"
@@ -777,11 +942,26 @@
         "exposed circuitry",
         "manual override functionality"
       ],
-      "attributes": [
-        "electrical interface capacity - 12-pin configuration",
-        "override response time - 0.3 seconds",
-        "structural integrity - corroded but intact"
-      ],
+      "attributes": {
+        "electrical_interface_capacity___12_pin_c": {
+          "can_do": "electrical interface capacity - 12-pin configuration",
+          "tier": 3,
+          "limits": "",
+          "source": "demonstrated"
+        },
+        "override_response_time___0.3_seconds": {
+          "can_do": "override response time - 0.3 seconds",
+          "tier": 3,
+          "limits": "",
+          "source": "demonstrated"
+        },
+        "structural_integrity___corroded_but_inta": {
+          "can_do": "structural integrity - corroded but intact",
+          "tier": 3,
+          "limits": "",
+          "source": "demonstrated"
+        }
+      },
       "properties": {
         "status": "compromised",
         "connection_type": "hardwired",
@@ -861,10 +1041,20 @@
         "reinforced exit",
         "currently compromised"
       ],
-      "attributes": [
-        "height clearance - standard personnel height",
-        "structural integrity - compromised by third party"
-      ],
+      "attributes": {
+        "height_clearance___standard_personnel_he": {
+          "can_do": "height clearance - standard personnel height",
+          "tier": 3,
+          "limits": "",
+          "source": "demonstrated"
+        },
+        "structural_integrity___compromised_by_th": {
+          "can_do": "structural integrity - compromised by third party",
+          "tier": 3,
+          "limits": "",
+          "source": "demonstrated"
+        }
+      },
       "properties": {
         "security_status": "breached",
         "last_activity_detected": "minutes ago"
@@ -911,11 +1101,26 @@
         "residual thermal signature",
         "corporate-issue hardware"
       ],
-      "attributes": [
-        "contains active transmission loop",
-        "emits traceable beacon signal",
-        "uses proprietary Axiom Corp encryption"
-      ],
+      "attributes": {
+        "contains_active_transmission_loop": {
+          "can_do": "contains active transmission loop",
+          "tier": 3,
+          "limits": "",
+          "source": "demonstrated"
+        },
+        "emits_traceable_beacon_signal": {
+          "can_do": "emits traceable beacon signal",
+          "tier": 3,
+          "limits": "",
+          "source": "demonstrated"
+        },
+        "uses_proprietary_axiom_corp_encryption": {
+          "can_do": "uses proprietary Axiom Corp encryption",
+          "tier": 3,
+          "limits": "",
+          "source": "demonstrated"
+        }
+      },
       "properties": {
         "serial_number": "Axiom-88-Alpha",
         "current_state": "active transmission",
@@ -1032,9 +1237,14 @@
         "concealed entry point",
         "mechanical vulnerability"
       ],
-      "attributes": [
-        "access to sub-level systems"
-      ],
+      "attributes": {
+        "access_to_sub_level_systems": {
+          "can_do": "access to sub-level systems",
+          "tier": 3,
+          "limits": "",
+          "source": "demonstrated"
+        }
+      },
       "properties": {
         "function": "emergency exit / infiltration route",
         "status": "compromised by third party"

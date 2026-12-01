@@ -1,1 +1,16 @@
-{}
+{
+  "The Credential Heist": {
+    "title": "The Credential Heist",
+    "summary": "Sable and Dex work to forge examiner credentials before the Trial Ring audit, at the cost of the crew's trust.",
+    "character_arcs": "Sable moves from lone-wolf caution to risking herself for the crew; Dex hardens into the role of enforcer.",
+    "relationship_shifts": "Sable and Dex shift from partners-by-necessity to something closer to loyalty.",
+    "plot_threads": [
+      "Forge the credentials",
+      "Survive the audit",
+      "Keep the crew together"
+    ],
+    "status": "resolved",
+    "_starting_chapter": 1,
+    "_ending_chapter": 3
+  }
+}

@@ -517,7 +517,25 @@
       "title": "The Black-box Drive Discovery"
     }
   },
-  "chapters": {},
+  "chapters": {
+    "The Unlit Spark": {
+      "title": "The Unlit Spark",
+      "summary": "Sable takes the relay job, meets Dex, and learns the examiner's cuffs carry red thread.",
+      "key_changes": [
+        {
+          "description": "Sable accepts the relay job",
+          "scene": "The Ashen Gate Queue"
+        },
+        {
+          "description": "Dex joins the crew",
+          "scene": "Ascent Toward the Trial Ring"
+        }
+      ],
+      "status": "complete",
+      "_starting_scene": 1,
+      "_ending_scene": 4
+    }
+  },
   "beats": {
     "Infiltration of the Vault": {
       "formal_name": "Infiltration of the Vault",
@@ -557,7 +575,7 @@
       },
       "importance": {
         "score": 80,
-        "reason": "This event fundamentally changes the heist's premise\u2014the objective has been stolen before they arrived\u2014forcing immediate tactical reassessment.",
+        "reason": "This event fundamentally changes the heist's premise—the objective has been stolen before they arrived—forcing immediate tactical reassessment.",
         "faction": "negative"
       },
       "learned": {

@@ -13,9 +13,18 @@
         "paranoid",
         "allergic to sentiment"
       ],
-      "attributes": [
-        "Social engineering: improvises access, forges credentials on the fly, reads people fast"
-      ],
+      "attributes": {
+        "social_engineering:_improvises_access,_f": {
+          "can_do": "Social engineering: improvises access, forges credentials on the fly, reads people fast",
+          "tier": 3,
+          "limits": "",
+          "acquired_via": "",
+          "learned_scene": "",
+          "evidence": "",
+          "visibility": "known",
+          "source": "demonstrated"
+        }
+      },
       "voice": "flat and low through the static, matching the rhythm of the security patrols sweeping the lower concourse",
       "quirks": [
         "thumbing the edge of a worn deck of polymer cards",
@@ -64,7 +73,6 @@
           }
         ]
       },
-      "milestones": [],
       "knows": {
         "third_party_infiltration": "believes",
         "vault_external_tampering": "believes",
@@ -110,7 +118,33 @@
           "old": null,
           "new": "knows"
         }
-      ]
+      ],
+      "skills": {
+        "reading_combat_forms": {
+          "can_do": "Reads an opponent's stance and predicts their next move within a beat",
+          "tier": 2,
+          "limits": "Fails against someone with no formal training",
+          "source": "demonstrated"
+        }
+      },
+      "values": {
+        "the_strong_owe_the_weak": {
+          "maxim": "The stronger you get, the more you owe the people who counted on you",
+          "drives": "Protects crewmates even at cost to the job",
+          "in_tension_with": "self_preservation",
+          "source": "inferred",
+          "coping": ""
+        }
+      },
+      "goals": {
+        "forge_credentials": {
+          "want": "Forge the examiner's credentials before the TrialRing audit",
+          "hiding": false,
+          "blocked_by": "No access to the seal mold",
+          "horizon": "arc",
+          "source": "demonstrated"
+        }
+      }
     },
     "Dex": {
       "description": [
@@ -125,9 +159,18 @@
       "traits": [
         "calm under pressure"
       ],
-      "attributes": [
-        "Grid architecture: designed the city's memory grid (as Calloway), knows its backdoors and kill switches"
-      ],
+      "attributes": {
+        "grid_architecture:_designed_the_city's_m": {
+          "can_do": "Grid architecture: designed the city's memory grid (as Calloway), knows its backdoors and kill switches",
+          "tier": 3,
+          "limits": "",
+          "acquired_via": "",
+          "learned_scene": "",
+          "evidence": "",
+          "visibility": "known",
+          "source": "demonstrated"
+        }
+      },
       "voice": "First-person present tense, lean, breathless, jargon-light",
       "quirks": [],
       "fears": [],
@@ -175,7 +218,6 @@
           }
         ]
       },
-      "milestones": [],
       "knows": {
         "city's memory grid backdoors": "knows",
         "city's memory grid kill switches": "knows",
@@ -271,7 +313,33 @@
           "old": "knows",
           "new": "sees_through"
         }
-      ]
+      ],
+      "skills": {
+        "reading_combat_forms": {
+          "can_do": "Reads an opponent's stance and predicts their next move within a beat",
+          "tier": 2,
+          "limits": "Fails against someone with no formal training",
+          "source": "demonstrated"
+        }
+      },
+      "values": {
+        "the_strong_owe_the_weak": {
+          "maxim": "The stronger you get, the more you owe the people who counted on you",
+          "drives": "Protects crewmates even at cost to the job",
+          "in_tension_with": "self_preservation",
+          "source": "inferred",
+          "coping": ""
+        }
+      },
+      "goals": {
+        "forge_credentials": {
+          "want": "Forge the examiner's credentials before the TrialRing audit",
+          "hiding": false,
+          "blocked_by": "No access to the seal mold",
+          "horizon": "arc",
+          "source": "demonstrated"
+        }
+      }
     },
     "security patrol": {
       "description": "Corporate security forces patrolling the Nereza sky-city levels, equipped with pulse rifles and thermal scanners.",
@@ -284,11 +352,38 @@
         "alert",
         "well-equipped"
       ],
-      "attributes": [
-        "Weaponry: Pulse rifles with active cycling",
-        "Detection capabilities: Thermal scanning with three-second sweep cycles",
-        "Movement: Heavy-duty mag-lock boots for synchronized patrol"
-      ],
+      "attributes": {
+        "weaponry:_pulse_rifles_with_active_cycli": {
+          "can_do": "Weaponry: Pulse rifles with active cycling",
+          "tier": 3,
+          "limits": "",
+          "acquired_via": "",
+          "learned_scene": "",
+          "evidence": "",
+          "visibility": "known",
+          "source": "demonstrated"
+        },
+        "detection_capabilities:_thermal_scanning": {
+          "can_do": "Detection capabilities: Thermal scanning with three-second sweep cycles",
+          "tier": 3,
+          "limits": "",
+          "acquired_via": "",
+          "learned_scene": "",
+          "evidence": "",
+          "visibility": "known",
+          "source": "demonstrated"
+        },
+        "movement:_heavy_duty_mag_lock_boots_for_": {
+          "can_do": "Movement: Heavy-duty mag-lock boots for synchronized patrol",
+          "tier": 3,
+          "limits": "",
+          "acquired_via": "",
+          "learned_scene": "",
+          "evidence": "",
+          "visibility": "known",
+          "source": "demonstrated"
+        }
+      },
       "voice": "N/A",
       "quirks": [],
       "fears": [],
@@ -320,8 +415,33 @@
         }
       },
       "relationships": {},
-      "milestones": [],
-      "knows": {}
+      "knows": {},
+      "skills": {
+        "reading_combat_forms": {
+          "can_do": "Reads an opponent's stance and predicts their next move within a beat",
+          "tier": 2,
+          "limits": "Fails against someone with no formal training",
+          "source": "demonstrated"
+        }
+      },
+      "values": {
+        "the_strong_owe_the_weak": {
+          "maxim": "The stronger you get, the more you owe the people who counted on you",
+          "drives": "Protects crewmates even at cost to the job",
+          "in_tension_with": "self_preservation",
+          "source": "inferred",
+          "coping": ""
+        }
+      },
+      "goals": {
+        "forge_credentials": {
+          "want": "Forge the examiner's credentials before the TrialRing audit",
+          "hiding": false,
+          "blocked_by": "No access to the seal mold",
+          "horizon": "arc",
+          "source": "demonstrated"
+        }
+      }
     }
   }
 }
