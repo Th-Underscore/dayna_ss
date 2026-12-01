@@ -2,6 +2,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 import copy
+import json
 import jsonc
 import logging
 import re
@@ -347,6 +348,60 @@ class StoryContextRetriever:
         except (ValueError, IndexError):
             return None
 
+    def _r10_chunk_nodes(self) -> list[tuple]:
+        """Verbatim chunk nodes covering the whole run.
+
+        The in-memory index is only populated after this turn's chunks are
+        stored, and each session's persisted index is rebuilt from that turn's
+        own message window -- so neither source alone holds the full history.
+        Return (node, metadata) pairs from the in-memory index unioned with the
+        persisted per-session docstores, deduped by (message_idx, is_summary).
+        """
+        out = []
+        seen: set[tuple[int, bool]] = set()
+        docs = getattr(getattr(self.chunker, "index", None), "docstore", None)
+        in_mem = list(getattr(docs, "docs", {}).values()) if docs is not None else []
+        storage_dir = getattr(self.chunker, "storage_dir", None)
+        persisted: list[Path] = []
+        if storage_dir:
+            seed_dir = Path(storage_dir).parent.parent
+            persisted = sorted(seed_dir.glob("*/message_index/docstore.json"))
+        for node, meta in self._r10_node_meta(in_mem) + [
+            (n, m) for p in persisted for n, m in self._r10_file_nodes(p)
+        ]:
+            i = meta.get("message_idx")
+            if not isinstance(i, int):
+                continue
+            key = (i, bool(meta.get("is_summary")))
+            if key in seen:
+                continue
+            seen.add(key)
+            out.append((node, meta))
+        return out
+
+    @staticmethod
+    def _r10_node_meta(nodes: list) -> list:
+        """(node, metadata) pairs from live TextNode objects or serialized dicts."""
+        pairs = []
+        for node in nodes:
+            meta = getattr(node, "metadata", None)
+            if isinstance(node, dict):
+                meta = meta or (node.get("__data__") or {}).get("metadata")
+            pairs.append((node, meta or {}))
+        return pairs
+
+    @staticmethod
+    def _r10_file_nodes(path: Path) -> list:
+        """(node, metadata) pairs from one persisted docstore file."""
+        try:
+            loaded = json.loads(path.read_text(encoding="utf-8"))
+        except Exception:
+            return []
+        nodes = loaded.get("docstore/data") or loaded.get("docs") or {}
+        return StoryContextRetriever._r10_node_meta(
+            [n for n in nodes.values() if isinstance(n, dict)]
+        )
+
     def _r10_anchor_seeds(self, context: str) -> dict[str, set[str]] | None:
         """Names recovered by reading the message ranges of archival units the
         query anchors to. Returns {'characters': {...}, 'elements': {...}} or
@@ -374,23 +429,16 @@ class StoryContextRetriever:
             hi = max(max(s, e) for _, s, e in hits)
             if hi - lo > _R10_MAX_RANGE:
                 return None
-            docs = getattr(getattr(self.chunker, "index", None), "docstore", None)
-            nodes = getattr(docs, "docs", {}) if docs is not None else {}
             text_parts = []
-            for node in nodes.values():
-                # live nodes are TextNode objects; serialized docstores keep the
-                # same data under __data__ -- support both
-                meta = getattr(node, "metadata", None)
-                text = getattr(node, "text", None)
-                if isinstance(node, dict):
-                    meta = meta or (node.get("__data__") or {}).get("metadata")
-                    text = text or (node.get("__data__") or {}).get("text")
-                meta = meta or {}
+            for node, meta in self._r10_chunk_nodes():
                 i = meta.get("message_idx")
                 if not isinstance(i, int) or not (lo <= i <= hi):
                     continue
                 if meta.get("is_summary"):
                     continue
+                text = getattr(node, "text", None)
+                if text is None and isinstance(node, dict):
+                    text = (node.get("__data__") or {}).get("text")
                 if text:
                     text_parts.append(str(text))
             if not text_parts:

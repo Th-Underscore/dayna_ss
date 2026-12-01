@@ -109,6 +109,32 @@ for n in list(r3.chunker.index.docstore.docs):
     r3.chunker.index.docstore.docs[n].metadata["message_idx"] = 500
 check("no chunks in range returns None", r3._r10_anchor_seeds("the twins approach the Ashen Gate as the trial begins"), None)
 
+# 7. disk fallback: empty in-memory index, chunks live in a sibling session dir
+import tempfile
+from pathlib import Path as _P
+
+with tempfile.TemporaryDirectory() as td:
+    seed_dir = _P(td) / "soak_test"
+    a = seed_dir / "sessA" / "message_index"
+    b = seed_dir / "sessB" / "message_index"
+    a.mkdir(parents=True)
+    b.mkdir(parents=True)
+
+    def _write_docstore(path, nodes):
+        path.joinpath("docstore.json").write_text(json.dumps({"docstore/data": nodes}), encoding="utf-8")
+
+    _write_docstore(a, {})
+    _write_docstore(b, {
+        "3_raw": {"__data__": {"metadata": {"message_idx": 3, "is_summary": False}, "text": "TWINS-AT-GATE third message"}},
+        "4_sum": {"__data__": {"metadata": {"message_idx": 4, "is_summary": True}, "text": "summary"}},
+        "50_raw": {"__data__": {"metadata": {"message_idx": 50, "is_summary": False}, "text": "late message"}},
+    })
+    r4 = make_retriever()
+    r4.chunker.index.docstore.docs = {}  # empty in-memory index (fresh turn)
+    r4.chunker.storage_dir = a
+    res4 = r4._r10_anchor_seeds("the twins approach the Ashen Gate as the trial begins")
+    check("disk fallback finds in-range raw chunk", sorted(res4["characters"]) if res4 else None, ["Soren", "the Examiner"])
+
 print()
 if failures:
     print(f"{len(failures)} FAILURES: {failures}")
