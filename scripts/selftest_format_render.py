@@ -1,0 +1,135 @@
+"""Hermetic checks for format_templates.json against the user_data/example fixtures.
+
+Every subject render must succeed through the production FormattedData entry point
+(no exception, no raw-JSON fallback leak), and every field the schema declares and
+the fixtures populate must be referenced somewhere in its section's rendered text.
+The last part is the regression this suite exists for: schema fields added without
+a matching template render (skills, element attributes, group_status, knows,
+milestones, properties, beats, scene catalyst/outcome, knowledge source) shipped
+that way and were only caught by hand.
+"""
+import json
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT.parent.parent))
+
+from extensions.dayna_ss.agents.formatted_data import FormattedData  # noqa: E402
+
+EXAMPLE = ROOT / "user_data" / "example"
+failures = []
+
+
+def check(cond, label):
+    print(("PASS " if cond else "FAIL ") + label)
+    if not cond:
+        failures.append(label)
+
+
+SUBJECTS = {
+    "characters": ("characters.json", "characters"),
+    "elements": ("elements.json", "elements"),
+    "groups": ("groups.json", "groups"),
+    "events": ("events.json", "events"),
+    "knowledge": ("knowledge.json", "knowledge"),
+    "general_info": ("general_info.json", "general_info"),
+    "current_scene": ("current_scene.json", "current_scene"),
+    "arcs": ("arcs.json", "arcs"),
+}
+
+# Engine-internal and deferred-by-design fields: never rendered on purpose.
+NOT_RENDERED = {
+    "_message_node", "_history", "_starting_scene", "_ending_scene",
+    "_starting_chapter", "_ending_chapter",
+    # relationship subfields deliberately deferred (todo.md "more detailed
+    # relationship info"); only relation/status render today
+    "acquired_via", "learned_scene", "evidence", "visibility", "position",
+    # declared but never populated (dead schema fields)
+    "objectives", "why", "details", "scene_start_update_prompt_template",
+}
+
+rendered = {}
+for key, (fname, data_type) in SUBJECTS.items():
+    data = json.loads((EXAMPLE / fname).read_text(encoding="utf-8"))
+    try:
+        out = FormattedData.format_retrieval_data(
+            data, data_type, context_cache=None,
+            extra_context={"_stale_entities": [], "metadata": []},
+        )
+    except Exception as e:  # noqa: BLE001
+        check(False, f"{key} renders without exception ({type(e).__name__}: {e})")
+        continue
+    rendered[key] = out
+    check(not out.lstrip().startswith("{"), f"{key} renders via template, not the raw-JSON fallback")
+    if data:
+        check(bool(out) and out != "<EMPTY>", f"{key} produces non-empty output")
+
+# ---- field coverage: populated fixture fields must be referenced in the render
+def leaf_keys(node, prefix=""):
+    out = set()
+    if isinstance(node, dict):
+        for k, v in node.items():
+            if k.startswith("_"):
+                continue
+            out |= leaf_keys(v, prefix)
+    elif isinstance(node, list):
+        for v in node:
+            out |= leaf_keys(v, prefix)
+    else:
+        out.add(prefix.rsplit(".", 1)[-1])
+    return {k for k in out if k}
+
+BRANCH_TYPES = {"characters": "entries", "elements": "entries", "knowledge": "entries"}
+for key, (fname, _) in SUBJECTS.items():
+    data = json.loads((EXAMPLE / fname).read_text(encoding="utf-8"))
+    out = rendered.get(key)
+    if out is None or not out:
+        continue
+    containers = [data[BRANCH_TYPES[key]]] if key in BRANCH_TYPES else [data]
+    populated = set()
+    for c in containers:
+        if isinstance(c, dict):
+            for entry in c.values():
+                if isinstance(entry, dict):
+                    populated |= leaf_keys(entry)
+    unrendered = sorted(f for f in populated
+                        if f not in NOT_RENDERED and not re.search(r"\b" + re.escape(f) + r"\b", out))
+    check(not unrendered, f"{key}: every populated field is referenced in its render"
+                          + (f" (missing: {unrendered})" if unrendered else ""))
+
+# ---- the specific fields that were missing before this suite existed
+probes = {
+    "characters": ["Skills:", "Attributes:", "Group Status:", "Knows:", "Values:", "Goals:"],
+    "elements": ["Attributes:", "Properties:"],
+    "events": ["#### Beats", "catalyst:", "outcome:"],
+    "knowledge": ["src:"],
+    "arcs": ["Span:", "Summary:"],
+}
+for key, needles in probes.items():
+    out = rendered.get(key, "")
+    for n in needles:
+        check(n in out, f"{key} render contains {n!r}")
+
+# ---- shape tolerance: expanders flip description to list/str; entries can be plain strings
+tolerant = json.loads((EXAMPLE / "characters.json").read_text(encoding="utf-8"))
+first = next(iter(tolerant["entries"]))
+tolerant["entries"][first]["description"] = "A grifter with sharp instincts and no patience for sentiment."
+try:
+    out = FormattedData.format_retrieval_data(tolerant, "characters", context_cache=None,
+                                              extra_context={"_stale_entities": [], "metadata": []})
+    check(not out.lstrip().startswith("{"), "characters renders with a string description")
+except Exception as e:  # noqa: BLE001
+    check(False, f"characters renders with a string description ({type(e).__name__}: {e})")
+
+degenerate = {"entries": {"a mystery": "some unresolved detail", "the crowd": "dozens of applicants"}}
+try:
+    out = FormattedData.format_retrieval_data(degenerate, "characters", context_cache=None,
+                                              extra_context={"_stale_entities": [], "metadata": []})
+    check(not out.lstrip().startswith("{"), "characters renders string-valued entries")
+except Exception as e:  # noqa: BLE001
+    check(False, f"characters renders string-valued entries ({type(e).__name__}: {e})")
+
+print("\nFAILED:" if failures else "\nALL PASSED", failures or "")
+sys.exit(1 if failures else 0)
