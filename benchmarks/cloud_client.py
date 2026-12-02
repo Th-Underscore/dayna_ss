@@ -276,6 +276,7 @@ class CloudModel:
         temperature: float = 0.8,
         max_retries: int = 4,
         base_delay: float = 90.0,
+    max_delay: float = 120.0,
         fallback_cooldown: float = 300.0,
         timeout: int = 120,
         thinking: bool = False,
@@ -326,6 +327,7 @@ class CloudModel:
         self.temperature = temperature
         self.max_retries = max_retries
         self.base_delay = base_delay
+        self.max_delay = max_delay
         self.timeout = timeout
         self.thinking = thinking
         self.reasoning_effort = reasoning_effort
@@ -587,12 +589,13 @@ class CloudModel:
                     # No fallback: exponential backoff (original behavior)
                     if attempt >= self.max_retries:
                         raise CloudError(f"HTTP {e.code} after {self.max_retries} retries: {e}") from e
+                    _sleep = min(delay, self.max_delay)
                     self._progress_write({"role": self.role, "model": self.model,
                                           "phase": "backoff", "force": True,
-                                          "note": f"HTTP {e.code}; retrying in {delay:.0f}s"})
-                    self._heartbeat(f"{self.role}: HTTP {e.code}; backing off {delay:.0f}s "
+                                          "note": f"HTTP {e.code}; retrying in {_sleep:.0f}s"})
+                    self._heartbeat(f"{self.role}: HTTP {e.code}; backing off {_sleep:.0f}s "
                                     f"(attempt {attempt + 1}/{self.max_retries})")
-                    time.sleep(delay)
+                    time.sleep(_sleep)
                     delay *= 2
                     continue
                 raise CloudError(
@@ -608,10 +611,13 @@ class CloudModel:
             except (urllib.error.URLError, TimeoutError, OSError) as e:
                 if attempt >= self.max_retries:
                     raise CloudError(f"network error after {self.max_retries} retries: {e}") from e
+                _sleep = min(delay, self.max_delay)
                 self._progress_write({"role": self.role, "model": self.model,
                                       "phase": "backoff", "force": True,
-                                      "note": f"network error; retrying in {delay:.0f}s"})
-                time.sleep(delay)
+                                      "note": f"network error; retrying in {_sleep:.0f}s"})
+                self._heartbeat(f"{self.role}: network error; backing off {_sleep:.0f}s "
+                                f"(attempt {attempt + 1}/{self.max_retries})")
+                time.sleep(_sleep)
                 delay *= 2
         raise CloudError("unreachable")
 
