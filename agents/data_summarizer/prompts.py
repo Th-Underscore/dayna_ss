@@ -483,7 +483,13 @@ class DSPromptsMixin:
             current_value = recursive_get(formatted_data.data, path_to_value, default=None)
 
         # Filter branch entries by entity graph relevance (data structure unchanged,
-        # only the set of entries shown to the LLM is narrowed)
+        # only the set of entries shown to the LLM is narrowed). The filter only
+        # applies to a MAP of entries: a per-entry dict's keys are field names,
+        # which never intersect the entry-name relevance set, and filtering it
+        # would strip the entry down to its underscore keys -- the LLM would then
+        # rewrite description/status from the exchange alone, paraphrasing the
+        # stored detail away (measured as the write-side half of early-detail
+        # decay in the s615/s616 A/B runs).
         if current_value is not None and isinstance(current_value, dict):
             rel_names = self._get_relevance_names(item_name)
             if rel_names is not None and rel_names:
@@ -491,7 +497,7 @@ class DSPromptsMixin:
                     k: v for k, v in current_value.items()
                     if k.startswith("_") or k in rel_names
                 }
-                if 0 < len(filtered) < len(current_value):
+                if 0 < len(filtered) < len(current_value) and (set(filtered) & rel_names):
                     print(f"{_DEBUG}Filtered '{item_name}': {len(current_value)} → {len(filtered)} entries (graph relevance){_RESET}")
                     current_value = filtered
 
