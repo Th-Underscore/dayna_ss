@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING, Any
 import copy
 import json
 import jsonc
+import time
 import logging
 import re
 import warnings
@@ -408,6 +409,7 @@ class StoryContextRetriever:
         None when the gate (>= _R10_MIN_UNITS resolved units) does not open."""
         if self.chunker is None:
             return None
+        _t0 = time.perf_counter()
         try:
             units = self._r10_archival_units()
             qg = self._r10_ngrams(context)
@@ -423,6 +425,12 @@ class StoryContextRetriever:
                         ug |= self._r10_ngrams(h)
                 if ug & qg:
                     hits.append((name, s, e))
+            # Only units that ENDED before the current scene began: the current
+            # scene's own text is already in context, so re-reading it is pure cost.
+            cs = getattr(self, "current_scene", None) or {}
+            cs_start = self._r10_node_idx((cs.get("start") or {}).get("_message_node"))
+            if cs_start is not None:
+                hits = [h for h in hits if max(h[1], h[2]) < cs_start]
             if len(hits) < _R10_MIN_UNITS:
                 return None
             lo = min(min(s, e) for _, s, e in hits)
@@ -463,7 +471,8 @@ class StoryContextRetriever:
             found = {k: v for k, v in found.items() if v}
             if not found:
                 return None
-            print(f"{_DEBUG}R10 retrospective: {len(hits)} units anchored, range {lo}-{hi}, +{ {k: len(v) for k, v in found.items()} }{_RESET}")
+            _ms = (time.perf_counter() - _t0) * 1000
+            print(f"{_DEBUG}R10 retrospective: {len(hits)} units anchored, range {lo}-{hi}, +{ {k: len(v) for k, v in found.items()} } in {_ms:.0f}ms{_RESET}", flush=True)
             return found
         except Exception as e:
             print(f"{_WARNING}R10 retrospective scan failed ({type(e).__name__}: {e}); skipping{_RESET}")

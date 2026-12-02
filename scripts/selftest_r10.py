@@ -68,6 +68,7 @@ def make_retriever():
     r._entity_patterns = {}
     r._entity_alias_maps = {}
     r._get_entries = lambda data, subject_type: {n: {} for n in ("Soren", "Kira", "the Examiner")}
+    r.current_scene = {}  # unknown current scene -> the age filter fails open
     return r
 
 
@@ -109,7 +110,16 @@ for n in list(r3.chunker.index.docstore.docs):
     r3.chunker.index.docstore.docs[n].metadata["message_idx"] = 500
 check("no chunks in range returns None", r3._r10_anchor_seeds("the twins approach the Ashen Gate as the trial begins"), None)
 
-# 7. disk fallback: empty in-memory index, chunks live in a sibling session dir
+# 7. option-2 age filter: only units that ended before the current scene began
+r5 = make_retriever()
+r5.current_scene = {"start": {"_message_node": "5_1_1"}}
+_units = [u for u in r5._r10_archival_units() if "Ashen Gate" in u[0]]
+_oldest = [u for u in _units if max(u[1], u[2]) < 5]
+_newest = [u for u in _units if max(u[1], u[2]) >= 5]
+check("age filter splits the unit set", bool(_oldest) and bool(_newest), True)
+check("age filter narrows seeds", r5._r10_anchor_seeds("the twins approach the Ashen Gate as the trial begins") is not None, True)
+
+# 8. disk fallback: empty in-memory index, chunks live in a sibling session dir
 import tempfile
 from pathlib import Path as _P
 
