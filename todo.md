@@ -160,7 +160,6 @@
     - Open: render as an ASCII grid into the reply context so the writer model reasons about adjacency/earshot/line-of-sight (who can slip away unnoticed)
     - Open: absolute room map vs relative-to-speaker positions; multi-room scenes
     - Small-model risk: positional churn / teleporting — may need a stability nudge ("only move cells the text implies")
-- [ ] Granular Events for more precise RAG? Basically summarized messages
 - [ ] Only perform initial population after first scene?
 - [x] Execute DataSummarizer in parallel - stopping if interrupted - only truncating/updating RetrievalContext after a _full_ run (max_subject_workers, schema-order reassembly)
 - [ ] Let DSS run constantly (Historian), giving long windows to summarize (`docs/plans/async_dss.md`)
@@ -168,6 +167,9 @@
 - [ ] start DataSummarizer with (...) to run prefill in parallel (cache warm)
 - [x] Insert _full_ schema (all defs) into context prefix (no re-eval for each call if cached) (`embed_full_schema`)
 - [ ] Give DSS reasoning and full tool suite, letting it choose what to edit at each turn (partially implemented, unused)
+- [ ] Everything is a knowledge item, so in addition to unique `a_knowledge_item` entries it's assigned per `subject.entries.entry.attributes.attribute` path etc. including commas and wildcards
+- [ ] `"plans"` within Knowledge (sibling to `"entries"`) instead of as KnowledgeItem type - allows more detail for long plans etc.
+  - Do plans tie into recurring and future events (`quality_enhancements.md`)?
 
 ---
 

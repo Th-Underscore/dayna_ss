@@ -2,7 +2,7 @@
 
 Scope: state quality for LLM roleplay (current goal), general enough for other memory-system uses later.
 Evidence: the `scifi_heist` seed-524 soak (100 turns, `compressed` cadence) and the v0.2.0 source. Performance work is tracked separately (`soak_optimization_plan.md`). Related plans: read-side ranking in `retrieval_plan.md`, the engine and UI boundary in `headless_engine_ui_plan.md`, and how DSS compares with Smart-Memory, TunnelVision and Talemate in `memory_comparisons.md`.
-Section numbers differ from the earlier item numbering. A map is at the end.
+Section numbers are final; older item numbers from the flat pre-split TODO are not tracked here.
 
 ## 1. Summary
 
@@ -12,10 +12,13 @@ Section numbers differ from the earlier item numbering. A map is at the end.
 | 3.1 | ~~Change history (per-field diffs)~~ **DONE** `78dd784b` | 0 | ✅ |
 | 3.2 | Shared `source` convention and precedence rule (with a `user` rung) | ~1 token per item | Medium |
 | 3.3 | Entity resolution shared by write and read paths | 0 | High |
+| 3.5 | Renaming, splitting and merging entities (`reidentify` + `split_from`) | 1 gate question per rename/merge, 0 per split | High (rename/merge), Medium (split) |
 | 3.4 | Rewind safety for swipes, edits and deletes | 0 | High |
 | 4.1 | ~~World rules as deviations from real life~~ **DONE** | 1 call per scene boundary (rules query only) | ✅ |
 | 4.2 | ~~Epistemics (who knows what)~~ **DONE** — `Knowledge` subject + `KnowledgeItem` dataclass + `on_new_scene` trigger + format template; writer-side rendering fixed; per-character stance lines (`knows`) now render in the character block, 12/16 populated (s610) | 1 call per scene | ✅ |
 | 4.3 | ~~Plans (KnowledgeItem `type: plan`)~~ **DONE** | Rides on existing knowledge calls | ✅ |
+| 4.4 | `plans` map restructure (draft) — `held_by`/`known_by` split, ordered `steps`, one-directional event tie | Rides on existing knowledge calls | Medium |
+| 4.5 | Path-bound knowledge items (far item — blocked behind 3.5's routing machinery + the minting gate) | Rides on existing knowledge calls | Far |
 | 5.2 | ~~Values for characters~~ **DONE** — 16/16 characters populated, `source: inferred` dominant (s610) | Set at creation, revised on milestone | ✅ |
 | 5.3 | ~~Goals / intent~~ **DONE** — 16/16 populated with sensible horizons (s610) | Folded into the scene-boundary call | ✅ |
 | 5.4 | Spatial and physical state | Mostly code-derived | Medium |
@@ -166,6 +169,36 @@ Alternatives found in other systems (`memory_comparisons.md`, criterion 8):
 
 Cost: 0 LLM calls. Verify with the Rewind probe (9).
 
+### 3.5 Renaming, splitting and merging entities
+
+Observed failure (s615/s616, turn 48 rolling overview): "Hesper Lowe is stored as an applicant rather than the Examiner." The DSS cannot rename an entry, so a revealed identity leaves two entries for one person, and the judge correctly marks the contradiction. The entry key is the display name, `add_new` keys by whatever name the model emits, and nothing in the schema recursion expresses "this entry IS that entry."
+
+The taxonomy, and why it is smaller than it first looks:
+
+| Case | Shape | Mechanism |
+|------|-------|-----------|
+| Rename (one entity, new primary name) | key move | `reidentify` |
+| Merge (two entries, one entity) | `reidentify` + delete the loser | `reidentify` |
+| Split (one entry acting as two, revealed as two) | create + re-attribute | `add_new` + copy + `split_from` link; full re-attribution deferred |
+
+**Rename and merge are the same primitive.** "These two entries are one entity, primary name X" covers both; merge just deletes the follower. Split is the only genuinely new shape, because it must re-attribute every *past* reference, which is a chain (decide once, update N archival units), not a single traversal visit.
+
+**UUIDs: rejected.** The path-patch system has the model emit entry names in paths. A UUID cannot be emitted by a model that does not hold the name→UUID mapping, so every emitted path segment becomes a resolution step, and every mis-resolution silently creates a new key — the exact corruption class already fixed several times (spurious `.0` keys, flattened scene dicts, placeholder keys). Names-as-keys plus alias-rich entries plus a `reidentify` action gets the same durability without the resolution layer. Where names hurt (generic aliases causing retrieval noise), R10's retrospective scan is the reach-back path, and its cost is bounded by the relevance threshold.
+
+`reidentify`, following the `check_archive` division of labour — the LLM decides identity, the engine owns keys and pointers:
+
+- **Decision layer (the only LLM judgment):** a gate question at a scene boundary, or on `add_new` when a new entry's alias set intersects an existing entry's (the collision signal): "the applicant Hesper Lowe and the Examiner are the same person — YES, primary name = X?" The existing YES/NO gate pattern; no new agency, no tool calls.
+- **Execution layer (all deterministic Python):**
+  1. Rekey under the new primary name, reusing the archive title guard's numeric-disambiguation when the name is taken.
+  2. Shift the old key into the alias field. Needs an `alias_field` convention declared per dataclass in schema `defaults` (Character/Element/Group already have `aliases`); that declaration is the only schema addition.
+  3. Rewrite incoming pointers across all subjects. The entity graph's `get_schema_relationship_map` already knows which fields hold entity references, so the rewrite is a mechanical tree walk over that field list — no new structural knowledge.
+  4. Keep the old name in the alias set. The retriever builds patterns from name+aliases automatically, so retrieval keeps matching; the generic-alias cost is measured during the smoke.
+  5. `message_index`: metadata rewriting is the same mechanical walk as (3); the embedded text keeps the old name and still matches via aliases, so message edits are optional and deferrable.
+
+**Split, minimal viable version:** `add_new` + copy the shared identity and aliases + a `split_from` link field, and let normal per-scene updates attribute future scenes. Past scenes keep the shared reference; that residual is what R10 papers over at reveal time (the reveal turn's context pulls the early shared-identity scenes). Full retrospective re-attribution (LLM judgment per affected archival unit) needs the plan/event-queue mechanism in `architecture_notes.md` and is deferred.
+
+Sequencing: `alias_field` declaration → `reidentify` (rename + merge, mechanical, schema-declared trigger) → measure generic-alias retrieval cost in its smoke → split as add_new + copy + link. UUIDs: no.
+
 ## 4. World knowledge
 
 ### 4.1 Rules as deviations from real life
@@ -260,6 +293,51 @@ Lives as `type: plan` on `KnowledgeItem` — no new subject, no new dataclass. T
 Rides on the existing `on_new_scene` → `add_new` trigger. Zero new LLM calls.
 
 **Open question — granularity:** `plan` vs `intention` vs `idea`. A plan implies commitment ("I will forge the credentials"), an intention is pre-commitment ("I want to get into the vault"), and an idea is unstructured ("what if I could just walk through walls?"). The baseline implementation uses a single `plan` type. If the data shows characters expressing pre-commitment intentions that don't rise to plans, a second type (`intention`) can be added later. The `status` lifecycle already distinguishes `active` (in progress) from `dormant` (shelved/abandoned), which covers most of the plan→intention axis. Defer the split until a soak run shows the LLM conflating the two.
+
+### 4.4 `plans` as a sibling map (restructure)
+
+`type: plan` (4.3) shipped as a KnowledgeItem type, and the s594–s610 runs show it was the weakest fit in the epistemics design. A plan is not *knowledge*: nobody "knows" a plan exists, someone **holds** it, and knowledge items model the wrong edge for that (`knows` says "is aware of the fact", not "is executing the intent"). Two consequences in the data: plans arrived with `knows` edges that read as awareness rather than ownership, and the single `fact` string cannot carry the structure a real plan has (steps, contingencies, what blocks it).
+
+Restructure: a `plans` map inside the Knowledge subject, beside `entries`:
+
+```
+Knowledge.plans: dict[str, Plan]        # sibling to Knowledge.entries
+
+Plan:
+  objective:    str                     # the want, one sentence
+  steps:        list[str]               # ordered, capped (8); coarse, not micro
+  status:       active | progressing | blocked | abandoned | completed
+  horizon:      scene | arc             # when it is meant to resolve
+  blocked_by:   str | null              # external obstacle or a knowledge secret
+  source:       Source                  # stated | demonstrated | inferred (3.2)
+  held_by:      list[str]               # who is executing it (usually one)
+  known_by:     list[str]               # who is aware of it (may be a subset of held_by)
+  target:       str | null              # optional reference: scene/chapter/arc entry this resolves against
+```
+
+- **`held_by` vs `known_by` separates the two edges the item model conflated.** The executor is deterministic (<SECRET_07d66d02>; `known_by` is the epistemics question and stays bounded like `knows`.
+- **`steps` is `list[str]`, appended and capped,** not a keyed dict: a plan has ordered steps, order is the information, and an index-addressed list churns less here than a keyed map of invented step names. The 3.2 flip-flop argument for keyed collections does not apply when append is the only write.
+- **No new LLM call.** The existing `on_new_scene` → `add_new` on `KnowledgeMap` gains the `plans` branch; the same call populates both maps.
+- **Migration:** existing `type: plan` items move to `plans` with `objective = fact`, `held_by` derived from the entry's `knows` keys, `status` from the item's lifecycle field. One script, no data loss.
+- **What stays in `entries`:** a *secret* that a plan exists is still a knowledge item, and the epistemics layer continues to model who knows about it. The plan itself is the intent, not the secret.
+
+**Ties to recurring and future events:** the tie runs through the existing event spine, one-directional. `target` may reference a scene, chapter or arc entry (the deterministic `end.*` / `_starting_*` / `_ending_*` fields make "planned against scene N" computable without a new scheduling concept), and `horizon: arc` already aligns with chapter/arc boundaries. What is *not* added: recurrence. A beat is a one-shot; a recurring event is a pattern (a weekly ritual, a patrolling guard), not a schedule, and encoding cadence in the plan model would make plans carry event semantics. If recurring events are wanted later, they belong on `StoryEvent` (a `cadence` enum on the entry), reachable from a plan via `target` — not inside `Plan`.
+
+Verify with the existing Leak and Knowledge probes (9) plus one new: plant a plan at a scene boundary, complete it three scenes later, and check that the plan's `status` advances, its `held_by` stays single, and no knowledge item was minted to carry it.
+
+### 4.5 Far item: path-bound knowledge items ("everything is a knowledge item")
+
+Idea (far TODO, not scheduled): stop treating `KnowledgeItem` as character-bound and make it the universal carrier. An item may additionally be **assigned to a schema path** — `subject.entries.entry.attributes.attribute` — so any structured value in state can carry provenance, confidence and lifecycle instead of being a bare string. This is the natural endpoint of 4.2's cross-entity links (edges already run entity→item; this inverts ownership so items can point at data), 3.2's `source` convention (the attribution layer already shared), and R10's anchor resolution (an item bound to a path resolves to the same archival units the retriever already walks).
+
+**Open decision — the binding syntax.** The TODO note says "including commas and wildcards". Commas and wildcards are string micro-syntax: they force parsing, cannot be validated per element, and `list[str]` is the shape this schema converges on everywhere else (the `Text`→`str` migration was needed partly because shape decisions made early are expensive to unwind). Draft assumption: `paths: list[str]` of exact dotted paths, validated element-wise against the real data tree, with no wildcard in v1. Multi-binding is then data, not syntax. **If wildcards are wanted later, they belong as a separate resolution stage in the validator, not in the field.**
+
+Three blockers that make this a far item rather than a near one:
+
+1. **Routing is the hard part, and it does not exist yet.** An item bound to `characters.Soren.attributes.courage` must react when that value changes: sync, mark stale, or nothing — and that is the same reference-routing machinery `reidentify` (3.5) needs. Building 4.5 before 3.5 means building that machinery twice.
+2. **Write-side explosion.** If items can attach anywhere, every candidate location becomes a minting site. The junk-entity minting problem (s605 measured 10 of 14 post-cast character entries unusable) would gain a new vector; the gate must be at least as strict as the entity gate, and the minting gate is not built yet.
+3. **Consumption is unproven.** Nothing currently reads `attributes` with provenance attached. The 2 principle ("add a field only where something consumes it") applies to a whole feature: R10's reach-back is the plausible first consumer, and it is one soak old.
+
+Sequencing: 3.5 (`reidentify` + `alias_field`) → minting gate → then 4.5, where it becomes a generalization of machinery that already exists rather than a new subsystem. The R10 entry in `retrieval_plan.md` is its planned first consumer.
 
 ## 5. Characters
 
@@ -532,11 +610,14 @@ The current `format_templates.json` renders all subjects as flat `Field --- valu
 2a. **3.4** Rewind safety. First implement `backtrack_history` by nearest-prefix snapshot (tail swipes already work). Then add `node` and `actor` to `_history` if finer rollback is wanted.
 2b. **3.3** Entity resolution. One shared resolver, then move the retriever onto it (`retrieval_plan.md` R2). Needs the Resolution probe first.
 2c. **3.2 (user rung)** Stamp `user` and lock paths in code. Needed before the UI allows editing (`headless_engine_ui_plan.md` P1).
+2d. **3.5** `alias_field` convention, then `reidentify` (rename + merge; schema-declared gate trigger, mechanical execution). Split (`add_new` + copy + `split_from` link) after the event-queue mechanism in `architecture_notes.md`.
 3. **4.1** Rules harvest. **PARTIAL** — trigger + `dict[str, WorldRule]` shape done. Remaining: deviation framing in prompt, scoped patches, regex-gated harvest (step 7).
 4. **7.2** Deterministic parts (`end.*` from `current_scene`, stale and due computation).
 5. **5.4** Code-derived `last_seen`.
 6. **7.1** Guardrails (cross-tier dedup, `origin` validation). Deterministic and independent of the rest.
 7. **4.1** Scoped patches and regex-gated harvest, replacing the `general_info` rewrite.
+8b. **4.4** `plans` map: add the branch beside `entries`, migrate existing `type: plan` items, then re-soak the plan probes.
+8c. **4.5** Path-bound knowledge items: only after 2d (`reidentify`) and the minting gate exist; `list[str]` exact paths, wildcards deferred to a validator stage.
 9. **7.1** Milestone types and enums, once milestones are actually being populated.
 11. **3.2** Precedence rule, then `source` on goals, threads, rules and character and group relationships, after knowledge and values exist.
 12. **7.2** Roll-up of arc `plot_threads` from threads, once threads exist and arcs close during a run.
@@ -626,25 +707,3 @@ Scope decisions that need data first:
 - Should `source` apply to group `purpose` and `culture`? These are often inferred from few observations, but a per-field source adds a sibling field for scalars. An entry-level marker, or routing group facts through `knowledge`, may be cleaner.
 - Do character and group relationships need `source`? The soak has too few updates (34 on two characters) to measure. Decide once the change log provides data.
 - Should element relationships be tracked at all, or restricted to important elements? The soak shows 260 updates and 22% revisited paths for the lowest-value relationship type.
-
-## Map from the earlier numbering
-
-| Earlier | Now |
-|---------|-----|
-| 1 `description` | 5.1 |
-| 2 Epistemics | 4.2 |
-| 3 and 11 Threads | 7.2 |
-| 4 Change history | 3.1 |
-| 5 Goals | 5.3 |
-| 6 Spatial and physical | 5.4 |
-| 7 Provenance and milestones | 7.1 |
-| 8 Clarification enums | Split: event enums in 7.1, `condition` and `lifecycle` in 5.4, `source` in 3.2, cost note in section 2 |
-| 9 Values | 5.2 |
-| 10 `source` | 3.2 |
-| 12 Rules | 4.1 |
-| 13 Skills and aptitudes | 6.1 |
-| 14 Anchored scales | 6.2 |
-
-Sections added or extended 2026-11-05: new 3.3 and 3.4, 4.2 Consumption; extended 3.1, 3.2, 5.4, 7.2, 8 (steps 2a to 2c), 9 and 10.
-Added 2026-11-06 after reading Luker, OpenVault, Graphiti and Summaryception: 3.1 (as-of reads), 3.3 (staged resolver, redirects, identity fields), 3.4 (commit-log and commit-lag alternatives).
-Revised 2026-11-06 after tracing the history-hash directories in the code: 3.4 now starts with `backtrack_history`, and the as-of note in 3.1 changed.
