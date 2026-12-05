@@ -7,7 +7,7 @@ benchmarks/docs/*analysis.md
 benchmarks/docs/*interim.md
 benchmarks/user_data
 _runs
-tmp.sh
+tmp*.sh
 
 .ref
 
