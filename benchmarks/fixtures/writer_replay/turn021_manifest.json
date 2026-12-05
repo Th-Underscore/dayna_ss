@@ -1,0 +1,24 @@
+{
+  "source_request": "oaiproxy ee11dd56 (2026-12-02 06:29, gemma-4-26b-a4b, 23,356 prompt tokens)",
+  "story_turn": "s617-era shounen_twins, message window around msg 21 (Ninefold Trial gatehouse scene)",
+  "roster": [
+    "Kira Hakari",
+    "Soren Hakari",
+    "Hesper Lowe",
+    "the Examiner",
+    "Ashen Gate",
+    "flint",
+    "smashed tallow",
+    "red-thread cuffs",
+    "ember-stone",
+    "cracked basalt pedestal"
+  ],
+  "needles": [
+    "ember-stone",
+    "red thread",
+    "ring-glass",
+    "knuckle-wraps",
+    "twin-link"
+  ],
+  "notes": "roster = the salient named/state-bearing entities the reply ought to weave; needles = planted note synonyms live around this turn (n01-n04, n87) for the strict echo metric"
+}
