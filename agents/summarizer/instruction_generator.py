@@ -190,7 +190,7 @@ class InstructionGeneratorMixin:
                     print(f"{_HILITE}input_key{_RESET}: {input_key}")
                     instr = ""
                     prompt = ""
-                    if input_key in instructions:
+                    if input_key in instructions and not kwargs.get("skip_instr_cache", False):
                         instr: str = instructions[input_key]
                         print(f"{_SUCCESS}Found cached instruction prompt{_RESET}")
                         self._prev_instruction = instr

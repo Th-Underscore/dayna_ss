@@ -155,6 +155,10 @@ def _arg_parser() -> argparse.ArgumentParser:
                     help="force the DSS-side director pass on/off")
     p.add_argument("--instr-mode", type=int, choices=[0, 1, 2], default=None,
                     help="writer instruction prompt: 0 off, 1 full response-plan, 2 focus (pick what to interweave)")
+    p.add_argument("--spoof-turn", type=int, default=None,
+                    help="replace this turn's guide-generated user input with --spoof-input (author a moment)")
+    p.add_argument("--spoof-input", default=None,
+                    help="file holding the authored user input used at --spoof-turn")
     p.add_argument("--arc-breaks", choices=["none", "3_arcs"], default="none")
     p.add_argument("--judge-every", type=int, default=10, help="judge cadence (default 10)")
     p.add_argument("--plan-every", type=int, default=5,
@@ -2542,6 +2546,7 @@ def make_run_id(spreadsheet_id: str, args: argparse.Namespace) -> str:
         "specificity": args.specificity_profile,
         "director": args.director,
         "instr_mode": args.instr_mode,
+        "spoof_turn": args.spoof_turn,
         "arc_breaks": args.arc_breaks,
         "force_chapter_turn": getattr(args, "force_chapter_turn", 0),
         "cadence_profile": getattr(args, "cadence_profile", None),
@@ -3424,10 +3429,25 @@ class SoakRun:
         guide_msgs = build_guide_messages(spread, planting_notes, continuity_notes, self.history,
                                           args.guide_style, memory, self._plan_view(),
                                           greeting=spread.get("greeting", ""))
-        user_input = guide_turn_with_retry(
-            self.guide, spread, guide_msgs,
-            max_attempts=self.args.guide_max_attempts,
-            cooldown=self.args.cloud_empty_cooldown)
+        if getattr(args, "spoof_turn", None) == turn:
+            spoof_path = Path(getattr(args, "spoof_input", "") or "")
+            if not spoof_path.is_file():
+                raise FileNotFoundError(f"--spoof-turn {turn} but --spoof-input is not a file: {spoof_path}")
+            spoof_raw = spoof_path.read_text(encoding="utf-8")
+            # the moment file is JSON with an "input" field (the moment text plus
+            # its declared gold set); accept a bare text file too
+            if spoof_path.suffix == ".json":
+                user_input = (json.loads(spoof_raw).get("input") or "").strip()
+            else:
+                user_input = spoof_raw.strip()
+            if not user_input:
+                raise ValueError(f"--spoof-input {spoof_path} produced an empty input")
+            soak_log(f"  SPOOF turn {turn}: authored input ({len(user_input)} chars), guide skipped")
+        else:
+            user_input = guide_turn_with_retry(
+                self.guide, spread, guide_msgs,
+                max_attempts=self.args.guide_max_attempts,
+                cooldown=self.args.cloud_empty_cooldown)
         cloud_s = time.time() - _cloud_t0
         soak_log(1.75)
         if args.arc_breaks == "3_arcs" and turn in (25, 50, 75):
@@ -3469,6 +3489,9 @@ class SoakRun:
         t0 = time.time()
         soak_log("  engine: building instruction prompt (retrieval + cache warm) ...")
         _instr_kwargs = {}
+        if args.spoof_turn == turn:
+            # a cached pre-fork instruction would silently make this arm stale
+            _instr_kwargs["skip_instr_cache"] = True
         if args.instr_mode is not None:
             _instr_kwargs["instr_mode"] = args.instr_mode
         elif args.director is not None:
