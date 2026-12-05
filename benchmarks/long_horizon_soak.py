@@ -155,6 +155,8 @@ def _arg_parser() -> argparse.ArgumentParser:
                     help="force the DSS-side director pass on/off")
     p.add_argument("--instr-mode", type=int, choices=[0, 1, 2], default=None,
                     help="writer instruction prompt: 0 off, 1 full response-plan, 2 focus (pick what to interweave)")
+    p.add_argument("--instr-focus", choices=["prose", "tier", "both"], default=None,
+                    help="level-2 focus variant: prose = preference clauses, tier = obvious/recall tags (default), both = stacked")
     p.add_argument("--spoof-turn", type=int, default=None,
                     help="replace this turn's guide-generated user input with --spoof-input (author a moment)")
     p.add_argument("--spoof-input", default=None,
@@ -2546,6 +2548,7 @@ def make_run_id(spreadsheet_id: str, args: argparse.Namespace) -> str:
         "specificity": args.specificity_profile,
         "director": args.director,
         "instr_mode": args.instr_mode,
+        "instr_focus": args.instr_focus,
         "spoof_turn": args.spoof_turn,
         "arc_breaks": args.arc_breaks,
         "force_chapter_turn": getattr(args, "force_chapter_turn", 0),
@@ -3494,6 +3497,8 @@ class SoakRun:
             _instr_kwargs["skip_instr_cache"] = True
         if args.instr_mode is not None:
             _instr_kwargs["instr_mode"] = args.instr_mode
+        if args.instr_focus is not None:
+            _instr_kwargs["instr_focus"] = args.instr_focus
         elif args.director is not None:
             # legacy coupling: --director used to drive do_instr too
             _instr_kwargs["do_instr"] = args.director == "on"

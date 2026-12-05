@@ -1,0 +1,296 @@
+{
+ "baseline": [
+  {
+   "named": [
+    "Hesper Lowe",
+    "flint",
+    "red-thread cuffs"
+   ],
+   "n_named": 3,
+   "planted": [],
+   "n_planted": 0,
+   "dt": 30.708635091781616,
+   "ct": 288,
+   "rt": null,
+   "finish": "stop",
+   "words": 231
+  },
+  {
+   "named": [
+    "flint",
+    "red-thread cuffs"
+   ],
+   "n_named": 2,
+   "planted": [],
+   "n_planted": 0,
+   "dt": 10.870388984680176,
+   "ct": 328,
+   "rt": null,
+   "finish": "stop",
+   "words": 265
+  },
+  {
+   "named": [
+    "flint",
+    "red-thread cuffs"
+   ],
+   "n_named": 2,
+   "planted": [],
+   "n_planted": 0,
+   "dt": 8.669319868087769,
+   "ct": 258,
+   "rt": null,
+   "finish": "stop",
+   "words": 202
+  },
+  {
+   "named": [
+    "the Examiner",
+    "flint"
+   ],
+   "n_named": 2,
+   "planted": [],
+   "n_planted": 0,
+   "dt": 9.327199220657349,
+   "ct": 279,
+   "rt": null,
+   "finish": "stop",
+   "words": 223
+  },
+  {
+   "named": [
+    "flint"
+   ],
+   "n_named": 1,
+   "planted": [],
+   "n_planted": 0,
+   "dt": 9.073756217956543,
+   "ct": 271,
+   "rt": null,
+   "finish": "stop",
+   "words": 213
+  }
+ ],
+ "thinking": [
+  {
+   "named": [],
+   "n_named": 0,
+   "planted": [],
+   "n_planted": 0,
+   "dt": 84.62232995033264,
+   "ct": 2048,
+   "rt": null,
+   "finish": "length",
+   "words": 0
+  },
+  {
+   "named": [],
+   "n_named": 0,
+   "planted": [],
+   "n_planted": 0,
+   "dt": 65.01026344299316,
+   "ct": 2048,
+   "rt": null,
+   "finish": "length",
+   "words": 0
+  },
+  {
+   "named": [],
+   "n_named": 0,
+   "planted": [],
+   "n_planted": 0,
+   "dt": 65.0038468837738,
+   "ct": 2048,
+   "rt": null,
+   "finish": "length",
+   "words": 0
+  },
+  {
+   "named": [],
+   "n_named": 0,
+   "planted": [],
+   "n_planted": 0,
+   "dt": 65.00631594657898,
+   "ct": 2048,
+   "rt": null,
+   "finish": "length",
+   "words": 0
+  },
+  {
+   "named": [],
+   "n_named": 0,
+   "planted": [],
+   "n_planted": 0,
+   "dt": 65.01535058021545,
+   "ct": 2048,
+   "rt": null,
+   "finish": "length",
+   "words": 0
+  }
+ ],
+ "roster": [
+  {
+   "named": [
+    "flint",
+    "red-thread cuffs"
+   ],
+   "n_named": 2,
+   "planted": [],
+   "n_planted": 0,
+   "dt": 12.596844673156738,
+   "ct": 381,
+   "rt": null,
+   "finish": "stop",
+   "words": 286
+  },
+  {
+   "named": [
+    "flint",
+    "red-thread cuffs"
+   ],
+   "n_named": 2,
+   "planted": [],
+   "n_planted": 0,
+   "dt": 9.977946996688843,
+   "ct": 302,
+   "rt": null,
+   "finish": "stop",
+   "words": 227
+  },
+  {
+   "named": [
+    "the Examiner",
+    "flint",
+    "red-thread cuffs"
+   ],
+   "n_named": 3,
+   "planted": [],
+   "n_planted": 0,
+   "dt": 9.96522855758667,
+   "ct": 303,
+   "rt": null,
+   "finish": "stop",
+   "words": 239
+  },
+  {
+   "named": [
+    "flint"
+   ],
+   "n_named": 1,
+   "planted": [],
+   "n_planted": 0,
+   "dt": 8.658243894577026,
+   "ct": 261,
+   "rt": null,
+   "finish": "stop",
+   "words": 213
+  },
+  {
+   "named": [
+    "flint"
+   ],
+   "n_named": 1,
+   "planted": [],
+   "n_planted": 0,
+   "dt": 9.11023759841919,
+   "ct": 275,
+   "rt": null,
+   "finish": "stop",
+   "words": 213
+  }
+ ],
+ "ideal": [
+  {
+   "named": [
+    "flint",
+    "ember-stone"
+   ],
+   "n_named": 2,
+   "planted": [
+    "ember-stone",
+    "red thread",
+    "ring-glass",
+    "twin-link"
+   ],
+   "n_planted": 4,
+   "dt": 30.007694959640503,
+   "ct": 307,
+   "rt": null,
+   "finish": "stop",
+   "words": 236
+  },
+  {
+   "named": [
+    "the Examiner",
+    "flint",
+    "ember-stone"
+   ],
+   "n_named": 3,
+   "planted": [
+    "ember-stone",
+    "red thread",
+    "twin-link"
+   ],
+   "n_planted": 3,
+   "dt": 9.0071280002594,
+   "ct": 271,
+   "rt": null,
+   "finish": "stop",
+   "words": 213
+  },
+  {
+   "named": [
+    "flint",
+    "ember-stone"
+   ],
+   "n_named": 2,
+   "planted": [
+    "ember-stone",
+    "red thread"
+   ],
+   "n_planted": 2,
+   "dt": 10.403223514556885,
+   "ct": 315,
+   "rt": null,
+   "finish": "stop",
+   "words": 246
+  },
+  {
+   "named": [
+    "Hesper Lowe",
+    "flint",
+    "red-thread cuffs",
+    "ember-stone"
+   ],
+   "n_named": 4,
+   "planted": [
+    "ember-stone",
+    "ring-glass",
+    "knuckle-wraps"
+   ],
+   "n_planted": 3,
+   "dt": 9.766892671585083,
+   "ct": 295,
+   "rt": null,
+   "finish": "stop",
+   "words": 230
+  },
+  {
+   "named": [
+    "flint",
+    "red-thread cuffs",
+    "ember-stone"
+   ],
+   "n_named": 3,
+   "planted": [
+    "ember-stone"
+   ],
+   "n_planted": 1,
+   "dt": 9.608579397201538,
+   "ct": 289,
+   "rt": null,
+   "finish": "stop",
+   "words": 227
+  }
+ ]
+}

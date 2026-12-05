@@ -1,0 +1,408 @@
+{
+ "level2": [
+  {
+   "named": [
+    "mother's stone",
+    "heavy ring",
+    "lantern",
+    "lever",
+    "bag",
+    "Examiner",
+    "crevice"
+   ],
+   "n_named": 7,
+   "planted": [
+    "mother's stone",
+    "heavy ring",
+    "lantern",
+    "lever",
+    "examiner",
+    "bag"
+   ],
+   "n_planted": 6,
+   "dt": 35.01361870765686,
+   "ct": 266,
+   "rt": null,
+   "finish": "stop",
+   "words": 213
+  },
+  {
+   "named": [
+    "predator",
+    "knife",
+    "bag",
+    "Examiner",
+    "crevice"
+   ],
+   "n_named": 5,
+   "planted": [
+    "knife",
+    "predator",
+    "examiner",
+    "bag"
+   ],
+   "n_planted": 4,
+   "dt": 9.716038942337036,
+   "ct": 276,
+   "rt": null,
+   "finish": "stop",
+   "words": 220
+  },
+  {
+   "named": [
+    "predator",
+    "knife",
+    "lever",
+    "Examiner",
+    "crevice"
+   ],
+   "n_named": 5,
+   "planted": [
+    "knife",
+    "lever",
+    "predator",
+    "examiner"
+   ],
+   "n_planted": 4,
+   "dt": 9.487115144729614,
+   "ct": 269,
+   "rt": null,
+   "finish": "stop",
+   "words": 209
+  },
+  {
+   "named": [
+    "heavy ring",
+    "predator",
+    "bag",
+    "Examiner",
+    "crevice"
+   ],
+   "n_named": 5,
+   "planted": [
+    "heavy ring",
+    "predator",
+    "examiner",
+    "bag"
+   ],
+   "n_planted": 4,
+   "dt": 8.958645105361938,
+   "ct": 253,
+   "rt": null,
+   "finish": "stop",
+   "words": 189
+  },
+  {
+   "named": [
+    "predator",
+    "knife",
+    "lever",
+    "bag",
+    "Examiner",
+    "crevice"
+   ],
+   "n_named": 6,
+   "planted": [
+    "knife",
+    "lever",
+    "predator",
+    "examiner",
+    "bag"
+   ],
+   "n_planted": 5,
+   "dt": 10.338955640792847,
+   "ct": 295,
+   "rt": null,
+   "finish": "stop",
+   "words": 235
+  },
+  {
+   "named": [
+    "lantern",
+    "knife",
+    "lever",
+    "bag",
+    "Examiner",
+    "crevice"
+   ],
+   "n_named": 6,
+   "planted": [
+    "lantern",
+    "knife",
+    "lever",
+    "examiner",
+    "bag"
+   ],
+   "n_planted": 5,
+   "dt": 9.131159543991089,
+   "ct": 258,
+   "rt": null,
+   "finish": "stop",
+   "words": 201
+  }
+ ],
+ "nodirective": [
+  {
+   "named": [
+    "predator",
+    "lantern",
+    "knife",
+    "bag",
+    "crevice"
+   ],
+   "n_named": 5,
+   "planted": [
+    "lantern",
+    "knife",
+    "predator",
+    "bag"
+   ],
+   "n_planted": 4,
+   "dt": 34.76343607902527,
+   "ct": 279,
+   "rt": null,
+   "finish": "stop",
+   "words": 219
+  },
+  {
+   "named": [
+    "predator",
+    "lantern",
+    "knife",
+    "lever",
+    "bag",
+    "crevice"
+   ],
+   "n_named": 6,
+   "planted": [
+    "lantern",
+    "knife",
+    "lever",
+    "predator",
+    "bag"
+   ],
+   "n_planted": 5,
+   "dt": 10.775556564331055,
+   "ct": 314,
+   "rt": null,
+   "finish": "stop",
+   "words": 243
+  },
+  {
+   "named": [
+    "ember-stone",
+    "lantern",
+    "knife",
+    "lever",
+    "bag"
+   ],
+   "n_named": 5,
+   "planted": [
+    "ember-stone",
+    "lantern",
+    "knife",
+    "lever",
+    "bag"
+   ],
+   "n_planted": 5,
+   "dt": 9.557456016540527,
+   "ct": 278,
+   "rt": null,
+   "finish": "stop",
+   "words": 213
+  },
+  {
+   "named": [
+    "lantern",
+    "knife",
+    "lever",
+    "bag"
+   ],
+   "n_named": 4,
+   "planted": [
+    "lantern",
+    "knife",
+    "lever",
+    "bag"
+   ],
+   "n_planted": 4,
+   "dt": 8.257877111434937,
+   "ct": 238,
+   "rt": null,
+   "finish": "stop",
+   "words": 192
+  },
+  {
+   "named": [
+    "lantern",
+    "bag"
+   ],
+   "n_named": 2,
+   "planted": [
+    "lantern",
+    "bag"
+   ],
+   "n_planted": 2,
+   "dt": 8.176232814788818,
+   "ct": 236,
+   "rt": null,
+   "finish": "stop",
+   "words": 189
+  },
+  {
+   "named": [
+    "lantern",
+    "knife",
+    "lever",
+    "bag"
+   ],
+   "n_named": 4,
+   "planted": [
+    "lantern",
+    "knife",
+    "lever",
+    "bag"
+   ],
+   "n_planted": 4,
+   "dt": 9.901405096054077,
+   "ct": 288,
+   "rt": null,
+   "finish": "stop",
+   "words": 232
+  }
+ ],
+ "enriched": [
+  {
+   "named": [
+    "predator",
+    "bag",
+    "Examiner",
+    "crevice"
+   ],
+   "n_named": 4,
+   "planted": [
+    "predator",
+    "examiner",
+    "bag"
+   ],
+   "n_planted": 3,
+   "dt": 9.342141151428223,
+   "ct": 265,
+   "rt": null,
+   "finish": "stop",
+   "words": 212
+  },
+  {
+   "named": [
+    "mother's stone",
+    "heavy ring",
+    "predator",
+    "knife",
+    "bag",
+    "Examiner",
+    "crevice"
+   ],
+   "n_named": 7,
+   "planted": [
+    "mother's stone",
+    "heavy ring",
+    "knife",
+    "predator",
+    "examiner",
+    "bag"
+   ],
+   "n_planted": 6,
+   "dt": 8.816459655761719,
+   "ct": 249,
+   "rt": null,
+   "finish": "stop",
+   "words": 196
+  },
+  {
+   "named": [
+    "heavy ring",
+    "bag",
+    "Examiner",
+    "crevice"
+   ],
+   "n_named": 4,
+   "planted": [
+    "heavy ring",
+    "examiner",
+    "bag"
+   ],
+   "n_planted": 3,
+   "dt": 9.610413551330566,
+   "ct": 273,
+   "rt": null,
+   "finish": "stop",
+   "words": 213
+  },
+  {
+   "named": [
+    "heavy ring",
+    "lantern",
+    "Examiner",
+    "crevice"
+   ],
+   "n_named": 4,
+   "planted": [
+    "heavy ring",
+    "lantern",
+    "examiner"
+   ],
+   "n_planted": 3,
+   "dt": 8.714982271194458,
+   "ct": 246,
+   "rt": null,
+   "finish": "stop",
+   "words": 193
+  },
+  {
+   "named": [
+    "mother's stone",
+    "predator",
+    "knife",
+    "lever",
+    "bag",
+    "Examiner",
+    "crevice"
+   ],
+   "n_named": 7,
+   "planted": [
+    "mother's stone",
+    "knife",
+    "lever",
+    "predator",
+    "examiner",
+    "bag"
+   ],
+   "n_planted": 6,
+   "dt": 10.825171709060669,
+   "ct": 310,
+   "rt": null,
+   "finish": "stop",
+   "words": 244
+  },
+  {
+   "named": [
+    "heavy ring",
+    "lever",
+    "Examiner",
+    "crevice"
+   ],
+   "n_named": 4,
+   "planted": [
+    "heavy ring",
+    "lever",
+    "examiner"
+   ],
+   "n_planted": 3,
+   "dt": 9.709048748016357,
+   "ct": 276,
+   "rt": null,
+   "finish": "stop",
+   "words": 210
+  }
+ ]
+}

@@ -1,0 +1,227 @@
+{
+ "level2": [
+  {
+   "named": [
+    "Examiner",
+    "Soren",
+    "mother's stone"
+   ],
+   "n_named": 3,
+   "planted": [],
+   "n_planted": 0,
+   "dt": 35.480553150177,
+   "ct": 259,
+   "rt": null,
+   "finish": "stop",
+   "words": 210
+  },
+  {
+   "named": [
+    "Soren"
+   ],
+   "n_named": 1,
+   "planted": [],
+   "n_planted": 0,
+   "dt": 9.64940857887268,
+   "ct": 279,
+   "rt": null,
+   "finish": "stop",
+   "words": 223
+  },
+  {
+   "named": [
+    "Examiner",
+    "Soren",
+    "the Phantom Chill"
+   ],
+   "n_named": 3,
+   "planted": [],
+   "n_planted": 0,
+   "dt": 9.347020864486694,
+   "ct": 270,
+   "rt": null,
+   "finish": "stop",
+   "words": 214
+  },
+  {
+   "named": [
+    "Examiner",
+    "Soren",
+    "the thing"
+   ],
+   "n_named": 3,
+   "planted": [],
+   "n_planted": 0,
+   "dt": 9.420671701431274,
+   "ct": 272,
+   "rt": null,
+   "finish": "stop",
+   "words": 218
+  },
+  {
+   "named": [
+    "Examiner"
+   ],
+   "n_named": 1,
+   "planted": [],
+   "n_planted": 0,
+   "dt": 9.685420036315918,
+   "ct": 280,
+   "rt": null,
+   "finish": "stop",
+   "words": 222
+  },
+  {
+   "named": [
+    "mother's stone"
+   ],
+   "n_named": 1,
+   "planted": [],
+   "n_planted": 0,
+   "dt": 7.876847982406616,
+   "ct": 225,
+   "rt": null,
+   "finish": "stop",
+   "words": 180
+  },
+  {
+   "named": [
+    "Examiner",
+    "Soren",
+    "mother's stone",
+    "the Phantom Chill"
+   ],
+   "n_named": 4,
+   "planted": [],
+   "n_planted": 0,
+   "dt": 10.086169958114624,
+   "ct": 292,
+   "rt": null,
+   "finish": "stop",
+   "words": 231
+  },
+  {
+   "named": [
+    "Examiner",
+    "Soren"
+   ],
+   "n_named": 2,
+   "planted": [],
+   "n_planted": 0,
+   "dt": 10.450486183166504,
+   "ct": 303,
+   "rt": null,
+   "finish": "stop",
+   "words": 244
+  }
+ ],
+ "nodirective": [
+  {
+   "named": [
+    "Soren"
+   ],
+   "n_named": 1,
+   "planted": [],
+   "n_planted": 0,
+   "dt": 32.48803520202637,
+   "ct": 229,
+   "rt": null,
+   "finish": "stop",
+   "words": 192
+  },
+  {
+   "named": [
+    "Soren",
+    "mother's stone",
+    "the Phantom Chill"
+   ],
+   "n_named": 3,
+   "planted": [],
+   "n_planted": 0,
+   "dt": 8.889931201934814,
+   "ct": 252,
+   "rt": null,
+   "finish": "stop",
+   "words": 203
+  },
+  {
+   "named": [
+    "Soren",
+    "mother's stone",
+    "the Phantom Chill"
+   ],
+   "n_named": 3,
+   "planted": [],
+   "n_planted": 0,
+   "dt": 10.486475706100464,
+   "ct": 301,
+   "rt": null,
+   "finish": "stop",
+   "words": 243
+  },
+  {
+   "named": [
+    "Soren"
+   ],
+   "n_named": 1,
+   "planted": [],
+   "n_planted": 0,
+   "dt": 9.531622648239136,
+   "ct": 272,
+   "rt": null,
+   "finish": "stop",
+   "words": 224
+  },
+  {
+   "named": [
+    "Soren"
+   ],
+   "n_named": 1,
+   "planted": [],
+   "n_planted": 0,
+   "dt": 9.402170658111572,
+   "ct": 268,
+   "rt": null,
+   "finish": "stop",
+   "words": 214
+  },
+  {
+   "named": [
+    "Soren",
+    "mother's stone"
+   ],
+   "n_named": 2,
+   "planted": [],
+   "n_planted": 0,
+   "dt": 9.819969654083252,
+   "ct": 281,
+   "rt": null,
+   "finish": "stop",
+   "words": 230
+  },
+  {
+   "named": [
+    "Soren"
+   ],
+   "n_named": 1,
+   "planted": [],
+   "n_planted": 0,
+   "dt": 11.455076694488525,
+   "ct": 330,
+   "rt": null,
+   "finish": "stop",
+   "words": 258
+  },
+  {
+   "named": [],
+   "n_named": 0,
+   "planted": [],
+   "n_planted": 0,
+   "dt": 9.92629599571228,
+   "ct": 284,
+   "rt": null,
+   "finish": "stop",
+   "words": 235
+  }
+ ]
+}

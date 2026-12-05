@@ -1,0 +1,31 @@
+{
+ "source": "corrected moment turn053b at s618-fork turn_053; armtier fork with --instr-focus tier (director ccf90951 + writer same request), identical moment and history to arm2b",
+ "roster": [
+  "mother's stone",
+  "ember-stone",
+  "heavy ring",
+  "whetstone",
+  "predator",
+  "lantern",
+  "knife",
+  "lever",
+  "bag",
+  "satchel",
+  "Examiner",
+  "crevice"
+ ],
+ "needles": [
+  "mother's stone",
+  "ember-stone",
+  "heavy ring",
+  "whetstone",
+  "lantern",
+  "knife",
+  "lever",
+  "predator",
+  "examiner",
+  "twin-link",
+  "bag"
+ ],
+ "notes": "gold set per the corrected moment: only bag/canvas/lantern/scraping appear in the input itself"
+}

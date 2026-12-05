@@ -146,6 +146,11 @@ class InstructionGeneratorMixin:
                     # interweave). Modes 1-2 imply the instruction path is on.
                     _do_instr = kwargs.get("do_instr", self.config.get("do_instr", False))
                     _instr_mode = kwargs.get("instr_mode", self.config.get("instr_mode", 0))
+                    # level-2 focus variant: prose = preference clauses (v2), tier =
+                    # LLM-classified obvious/recall tags (v3, default), both = stacked
+                    # focus variant for level 2: none = the original prompt, prose =
+                    # preference clauses, tier = LLM-classified obvious/recall tags, both = stacked
+                    _instr_focus = kwargs.get("instr_focus", self.config.get("instr_focus", "none"))
                     if _instr_mode in (1, 2):
                         _do_instr = True
 
@@ -240,22 +245,56 @@ class InstructionGeneratorMixin:
                                                 + "\n\n"
                                             )
                                     if _instr_mode == 2:
+                                        _tier = _instr_focus in ("tier", "both")
+                                        _prose = _instr_focus in ("prose", "both")
+                                        if _tier:
+                                            _tier_clause = (
+                                                "Classify each pick: [obvious] means it is part of the current scene's situation, which the "
+                                                "reply would likely reach for on its own; [recall] means it is established elsewhere in the "
+                                                "story, so surfacing it requires the reply to reach back.\n\n"
+                                            )
+                                            _tier_format = (
+                                                "- [obvious|recall] <thing>: <why it fits this moment>\n"
+                                                "- [obvious|recall] <thing>: <why it fits this moment>\n"
+                                                "PACE/DIALOGUE: <one line>\n\n"
+                                                "Include at least one [recall] pick; the rest from either tier.\n\n"
+                                            )
+                                        else:
+                                            _tier_clause = ""
+                                            _tier_format = (
+                                                "- <thing>: <why it fits this moment>\n"
+                                                "- <thing>: <why it fits this moment>\n"
+                                                "PACE/DIALOGUE: <one line>\n\n"
+                                            )
+                                        if _prose:
+                                            _focus_rules = (
+                                                "Rules: prefer picks that are NOT part of the current scene's cast \u2014 the reply will weave those "
+                                                "in on its own, so what a reply leaves unused is established detail elsewhere. At least one pick "
+                                                "should be something established in an earlier scene when one fits the moment. Never pick anything "
+                                                "on the RECENTLY USED IMAGERY list unless returning to it is a deliberate, "
+                                                "pointed callback \u2014 then at most one. Favor concrete specifics (named objects, sensory detail, "
+                                                "established relationships) over generalities like 'the tension' or 'their bond'. Do NOT plan the "
+                                                "reply's structure, length, or arc \u2014 only what to interweave.\n"
+                                            )
+                                        else:
+                                            _focus_rules = (
+                                                "Rules: never pick anything on the RECENTLY USED IMAGERY list unless returning to it is a "
+                                                "deliberate, pointed callback \u2014 then at most one. Favor concrete specifics (named objects, "
+                                                "sensory detail, established relationships) over generalities like 'the tension' or 'their bond'. "
+                                                "Do NOT plan the reply's structure, length, or arc \u2014 only what to interweave.\n"
+                                            )
                                         prompt = (
                                             f"{scene_recap_block}{roster_block}{recent_props_block}{user_input_prompt}\n\n"
                                             f"You are choosing what {name2}'s next reply should interweave. From the candidates above "
-                                            f"and the system context, pick at most four concrete, specific things \u2014 a stored character, item, "
+                                            f"and the system context, pick two to four concrete, specific things \u2014 a stored character, item, "
                                             f"prop, past event, or relationship \u2014 that would be most compelling to surface in THIS moment, "
                                             f"and say in one line why each fits the beat that is about to happen. Then add one final line "
                                             f"starting 'PACE/DIALOGUE:' with a single compressed note on pacing or dialogue "
                                             f"(who speaks, one beat to withhold, how fast to move).\n\n"
+                                            f"{_tier_clause}"
                                             f"FORMAT (plain text only, no titles, no numbering, no preamble):\n"
-                                            f"- <thing>: <why it fits this moment>\n"
-                                            f"- <thing>: <why it fits this moment>\n"
-                                            f"PACE/DIALOGUE: <one line>\n\n"
-                                            f"Rules: never pick anything on the RECENTLY USED IMAGERY list unless returning to it is a deliberate, "
-                                            f"pointed callback \u2014 then at most one. Favor concrete specifics (named objects, sensory detail, "
-                                            f"established relationships) over generalities like 'the tension' or 'their bond'. Pick things that have "
-                                            f"not yet surfaced in recent replies. Do NOT plan the reply's structure, length, or arc \u2014 only what to interweave.\n"
+                                            f"{_tier_format}"
+                                            f"{_focus_rules}"
                                             f"REMEMBER: output ONLY the beats and the PACE/DIALOGUE line."
                                         )
                                     else:

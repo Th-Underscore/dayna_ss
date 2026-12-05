@@ -1,0 +1,122 @@
+{
+ "level2+enriched": [
+  {
+   "named": [
+    "Soren",
+    "the Phantom Chill"
+   ],
+   "n_named": 2,
+   "planted": [],
+   "n_planted": 0,
+   "words": 202,
+   "dt": 13.106103897094727
+  },
+  {
+   "named": [
+    "Soren"
+   ],
+   "n_named": 1,
+   "planted": [
+    "ember-stone"
+   ],
+   "n_planted": 1,
+   "words": 212,
+   "dt": 9.535436391830444
+  },
+  {
+   "named": [
+    "Soren",
+    "the thing"
+   ],
+   "n_named": 2,
+   "planted": [],
+   "n_planted": 0,
+   "words": 231,
+   "dt": 9.724584817886353
+  },
+  {
+   "named": [
+    "Soren",
+    "the thing",
+    "mother's stone",
+    "the Phantom Chill"
+   ],
+   "n_named": 4,
+   "planted": [],
+   "n_planted": 0,
+   "words": 203,
+   "dt": 8.794640302658081
+  },
+  {
+   "named": [
+    "Soren",
+    "mother's stone",
+    "the Phantom Chill"
+   ],
+   "n_named": 3,
+   "planted": [],
+   "n_planted": 0,
+   "words": 265,
+   "dt": 11.222108602523804
+  }
+ ],
+ "level2+original": [
+  {
+   "named": [
+    "Soren",
+    "the Phantom Chill"
+   ],
+   "n_named": 2,
+   "planted": [],
+   "n_planted": 0,
+   "words": 187,
+   "dt": 32.80836272239685
+  },
+  {
+   "named": [
+    "Examiner",
+    "Soren"
+   ],
+   "n_named": 2,
+   "planted": [],
+   "n_planted": 0,
+   "words": 220,
+   "dt": 9.509285926818848
+  },
+  {
+   "named": [
+    "Examiner",
+    "the thing"
+   ],
+   "n_named": 2,
+   "planted": [],
+   "n_planted": 0,
+   "words": 258,
+   "dt": 11.449787855148315
+  },
+  {
+   "named": [
+    "Examiner",
+    "mother's stone"
+   ],
+   "n_named": 2,
+   "planted": [],
+   "n_planted": 0,
+   "words": 227,
+   "dt": 9.67116117477417
+  },
+  {
+   "named": [
+    "Examiner",
+    "Soren",
+    "mother's stone",
+    "the Phantom Chill"
+   ],
+   "n_named": 4,
+   "planted": [],
+   "n_planted": 0,
+   "words": 216,
+   "dt": 9.516482830047607
+  }
+ ]
+}

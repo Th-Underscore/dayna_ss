@@ -1,0 +1,5 @@
+# Writer replay A/B — spoof053b_arm2b (model textgen/gemma-4-26b-a4b, n=6)
+
+| variant | named/roster | planted/needles | reply words | completion tok | reasoning tok | s/call |
+|---------|--------------|-----------------|-------------|----------------|---------------|--------|
+| level2 | 3.17 | 2.83 | 154 | 199 | 0 | 14 |

@@ -1,0 +1,115 @@
+{
+ "level2": [
+  {
+   "named": [
+    "knife",
+    "lever",
+    "bag"
+   ],
+   "n_named": 3,
+   "planted": [
+    "knife",
+    "lever",
+    "bag"
+   ],
+   "n_planted": 3,
+   "dt": 41.75817346572876,
+   "ct": 231,
+   "rt": null,
+   "finish": "stop",
+   "words": 176
+  },
+  {
+   "named": [
+    "bag",
+    "crevice"
+   ],
+   "n_named": 2,
+   "planted": [
+    "bag"
+   ],
+   "n_planted": 1,
+   "dt": 10.613173246383667,
+   "ct": 244,
+   "rt": null,
+   "finish": "stop",
+   "words": 198
+  },
+  {
+   "named": [
+    "ember-stone",
+    "lever",
+    "bag"
+   ],
+   "n_named": 3,
+   "planted": [
+    "ember-stone",
+    "lever",
+    "bag"
+   ],
+   "n_planted": 3,
+   "dt": 10.385541200637817,
+   "ct": 238,
+   "rt": null,
+   "finish": "stop",
+   "words": 185
+  },
+  {
+   "named": [
+    "lantern",
+    "knife",
+    "bag"
+   ],
+   "n_named": 3,
+   "planted": [
+    "lantern",
+    "knife",
+    "bag"
+   ],
+   "n_planted": 3,
+   "dt": 9.521293878555298,
+   "ct": 216,
+   "rt": null,
+   "finish": "stop",
+   "words": 171
+  },
+  {
+   "named": [
+    "lantern",
+    "knife",
+    "lever",
+    "bag"
+   ],
+   "n_named": 4,
+   "planted": [
+    "lantern",
+    "knife",
+    "lever",
+    "bag"
+   ],
+   "n_planted": 4,
+   "dt": 9.268436908721924,
+   "ct": 210,
+   "rt": null,
+   "finish": "stop",
+   "words": 173
+  },
+  {
+   "named": [
+    "knife",
+    "bag"
+   ],
+   "n_named": 2,
+   "planted": [
+    "knife",
+    "bag"
+   ],
+   "n_planted": 2,
+   "dt": 9.27263331413269,
+   "ct": 210,
+   "rt": null,
+   "finish": "stop",
+   "words": 168
+  }
+ ]
+}

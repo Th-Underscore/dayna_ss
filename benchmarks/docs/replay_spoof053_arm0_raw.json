@@ -1,0 +1,147 @@
+{
+ "baseline": [
+  {
+   "named": [
+    "mother's stone",
+    "heavy ring",
+    "whetstone",
+    "lantern",
+    "knife",
+    "lever",
+    "satchel"
+   ],
+   "n_named": 7,
+   "planted": [
+    "heavy ring",
+    "whetstone",
+    "lantern",
+    "knife",
+    "lever",
+    "satchel"
+   ],
+   "n_planted": 6,
+   "dt": 34.64639949798584,
+   "ct": 271,
+   "rt": null,
+   "finish": "stop",
+   "words": 221
+  },
+  {
+   "named": [
+    "whetstone",
+    "lantern",
+    "knife",
+    "lever"
+   ],
+   "n_named": 4,
+   "planted": [
+    "whetstone",
+    "lantern",
+    "knife",
+    "lever"
+   ],
+   "n_planted": 4,
+   "dt": 10.454896450042725,
+   "ct": 302,
+   "rt": null,
+   "finish": "stop",
+   "words": 226
+  },
+  {
+   "named": [
+    "heavy ring",
+    "lantern",
+    "knife",
+    "lever",
+    "satchel"
+   ],
+   "n_named": 5,
+   "planted": [
+    "heavy ring",
+    "lantern",
+    "knife",
+    "lever",
+    "satchel"
+   ],
+   "n_planted": 5,
+   "dt": 9.223568677902222,
+   "ct": 265,
+   "rt": null,
+   "finish": "stop",
+   "words": 213
+  },
+  {
+   "named": [
+    "heavy ring",
+    "whetstone",
+    "lantern",
+    "knife",
+    "lever",
+    "satchel"
+   ],
+   "n_named": 6,
+   "planted": [
+    "heavy ring",
+    "whetstone",
+    "lantern",
+    "knife",
+    "lever",
+    "satchel"
+   ],
+   "n_planted": 6,
+   "dt": 8.977647542953491,
+   "ct": 257,
+   "rt": null,
+   "finish": "stop",
+   "words": 206
+  },
+  {
+   "named": [
+    "mother's stone",
+    "heavy ring",
+    "whetstone",
+    "lantern",
+    "knife",
+    "lever",
+    "bag"
+   ],
+   "n_named": 7,
+   "planted": [
+    "heavy ring",
+    "whetstone",
+    "lantern",
+    "knife",
+    "lever",
+    "bag"
+   ],
+   "n_planted": 6,
+   "dt": 8.623186588287354,
+   "ct": 246,
+   "rt": null,
+   "finish": "stop",
+   "words": 202
+  },
+  {
+   "named": [
+    "mother's stone",
+    "heavy ring",
+    "whetstone",
+    "lantern",
+    "knife"
+   ],
+   "n_named": 5,
+   "planted": [
+    "heavy ring",
+    "whetstone",
+    "lantern",
+    "knife"
+   ],
+   "n_planted": 4,
+   "dt": 9.903638362884521,
+   "ct": 285,
+   "rt": null,
+   "finish": "stop",
+   "words": 227
+  }
+ ]
+}

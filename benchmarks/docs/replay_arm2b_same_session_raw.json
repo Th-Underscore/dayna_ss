@@ -1,0 +1,118 @@
+{
+ "level2": [
+  {
+   "named": [
+    "lever",
+    "bag"
+   ],
+   "n_named": 2,
+   "planted": [
+    "lever",
+    "bag"
+   ],
+   "n_planted": 2,
+   "dt": 40.94799566268921,
+   "ct": 222,
+   "rt": null,
+   "finish": "stop",
+   "words": 172
+  },
+  {
+   "named": [
+    "ember-stone",
+    "lantern",
+    "bag",
+    "crevice"
+   ],
+   "n_named": 4,
+   "planted": [
+    "ember-stone",
+    "lantern",
+    "bag"
+   ],
+   "n_planted": 3,
+   "dt": 7.827718734741211,
+   "ct": 176,
+   "rt": null,
+   "finish": "stop",
+   "words": 129
+  },
+  {
+   "named": [
+    "heavy ring",
+    "lantern",
+    "bag"
+   ],
+   "n_named": 3,
+   "planted": [
+    "heavy ring",
+    "lantern",
+    "bag"
+   ],
+   "n_planted": 3,
+   "dt": 8.19409728050232,
+   "ct": 186,
+   "rt": null,
+   "finish": "stop",
+   "words": 146
+  },
+  {
+   "named": [
+    "ember-stone",
+    "lantern",
+    "lever",
+    "bag"
+   ],
+   "n_named": 4,
+   "planted": [
+    "ember-stone",
+    "lantern",
+    "lever",
+    "bag"
+   ],
+   "n_planted": 4,
+   "dt": 9.223681449890137,
+   "ct": 212,
+   "rt": null,
+   "finish": "stop",
+   "words": 166
+  },
+  {
+   "named": [
+    "lantern",
+    "bag",
+    "crevice"
+   ],
+   "n_named": 3,
+   "planted": [
+    "lantern",
+    "bag"
+   ],
+   "n_planted": 2,
+   "dt": 8.356288194656372,
+   "ct": 190,
+   "rt": null,
+   "finish": "stop",
+   "words": 146
+  },
+  {
+   "named": [
+    "lantern",
+    "lever",
+    "bag"
+   ],
+   "n_named": 3,
+   "planted": [
+    "lantern",
+    "lever",
+    "bag"
+   ],
+   "n_planted": 3,
+   "dt": 9.067734479904175,
+   "ct": 208,
+   "rt": null,
+   "finish": "stop",
+   "words": 163
+  }
+ ]
+}
