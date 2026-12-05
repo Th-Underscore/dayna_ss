@@ -18,6 +18,7 @@ Usage (server must already be up; start it via tmp2.sh or the usual strt path):
 """
 import argparse
 import json
+import re
 import statistics
 import sys
 import time
@@ -204,6 +205,26 @@ def main():
         if variant == "thinking":
             vparams["enable_thinking"] = True
             vparams["reasoning_effort"] = "low"
+        elif variant == "nodirective":
+            # exact-pairing control: the captured request with its generated
+            # instruction block removed. The do_instr=true composition differs
+            # from do_instr=false in three places, so all three are inverted:
+            # the lead-in sentence, the INSTRUCTIONS TO FOLLOW block, and the
+            # REMEMBER line's wording (mode 0 adds the POV/tense clause).
+            stripped = re.sub(
+                r'The following instructions, presented as plain text paragraphs, '
+                r'outline how you should construct your response:\n\n'
+                r'INSTRUCTIONS TO FOLLOW:\s*"""\n.*?\n"""\n\n'
+                r'Adhere loosely to these instructions\.\n',
+                "", msgs[-1]["content"], flags=re.S)
+            stripped = re.sub(
+                r"(Narrate .+? from outside) — and do not repeat or re-speak (.+?)'s lines\.",
+                r"\1 — do not repeat or re-speak \2's lines. "
+                r"Use the POV and tense specified in the Writing Style directive above.",
+                stripped)
+            if stripped == msgs[-1]["content"]:
+                print(f"  [{variant}] WARNING: strip matched nothing (composition drifted?)")
+            msgs[-1]["content"] = stripped
         elif variant == "roster":
             msgs[-1]["content"] += "\n" + ROSTER_BLOCK.format(roster=roster_txt)
         elif variant == "ideal":
