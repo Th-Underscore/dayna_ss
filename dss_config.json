@@ -1,8 +1,9 @@
 {
   "max_subject_workers": 1,
   "do_instr": false,
+  "instr_mode": 0,
   "custom_reply_parameters": {
-  	"enable_thinking": false
+    "enable_thinking": false
   },
   "custom_instr_prompt_parameters": {}
 }

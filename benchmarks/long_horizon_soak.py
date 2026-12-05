@@ -152,7 +152,9 @@ def _arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--guide-style", choices=["explicit", "implicit"], default="implicit")
     p.add_argument("--specificity-profile", choices=["loose", "mixed", "exact"], default=None)
     p.add_argument("--director", choices=["on", "off"], default=None,
-                    help="force do_instr on/off (default: use dss_config.json)")
+                    help="force the DSS-side director pass on/off")
+    p.add_argument("--instr-mode", type=int, choices=[0, 1, 2], default=None,
+                    help="writer instruction prompt: 0 off, 1 full response-plan, 2 focus (pick what to interweave)")
     p.add_argument("--arc-breaks", choices=["none", "3_arcs"], default="none")
     p.add_argument("--judge-every", type=int, default=10, help="judge cadence (default 10)")
     p.add_argument("--plan-every", type=int, default=5,
@@ -2539,6 +2541,7 @@ def make_run_id(spreadsheet_id: str, args: argparse.Namespace) -> str:
         "guide_style": args.guide_style,
         "specificity": args.specificity_profile,
         "director": args.director,
+        "instr_mode": args.instr_mode,
         "arc_breaks": args.arc_breaks,
         "force_chapter_turn": getattr(args, "force_chapter_turn", 0),
         "cadence_profile": getattr(args, "cadence_profile", None),
@@ -3465,7 +3468,12 @@ class SoakRun:
         ]
         t0 = time.time()
         soak_log("  engine: building instruction prompt (retrieval + cache warm) ...")
-        _instr_kwargs = {"do_instr": args.director == "on"} if args.director is not None else {}
+        _instr_kwargs = {}
+        if args.instr_mode is not None:
+            _instr_kwargs["instr_mode"] = args.instr_mode
+        elif args.director is not None:
+            # legacy coupling: --director used to drive do_instr too
+            _instr_kwargs["do_instr"] = args.director == "on"
         instr_prompt, custom_state, history_path, ts = self.summarizer.generate_instr_prompt(
             user_input, engine_state, history_internal, **_instr_kwargs
         )

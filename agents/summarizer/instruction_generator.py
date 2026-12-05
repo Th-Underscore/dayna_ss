@@ -142,6 +142,13 @@ class InstructionGeneratorMixin:
                     # P1: surface the recently-used imagery to the generator so
                     # it can satisfy req 9 + req 14 (it has no other way to know
                     # which stored objects prior replies already used).
+                    # instr_mode: 0 off, 1 full response-plan, 2 focus (pick what to
+                    # interweave). Modes 1-2 imply the instruction path is on.
+                    _do_instr = kwargs.get("do_instr", self.config.get("do_instr", False))
+                    _instr_mode = kwargs.get("instr_mode", self.config.get("instr_mode", 0))
+                    if _instr_mode in (1, 2):
+                        _do_instr = True
+
                     known_names = _collect_known_names(retrieval_ctx)
                     recent_props_block = _recently_used_block(list(self._recent_instr_blocks))
                     # R1: DSS's own last replies as negative exemplars for the
@@ -194,9 +201,8 @@ class InstructionGeneratorMixin:
                         try:
                             if model is not None:
                                 print(f"{_SUCCESS}State set{_RESET}")
-                                _do_instr = kwargs.get("do_instr", self.config.get("do_instr", False))
                                 _reply_params = self.config.get("custom_reply_parameters", {})
-                                print(f"{_HILITE}Reply config: do_instr={_do_instr}, reply_params={_reply_params if _reply_params else 'none'}{_RESET}")
+                                print(f"{_HILITE}Reply config: do_instr={_do_instr}, instr_mode={_instr_mode}, reply_params={_reply_params if _reply_params else 'none'}{_RESET}")
 
                                 if _do_instr:
                                     # Ground the plan in the LIVE scene (authoritative,
@@ -212,7 +218,48 @@ class InstructionGeneratorMixin:
                                         if scene_recap
                                         else ""
                                     )
-                                    prompt = (
+                                    # Relevance-ranked candidates for the focus director: the
+                                    # entity graph's scored set (schema-agnostic: subject type
+                                    # comes from retrieval_order), as-is rather than reduced to
+                                    # a binary filter.
+                                    roster_block = ""
+                                    if retrieval_ctx and getattr(retrieval_ctx, "relevant_entities", None):
+                                        scored: list[tuple[float, str, str]] = []
+                                        for etype, name_score in retrieval_ctx.relevant_entities.items():
+                                            for name, score in name_score.items():
+                                                try:
+                                                    scored.append((float(score), etype, name))
+                                                except (TypeError, ValueError):
+                                                    continue
+                                        scored.sort(key=lambda x: x[0], reverse=True)
+                                        if scored:
+                                            roster_block = (
+                                                "CANDIDATE DETAILS (relevance-ranked by the story-state graph; you may also "
+                                                "pick anything else from the system context that is narratively interesting now):\n"
+                                                + "\n".join(f"  - {name} ({etype}, score {s:.1f})" for s, etype, name in scored[:12])
+                                                + "\n\n"
+                                            )
+                                    if _instr_mode == 2:
+                                        prompt = (
+                                            f"{scene_recap_block}{roster_block}{recent_props_block}{user_input_prompt}\n\n"
+                                            f"You are choosing what {name2}'s next reply should interweave. From the candidates above "
+                                            f"and the system context, pick at most four concrete, specific things \u2014 a stored character, item, "
+                                            f"prop, past event, or relationship \u2014 that would be most compelling to surface in THIS moment, "
+                                            f"and say in one line why each fits the beat that is about to happen. Then add one final line "
+                                            f"starting 'PACE/DIALOGUE:' with a single compressed note on pacing or dialogue "
+                                            f"(who speaks, one beat to withhold, how fast to move).\n\n"
+                                            f"FORMAT (plain text only, no titles, no numbering, no preamble):\n"
+                                            f"- <thing>: <why it fits this moment>\n"
+                                            f"- <thing>: <why it fits this moment>\n"
+                                            f"PACE/DIALOGUE: <one line>\n\n"
+                                            f"Rules: never pick anything on the RECENTLY USED IMAGERY list unless returning to it is a deliberate, "
+                                            f"pointed callback \u2014 then at most one. Favor concrete specifics (named objects, sensory detail, "
+                                            f"established relationships) over generalities like 'the tension' or 'their bond'. Pick things that have "
+                                            f"not yet surfaced in recent replies. Do NOT plan the reply's structure, length, or arc \u2014 only what to interweave.\n"
+                                            f"REMEMBER: output ONLY the beats and the PACE/DIALOGUE line."
+                                        )
+                                    else:
+                                        prompt = (
                                         f"{scene_recap_block}{recent_props_block}{user_input_prompt}\n\n"
                                         f"You are to generate instructions for {name2}'s response to '{name1}'. These instructions will be given directly to {name2}.\n"
                                         f"The instructions must guide {name2} on what to say or do, in {name2}'s own voice and writing style as defined by the writing-style directive (general_info.writing_style in the system context), and should be detailed and specific. Do NOT instruct {name2} to imitate {name1}'s voice, register, or turns of phrase, and do not instruct {name2} to quote or re-use {name1}'s lines.\n\n"
@@ -239,7 +286,7 @@ class InstructionGeneratorMixin:
                                          f"13. Keep the instruction block SHORT: at most three concrete beats. Do not pile up more than three instructions in a single block.\n"
                                          f"14. STRICT IMAGERY RULE: Never instruct {name2} to reuse imagery, gestures, props, or beats already used in earlier replies, and never re-anchor on the same stored objects from the system-context memory \u2014 the RECENTLY USED IMAGERY block above exhaustively lists the props the last {len(self._recent_instr_blocks)} blocks anchored on, and you must pick the response's concrete objects, locations, and actions from stored items NOT on that list (or introduce a new detail). UNLESS returning to one is a deliberate, pointed stylistic callback (poignant or comedic) \u2014 then use it at most once and vary the action around it. Routine repetition is forbidden: every reply must introduce at least one fresh concrete detail this scene has not yet used, and must not open with a gesture already performed in an earlier reply.\n\n"
                                         f"REMEMBER: Your entire output must ONLY consist of the instructional paragraphs, adhering strictly to the no-bolding, no-titles format. No extra text, greetings, or sign-offs."
-                                    )
+                                        )
 
                                     # Merge instr-prompt-specific LLM params into
                                     # custom_state so prepare_payload picks them up.
@@ -351,7 +398,7 @@ class InstructionGeneratorMixin:
                         f'adopt its voice or perspective, and do not quote or re-use its words. You are {name2}. '
                         f'Write a fresh reply strictly in {name2}\'s own voice per the Writing Style directive below.]\n'
                     )
-                    if kwargs.get("do_instr", self.config.get("do_instr", False)):
+                    if _do_instr:
                         full_instr = (
                             instr
                             + "\n\n[STEERING NOTES: These directives are private off-stage guidance for you as the AUTHOR of "
