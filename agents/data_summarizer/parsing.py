@@ -61,11 +61,24 @@ def _safe_int(value, default: int = 0) -> int:
 # boundary re-statement as cheap accentuation insurance; larger maps drop it for
 # a compact sibling roster instead (see docs/plans/long_horizon_soak_plan.md section 23).
 
+_LEADING_ARTICLES = ("a ", "an ", "the ")
+
+
 def _normalize_entry_name(name: Any) -> str:
-    """Lowercase + strip to alphanumerics only, for deterministic dedupe."""
+    """Lowercase + strip to alphanumerics only, for deterministic dedupe.
+
+    Leading articles are dropped: "a silhouette" and "the silhouette" are the
+    same presence, and unnamed entities are minted under article-varied
+    designations ("a stranger", "the stranger") which otherwise pass dedupe.
+    """
     if name is None:
         return ""
-    return re.sub(r"[^a-z0-9]", "", str(name).lower())
+    s = str(name).lower().strip()
+    for art in _LEADING_ARTICLES:
+        if s.startswith(art):
+            s = s[len(art):]
+            break
+    return re.sub(r"[^a-z0-9]", "", s)
 
 
 def _collect_entry_aliases(entry: Any, out: list[str] | None = None, depth: int = 0) -> list[str]:
