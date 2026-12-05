@@ -121,6 +121,8 @@ HELP = {
                     "'last turn ~N tok sent' is the estimated prompt size of the last "
                     "turn, 'unbound history ~N tok' is the whole accumulated "
                     "conversation (untruncated by --max-update-history) estimate.",
+    "context_use": "Per turn, how many of the turn's retrieved roster entities the reply actually named (used/available). Literal matching, so a lower bound: a paraphrase reads as unused. The 'in context but not in reply' axis the judge rubric deliberately excludes from quality_score.",
+    "context_use_judged": "On scored turns, the judge's verdicts for each available-but-unnamed detail: used_in_paraphrase (the reply carried it under other wording), appropriately_omitted (narrowing focus was right), or missed (detail the reply should have carried). miss_rate is over judged items.",
     "cloud_models": "The guide, judge, and auditor cloud models. Max context per "
                     "model; 'last turn ~N tok sent' is that turn's prompt size.",
     "progress": "Turns completed of the configured total, plus the last checkpoint "
@@ -498,6 +500,40 @@ def type_table(rows: list[dict]) -> list[list]:
              t["survived"] / t["count"] * 100, t["never"]] for k, t in sorted(typed.items())]
 
 
+def context_use_summary(turn_rows) -> dict:
+    """Aggregate context_use across turns: totals, mean rate, and the trend."""
+    rows = [r for r in turn_rows if r.get("context_use")]
+    if not rows:
+        return None
+    avail = sum(r["context_use"]["available"] for r in rows)
+    used = sum(r["context_use"]["used"] for r in rows)
+    rates = [r["context_use"]["rate"] for r in rows]
+    third = max(1, len(rates) // 3)
+    return {
+        "turns": len(rows),
+        "available": avail,
+        "used": used,
+        "rate": round(used / avail, 3) if avail else None,
+        "mean_rate": round(sum(rates) / len(rates), 3),
+        "first_third": round(sum(rates[:third]) / third, 3),
+        "last_third": round(sum(rates[-third:]) / third, 3),
+    }
+
+
+def context_use_judged_summary(turn_rows) -> dict | None:
+    """Aggregate the judge's appropriateness verdicts over scored turns."""
+    rows = [r for r in turn_rows if r.get("context_use_judged")]
+    if not rows:
+        return None
+    missed = sum(r["context_use_judged"]["missed"] for r in rows)
+    ok = sum(r["context_use_judged"]["appropriately_omitted"] for r in rows)
+    para = sum(r["context_use_judged"]["used_in_paraphrase"] for r in rows)
+    n = sum(r["context_use_judged"]["n"] for r in rows)
+    return {"turns": len(rows), "n": n, "missed": missed,
+            "appropriately_omitted": ok, "used_in_paraphrase": para,
+            "miss_rate": round(missed / n, 3) if n else None}
+
+
 def find_transitions(turns: list[tuple[int, dict]]) -> dict[int, dict]:
     prev: dict[str, int] = {}
     out = {}
@@ -758,6 +794,8 @@ class Run:
             "live": live,
             "turns": turn_rows,
             "transitions": [{"turn": n, "moves": m} for n, m in sorted(trans.items())],
+            "context_use": context_use_summary(turn_rows),
+            "context_use_judged": context_use_judged_summary(turn_rows),
             "notes": notes,
             "types": type_table(notes),
             "retrieval_table": retrieval_table,
@@ -1389,6 +1427,11 @@ function turnTitle(r) {
   let s = `Turn ${r.turn} · ${fmtDt(r.dt_s)}`;
   if (r.cloud_s > 5) s += ` (cloud ${fmtDt(r.cloud_s)}, local ${fmtDt(r.local_s)})`;
   if (r.judge && !r.judge.error) s += ` · style ${nz(r.judge.style)} fid ${nz(r.judge.fidelity)}`;
+  if (r.context_use) s += ` · ctx ${r.context_use.used}/${r.context_use.available}`;
+  if (r.context_use_judged) {
+    const c = r.context_use_judged;
+    s += ` · unused ${c.n} (missed ${c.missed}, ok-omitted ${c.appropriately_omitted}, para ${c.used_in_paraphrase})`;
+  }
   for (const [k, [from, to]] of Object.entries(r.trans || {})) {
     s += ` · ⛨ ${k.toUpperCase()} ${from}→${to}`;
   }

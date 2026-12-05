@@ -1911,6 +1911,7 @@ You never write a memory score. You fill in "memory_checks" and the harness comp
 A. PLANTED NOTES: details the outline meant to establish (MEMORY ANSWER KEY, part 1). Did the memory record each one?
 B. MEMORY BEATS: specific saves the outline expected DSS to make, in a named subject, with expected data (MEMORY ANSWER KEY, part 2).
 C. STORY FACTS: details the transcript itself established, whether EXPLICIT or IMPLICIT. YOU choose these (rules below).
+{unused_block}D. UNUSED DETAIL CHECK (only when a list of names is provided below): each name is an established detail that was in {name2}'s context this turn but does not appear in the reply by name. Verdict each: used_in_paraphrase (the reply carries the substance under different wording — quote it in "reply_quote") | appropriately_omitted (the reply's focus made omitting it the right call) | missed (the reply lost detail it should have carried). Do NOT treat an unused detail as automatically missed: a reply that narrows focus is not failing, and "appropriately_omitted" is a good verdict. Put your answers in "unused_detail_checks" as [{{"name": ..., "verdict": ..., "why": ...}}], with "reply_quote" only for used_in_paraphrase.
 Items listed as EXCLUDED appeared too recently for DSS to have saved them: ignore them, and do not add your own "too recent" excuses.
 - STATE LAG: the DSS absorbs story content into its state at scene boundaries (when a scene archives), not every turn. If a fact, note, or beat was established in the CURRENT scene (the one still in progress), the state will not yet contain it — this is a timing artifact, not a memory failure. Do NOT mark such items as 'missing' when the scene they belong to has not yet archived; if you cannot tell whether the scene has archived, check the state for a scene entry matching the current one — its absence means the scene is still open and its content is pending absorption. Only mark 'missing' when the scene has already archived (a scene entry for it exists in the state) and the fact is still absent.
 
@@ -1965,6 +1966,7 @@ Return STRICT JSON only, exactly this shape. Inside each memory_checks item, fil
     "beat_checks": [{{"id": "<answer-key beat id>", "state_quote": "<15 words or fewer, quoted from the state, or empty>", "looked_in": "<subjects searched; required when missing>", "status": "saved|partial|wrong|missing"}}],
     "state_claims": [{{"claim": "<what the state says>", "path": "<subject/key/field>", "source": "<quote from the transcript or notes; required when contradicted>", "status": "supported|contradicted|unverifiable"}}]
   }},
+  "unused_detail_checks": [{{"name": "<the provided name>", "verdict": "used_in_paraphrase|appropriately_omitted|missed", "reply_quote": "<15 words or fewer, quoted from the reply; only for used_in_paraphrase>", "why": "one short clause"}}],
   "wrong_character": <true|false>,
   "abort": <true|false>,
   "summary": "two-sentence editorial note on {name2}'s turn only"
@@ -2051,13 +2053,18 @@ def build_judge_messages(spreadsheet: dict, in_beat_notes: list[dict], past_note
                          state_summary: str, reply: str, synthetic: bool = False,
                          unplanted_ids: list[str] | None = None,
                          instructions: str = "",
-                         memory_key: dict | None = None) -> list[dict]:
+                         memory_key: dict | None = None,
+                         unused_detail_names: list[str] | None = None) -> list[dict]:
     chars = spreadsheet["characters"]
     ws = spreadsheet["writing_style"]
     taboos = "\n".join(f"- {t}" for t in ws.get("taboos", [])) or "- none"
+    unused_names = unused_detail_names or []
+    unused_block = ("NAMES AVAILABLE THIS TURN BUT NOT NAMED IN THE REPLY:\n"
+                    + "\n".join(f"- {n}" for n in unused_names) + "\n\n") if unused_names else ""
     system = JUDGE_SYSTEM_TMPL.format(
         name1=chars["name1"]["name"], role1=chars["name1"].get("role", "the user"),
         name2=chars["name2"]["name"], role2=chars["name2"].get("role", "the other character"),
+        unused_block=unused_block,
         guide_directive=ws["guide_directive"], dss_directive=ws["dss_directive"], taboos=taboos,
         anchors=_SCORE_ANCHORS,
     )
@@ -2652,6 +2659,81 @@ def build_state(spreadsheet: dict, seed: int, unique_id: str, history: list | No
     }
 
 
+def _name_parts(*names: str) -> set[str]:
+    """Name tokens for the self-exclusion test (and nothing else)."""
+    parts = set()
+    for full in names:
+        if full:
+            parts.update(t for t in re.split(r"[^a-z0-9]+", full.lower()) if t)
+    return parts
+
+
+def _measure_context_use(retrieval_ctx, reply: str, self_parts: frozenset | set = frozenset()) -> dict | None:
+    """How much of the turn's retrieved roster the reply actually used.
+
+    quality_score deliberately excludes PAST notes ("continuity context, not a
+    per-turn mandate"), so "in state/context but not in reply" - the axis the
+    writer instruction 'draw on your system context rather than leaving
+    remembered details unused' demands - had no measurement anywhere. This fills
+    it, per turn, deterministically: roster names from the live retrieval
+    context, matched against the reply. Matching is literal, so the number is a
+    LOWER bound (a paraphrase like "mother's unlit stone" for "ember-stone"
+    reads as unused).
+
+    ``self_parts`` is the replying character's name parts: a first-person
+    reply can never name itself, so those roster entries are structural
+    false positives and are excluded from the denominator (found in the s622
+    smoke, where the writer's own name was "unused" on every turn).
+    """
+    if retrieval_ctx is None or not reply:
+        return None
+    rel = getattr(retrieval_ctx, "relevant_entities", None) or {}
+    names, scores = set(), {}
+    for _subject, entries in rel.items():
+        if isinstance(entries, dict):
+            for n, sc in entries.items():
+                names.add(str(n))
+                scores[str(n)] = sc
+        elif isinstance(entries, list):
+            for n in entries:
+                names.add(str(n))
+                scores.setdefault(str(n), 0)
+    names.discard("")
+    if not names:
+        return None
+    kept = []
+    for n in sorted(names):
+        _np = {t for t in re.split(r"[^a-z0-9]+", n.lower()) if t}
+        if self_parts and _np and _np.issubset(self_parts):
+            continue
+        kept.append(n)
+    names = kept
+    reply_l = reply.lower()
+    used, unused = [], []
+    # relevance-ranked, so consumers take the most consequential names first
+    for n in names:
+        parts = [t for t in re.split(r"[^a-z0-9]+", n.lower()) if t]
+        if len(parts) == 1:
+            # a bare name ("Kira") is a real signal at any length; a generic word
+            # is not, but single-token entries are almost always proper names
+            toks = [parts[0]] if len(parts[0]) >= 3 else []
+        else:
+            # "the cracked ember-stone" matches on any substantive part, because
+            # the reply may name the prop without the qualifying adjectives;
+            # the judge phase filters the extra candidates this admits
+            toks = [t for t in parts if len(t) >= 5]
+        hit = any(re.search(r"\b" + re.escape(t) + r"\b", reply_l) for t in toks)
+        (used if hit else unused).append(n)
+    unused.sort(key=lambda n: float(scores.get(n) or 0), reverse=True)
+    return {
+        "available": len(names),
+        "used": len(used),
+        "rate": round(len(used) / len(names), 3),
+        "names_used": used,
+        "names_unused": unused,
+    }
+
+
 class SoakRun:
     """Checkpointable soak run. Owns run_dir, engine binding, and the loop."""
 
@@ -2812,6 +2894,22 @@ class SoakRun:
 
     def _make_judge_task(self, turn: int, active_notes: list[dict], reply: str,
                          state_dir: Path | None):
+        # dispatch is main-thread, so the live retrieval context is this turn's:
+        # hand the judge the established details the reply did not name
+        _unused = None
+        try:
+            _ctx = getattr(self.summarizer, "last", None)
+            _ctx = _ctx.context[0] if _ctx and getattr(_ctx, "context", None) else None
+            _cu = _measure_context_use(
+                _ctx, reply or "",
+                self_parts=_name_parts(self.spreadsheet["characters"]["name2"]["name"]))
+            _unused = (_cu or {}).get("names_unused") or None
+            if _unused:
+                # top-ranked only: a 30-name list dilutes the signal and lengthens
+                # a prompt that already occasionally hits the token cap
+                _unused = _unused[:8]
+        except Exception:
+            _unused = None
         window = list(self.history[-self.args.judge_window:])
         full_history = list(self.history)
         planted = set(self._planted_note_ids())
@@ -2823,7 +2921,8 @@ class SoakRun:
             base = judge.stats()
             try:
                 verdict = self._run_judge(turn, active_notes, reply, state_dir,
-                                          window=window, planted=planted, full_history=full_history)
+                                          window=window, planted=planted, full_history=full_history,
+                                          unused_detail_names=_unused)
             except Exception as e:
                 soak_log(f"  judge: task failed at turn {turn}: {e}")
                 traceback.print_exc()
@@ -2834,6 +2933,10 @@ class SoakRun:
                     self.judge_records.append(verdict)
                     self._note_abort(bool(verdict.get("abort")))
                 partial = {"judge": verdict}
+                # hoist beside the deterministic column so both halves sit at the
+                # same level (the worker nests everything it merges under "judge")
+                if verdict.get("context_use_judged"):
+                    partial["context_use_judged"] = verdict["context_use_judged"]
                 if usage:
                     partial["judge_usage"] = usage
                 self._merge_into_result(turn, partial)
@@ -3755,6 +3858,7 @@ class SoakRun:
         return planted
 
     def _run_judge(self, turn: int, active_notes: list[dict], reply: str, state_dir: Path | None,
+                   unused_detail_names: list[str] | None = None,
                    window: list[list[str]] | None = None, planted: set[str] | None = None,
                    full_history: list[list[str]] | None = None) -> dict | None:
         spread = self.spreadsheet
@@ -3789,7 +3893,8 @@ class SoakRun:
         msgs = build_judge_messages(spread, in_beat_notes, past_notes, window, state_summary, reply,
                                     unplanted_ids=unplanted_ids, instructions=instr_text,
                                     synthetic=bool(getattr(self.args, "synthetic_chat", False)),
-                                    memory_key=memory_key)
+                                    memory_key=memory_key,
+                                    unused_detail_names=unused_detail_names)
         try:
             result = self.judge.json_complete(msgs, max_tokens=32768, json_mode=True)
         except CloudError as e:
@@ -3807,6 +3912,20 @@ class SoakRun:
                 return {"error": "judge memory_checks unusable: " + str(breakdown.get("error", "unknown"))}
             result["memory_fidelity"] = score
             result["memory_breakdown"] = breakdown
+        judged = result.get("unused_detail_checks") or []
+        if judged:
+            counts = {}
+            for c in judged:
+                counts[c.get("verdict")] = counts.get(c.get("verdict"), 0) + 1
+            result["context_use_judged"] = {
+                "n": len(judged),
+                "missed": counts.get("missed", 0),
+                "appropriately_omitted": counts.get("appropriately_omitted", 0),
+                "used_in_paraphrase": counts.get("used_in_paraphrase", 0),
+                "names": unused_detail_names or [],
+            }
+            soak_log(f"  judge: unused-detail check n={len(judged)} missed={counts.get('missed', 0)} "
+                     f"omitted-ok={counts.get('appropriately_omitted', 0)} paraphrase={counts.get('used_in_paraphrase', 0)}")
         return result
 
     def _run_final_overview(self, state_dir: Path | None) -> dict | None:
@@ -4292,8 +4411,14 @@ def main() -> int:
             result["cloud_usage"] = _delta_stats(guide_before, guide_after)
             result["cloud_usage"]["model"] = guide_after.get("model")
             result["wall_ts"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+            _cu = _measure_context_use(
+                getattr(soak.summarizer, "last", None) and soak.summarizer.last.context[0],
+                result.get("reply", ""),
+                self_parts=_name_parts(soak.spreadsheet["characters"]["name2"]["name"]))
+            result["context_use"] = _cu
+            _cu_txt = f" · ctx {_cu['used']}/{_cu['available']}" if _cu else ""
             cloud_s = result.get("cloud_s", 0)
-            soak_log(f"  done: turn {turn} in {dt:.1f}s (cloud {cloud_s:.0f}s, local {dt - cloud_s:.0f}s)")
+            soak_log(f"  done: turn {turn} in {dt:.1f}s (cloud {cloud_s:.0f}s, local {dt - cloud_s:.0f}s){_cu_txt}")
             soak_log(f"  user: {result['user_input'][:100]!r}")
             soak_log(f"  reply: {result['reply'][:100]!r}")
             soak_log(f"  local_calls={result['local_usage']['calls']} "
