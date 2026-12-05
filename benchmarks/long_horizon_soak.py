@@ -3433,15 +3433,7 @@ class SoakRun:
             spoof_path = Path(getattr(args, "spoof_input", "") or "")
             if not spoof_path.is_file():
                 raise FileNotFoundError(f"--spoof-turn {turn} but --spoof-input is not a file: {spoof_path}")
-            spoof_raw = spoof_path.read_text(encoding="utf-8")
-            # the moment file is JSON with an "input" field (the moment text plus
-            # its declared gold set); accept a bare text file too
-            if spoof_path.suffix == ".json":
-                user_input = (json.loads(spoof_raw).get("input") or "").strip()
-            else:
-                user_input = spoof_raw.strip()
-            if not user_input:
-                raise ValueError(f"--spoof-input {spoof_path} produced an empty input")
+            user_input = spoof_path.read_text(encoding="utf-8").strip()
             soak_log(f"  SPOOF turn {turn}: authored input ({len(user_input)} chars), guide skipped")
         else:
             user_input = guide_turn_with_retry(

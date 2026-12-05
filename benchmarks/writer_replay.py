@@ -136,10 +136,16 @@ def call(base: str, model: str, messages, params, timeout=600, thinking_fallback
     }
 
 
+def _needle_terms(entry) -> list[str]:
+    if isinstance(entry, dict):
+        return [t.lower() for t in entry.get("terms", []) if t]
+    return [str(entry).lower()]
+
+
 def score(reply: str, roster, needles):
     low = reply.lower()
     named = [n for n in roster if n.lower() in low]
-    planted = [n for n in needles if n.lower() in low]
+    planted = [n for n in needles if any(t in low for t in _needle_terms(n))]
     return {"named": named, "n_named": len(named), "planted": planted, "n_planted": len(planted)}
 
 

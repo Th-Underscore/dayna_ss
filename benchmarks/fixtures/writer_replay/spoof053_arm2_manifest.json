@@ -1,0 +1,30 @@
+{
+ "source": "spoof arms at s618-fork turn_053, authored moment turn053_lantern_inventory (fixtures/spoof_moments/turn053_moment.json); arm0 writer ec96271b (02:51), arm2 writer 47e6dfda + director b0b3ecb2 (03:17)",
+ "roster": [
+  "mother's stone",
+  "ember-stone",
+  "heavy ring",
+  "whetstone",
+  "predator",
+  "lantern",
+  "knife",
+  "lever",
+  "bag",
+  "satchel",
+  "Examiner"
+ ],
+ "needles": [
+  "ember-stone",
+  "heavy ring",
+  "whetstone",
+  "lantern",
+  "knife",
+  "lever",
+  "predator",
+  "examiner",
+  "twin-link",
+  "bag",
+  "satchel"
+ ],
+ "notes": "the warranted set for the authored moment is declared in the moment file as term families; the scorer checks any term in each family"
+}

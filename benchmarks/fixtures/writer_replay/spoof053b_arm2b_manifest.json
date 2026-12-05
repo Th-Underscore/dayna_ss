@@ -1,0 +1,31 @@
+{
+ "source": "corrected moment turn053b at s618-fork turn_053; arm0b (mode 0) and arm2b (mode 2) forks, identical system context",
+ "roster": [
+  "mother's stone",
+  "ember-stone",
+  "heavy ring",
+  "whetstone",
+  "predator",
+  "lantern",
+  "knife",
+  "lever",
+  "bag",
+  "satchel",
+  "Examiner",
+  "crevice"
+ ],
+ "needles": [
+  "mother's stone",
+  "ember-stone",
+  "heavy ring",
+  "whetstone",
+  "lantern",
+  "knife",
+  "lever",
+  "predator",
+  "examiner",
+  "twin-link",
+  "bag"
+ ],
+ "notes": "gold set per the corrected moment: only bag/canvas/lantern/scraping appear in the input itself"
+}

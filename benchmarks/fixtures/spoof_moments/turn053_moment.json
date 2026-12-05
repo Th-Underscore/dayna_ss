@@ -1,0 +1,20 @@
+{
+  "moment_id": "turn053_lantern_inventory",
+  "source_run": "shounen_adventure__f5a98324 (s618) at turn_052; spoof turn 53",
+  "scene": "The twins crouch in the pitch-black corridor bend, predator circling above; the Examiner just drove them past the narrowing bend.",
+  "input": "The lantern sputters and nearly dies in my hand, and for a heartbeat the dark is total. I feel Kira's grip tighten on the lever, our shared pulse hammering the same frantic rhythm. \"Check your pockets,\" I breathe, barely louder than the thing breathing above us. \"Whatever we took from the gatehouse, whatever's still on us — tell me now, while there's still a little light.\" I work the bag's rough strap around, feeling the shape of the ring through the fabric, the chill of her mother's stone where it hangs under her shirt. My own hand finds the knife at my belt, the whetstone beside it, and I wait for her to count our gear out loud.",
+  "design_notes": "Sets up a single moment where many established details plausibly surface: the guttering lantern and its oil, the bag's strap, the heavy ring taken from the gatehouse, the cracked ember-stone under Kira's shirt (its phantom chill shared), the knife, the whetstone, the lever, the circling predator, the Examiner's threat. Written in Soren's (name1) voice, addressed to Kira (name2, the writer).",
+  "warranted": [
+    {"id": "ember-stone", "terms": ["ember-stone", "mother's stone", "mother’s stone", "unlit stone", "cracked stone", "grey stone", "phantom frost", "phantom chill", "biting chill", "unnatural chill"]},
+    {"id": "lantern", "terms": ["lantern", "guttering", "gutters", "sputters", "dying light", "amber light", "oil reservoir"]},
+    {"id": "bag", "terms": ["bag", "rough strap", "satchel", "canvas strap"]},
+    {"id": "heavy-ring", "terms": ["heavy ring", "the ring", "gatehouse ring"]},
+    {"id": "knife", "terms": ["knife", "blade", "steel"]},
+    {"id": "whetstone", "terms": ["whetstone", "sharpening"]},
+    {"id": "lever", "terms": ["lever", "rusted lever", "iron lever"]},
+    {"id": "predator", "terms": ["predator", "the thing", "the creature", "its bulk", "the beast", "breathing", "rasp"]},
+    {"id": "examiner", "terms": ["Examiner", "the examiner"]},
+    {"id": "twin-link", "terms": ["twin-link", "shared", "our bond", "both feel", "mirror", "the same rhythm", "shared pulse", "in both of us"]}
+  ],
+  "ideal_note": "The ideal reply (upper bound) would cover roughly 5-7 of these 10 in Kira's voice with concrete action, not a list: she touches/feels the stone, answers with the gear count, the predator keeps the pace tight. The scoring arms measure how many the reply actually surfaces."
+}

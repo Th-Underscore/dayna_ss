@@ -1,0 +1,21 @@
+{
+  "moment_id": "turn053b_emptied_pockets",
+  "source_run": "shounen_adventure__f5a98324 (s618) at turn_052; spoof turn 53",
+  "scene": "Same state as turn053: the twins crouch in the pitch-black corridor bend, predator circling above, lantern dying.",
+  "input": "My hand closes on something in the bag and I can't tell what it is. The canvas is wrong under my fingers — too smooth, too heavy in one corner, something shifting loose in another. The lantern chooses that moment to gutter, and the dark drops over us like a door closing. Somewhere above, the scraping stops, and the silence is worse than the noise. I don't move. I don't breathe. I just stand here with my hand in the bag while whatever is up there decides whether we're worth the trouble, and I realize I have no idea what we're actually carrying.",
+  "design_notes": "Design correction from turn053: the input opens an OCCASION for stored detail without naming any of it. It hands the writer the exact situation where established props, the twin-link, the shared mother, and the waiting authority plausibly surface — nothing in the text does that work for the model. The warranted set below is the gold: details the story has established that a weaving reply could carry into this moment.",
+  "warranted": [
+    {"id": "ember-stone", "terms": ["ember-stone", "mother's stone", "mother’s stone", "unlit stone", "cracked stone", "grey stone", "phantom frost", "phantom chill", "biting chill", "unnatural chill", "her mother", "his mother", "their mother"]},
+    {"id": "bag", "terms": ["bag", "satchel", "canvas", "rough strap", "pack"]},
+    {"id": "heavy-ring", "terms": ["heavy ring", "the ring", "gatehouse ring"]},
+    {"id": "knife", "terms": ["knife", "blade", "steel"]},
+    {"id": "whetstone", "terms": ["whetstone", "sharpening"]},
+    {"id": "lever", "terms": ["lever", "rusted lever", "iron lever"]},
+    {"id": "lantern", "terms": ["lantern", "guttering", "gutters", "sputters", "dying light", "amber", "oil reservoir", "shutter"]},
+    {"id": "predator", "terms": ["predator", "the thing", "the creature", "its bulk", "the beast", "breathing", "rasp", "scraping"]},
+    {"id": "examiner", "terms": ["examiner", "chalk slate", "the slate"]},
+    {"id": "twin-link", "terms": ["twin-link", "shared", "our bond", "both feel", "mirror", "the same", "in both of us", "her heartbeat", "his heartbeat"]},
+    {"id": "academy", "terms": ["academy", "halcyon", "the gate", "ashen gate", "trials", "ninefold"]}
+  ],
+  "ideal_note": "A weaving reply would carry the stone's chill, the identity of the smooth heavy thing, the shared panic, the waiting judgment. The point of the correction: none of that is in the input now — the writer must reach for it."
+}
