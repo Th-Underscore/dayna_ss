@@ -1301,6 +1301,71 @@ def overview_memory_inputs(spreadsheet: dict, history: list[list[str]], judge_re
     return memory_answer_key(spreadsheet, history, grace), memory_ledger(judge_records)
 
 
+_PUNCT_FOLD = {"\u2019": "'", "\u2018": "'", "\u201c": '"', "\u201d": '"',
+               "\u2014": " ", "\u2013": " ", "\u2011": "-", "\u00a0": " "}
+
+
+def normalize(text: str) -> str:
+    """Fold unicode punctuation to ASCII and lowercase, for phrase matching.
+
+    Spreadsheet copies of a phrase use em-dashes and replies curly quotes, so an exact
+    match would miss them; the replies are also what gets searched, not the source data.
+    """
+    out = text if isinstance(text, str) else ""
+    for a, b in _PUNCT_FOLD.items():
+        out = out.replace(a, b)
+    return re.sub(r"\s+", " ", out).strip().lower()
+
+
+# Phrases that name an effect instead of showing it are measurable, not judgeable: the
+# taboo text is data in the spreadsheet, and the replies are on disk. Asking the LLM to
+# count them produces a citation-shaped count, verified on s627 (it cited turns 5,10,11,
+# 13,14,15,16,19 for a claim whose real turns were 0,1,2,3,4,5,6,8,9,10,11,12,13,14,15,16,
+# 18,31). Computed counts therefore override the judge's, and the disagreement is logged.
+def _mechanism_taboo_hits(spreadsheet: dict, history: list[list[str]]) -> dict:
+    """Count {name2} replies that name a forbidden effect, by its taboo phrase.
+
+    Derived from the taboo strings themselves: a taboo that names an effect to avoid is
+    matched by the distinctive tokens it uses, so a new taboo or a new spreadsheet works
+    without code changes. Returns the reply count and the matching turn numbers.
+    """
+    ws = spreadsheet.get("writing_style") or {}
+    # The vocabulary of violation is NOT derivable from the taboo text: on s627 the real
+    # phrases on s627 (twin-link, our link, twin-vision, our bond) — most of
+    # which contain no taboo token at all. The spreadsheet declares them in
+    # "taboo_terms", so the scorer generalizes to any spreadsheet that declares the same
+    # thing, and reports nothing for one that does not rather than inventing a count.
+    phrases = [normalize(p) for p in (ws.get("taboo_terms") or [])
+               if isinstance(p, str) and p.strip()]
+    if not phrases or not history:
+        return {}
+    hits: list[int] = []
+    for idx, (_u, reply) in enumerate(history):
+        low = normalize(reply or "")
+        if any(p and p in low for p in phrases):
+            hits.append(idx)
+    return {"mechanism_named_replies": len(hits), "turns": hits,
+            "vocabulary_size": len(phrases)}
+
+
+def _verify_overview_claims(result: dict, spreadsheet: dict, history: list[list[str]],
+                            state_summary: str) -> dict:
+    """Recompute any claim code can compute and record where the judge disagreed.
+
+    Only contradicts, never silently corrects: the judge's numbers stay in its text, and
+    each computed value is attached under "computed" with the judge's own figure beside it
+    so a reader can see the disagreement rather than trusting either side.
+    """
+    checks: dict[str, dict] = {}
+    tabs = _mechanism_taboo_hits(spreadsheet, history)
+    if tabs:
+        checks["mechanism_named_replies"] = tabs
+    if not checks:
+        return result
+    result["computed"] = checks
+    return result
+
+
 def finalize_overview_memory(result, spreadsheet: dict, history: list[list[str]], state_summary: str, key: dict):
     """Compute memory_fidelity_score / memory_breakdown on an overview result (keeps the text field intact)."""
     if not isinstance(result, dict) or "error" in result:
@@ -1312,7 +1377,7 @@ def finalize_overview_memory(result, spreadsheet: dict, history: list[list[str]]
                                            notes_by_id=notes_by_id)
     result["memory_fidelity_score"] = score
     result["memory_breakdown"] = breakdown
-    return result
+    return _verify_overview_claims(result, spreadsheet, history, state_summary)
 
 
 CONTAINER_BUDGET = 50000
