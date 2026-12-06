@@ -212,6 +212,15 @@
 
 ## AI-Generated Notes
 
+### Current path (2026-12-05)
+
+Writer-side echo is the measured bottleneck (R0/s618: the retrieval and write sides are clean).
+Order: validate the write-side set (done, s618) -> entity minting gate (done, s623/s624) -> 3.5
+`reidentify` for the partial-name residue -> fold the one-liner fixes -> R0 phase-2 metrics -> Wave 2
+scene-stable prefix (Stage 1 freeze Prefix A) -> Wave 3 async DSS. Instruments are now replay-only
+and CPU-only: `retrieval_eval.py`, `writer_replay.py`, `judge_audit.py`, `--spoof-turn`, and
+`context_use` (the metric that must move is `missed`).
+
 - [ ] Revise initial population mechanism (wrapper vs individual type mismatch):
     - Current: population prompts use wrapper type (e.g. `Elements`) for schema + example, but the LLM produces a single entity object; the `#!/definitions/` ref is empty because `schema_class` is never passed
     - Option A: retarget to `elements.entries.<name>` path (use individual type `Element` for schema/example, pass `schema_class`); requires backend changes to the apply path

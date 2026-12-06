@@ -199,6 +199,13 @@ The taxonomy, and why it is smaller than it first looks:
 
 Sequencing: `alias_field` declaration → `reidentify` (rename + merge, mechanical, schema-declared trigger) → measure generic-alias retrieval cost in its smoke → split as add_new + copy + link. UUIDs: no.
 
+**Shipped since:** the minting gate (`e2bc4d0c`) — stable designation required at mint time, aggregates
+and descriptive clauses excluded as the first minting rule, article-variant dedupe (`a silhouette` ==
+`the silhouette`) deterministic in the shared entry-name filter. Validated s623/s624: post-cast junk fell
+from 10/14 (s605) to 2/4, and the residue is partial-name duplicates ("Master Orrel Vance" + "Master
+Vance") — non-contiguous splits that no name-level determinism can close. That residue is the merge
+case above arriving as a duplicate rather than a rename, which is the argument for `reidentify`.
+
 ## 4. World knowledge
 
 ### 4.1 Rules as deviations from real life
@@ -610,7 +617,7 @@ The current `format_templates.json` renders all subjects as flat `Field --- valu
 2a. **3.4** Rewind safety. First implement `backtrack_history` by nearest-prefix snapshot (tail swipes already work). Then add `node` and `actor` to `_history` if finer rollback is wanted.
 2b. **3.3** Entity resolution. One shared resolver, then move the retriever onto it (`retrieval_plan.md` R2). Needs the Resolution probe first.
 2c. **3.2 (user rung)** Stamp `user` and lock paths in code. Needed before the UI allows editing (`headless_engine_ui_plan.md` P1).
-2d. **3.5** `alias_field` convention, then `reidentify` (rename + merge; schema-declared gate trigger, mechanical execution). Split (`add_new` + copy + `split_from` link) after the event-queue mechanism in `architecture_notes.md`.
+2d. **3.5** `alias_field` convention, then `reidentify` (rename + merge; schema-declared gate trigger, mechanical execution). Split (`add_new` + copy + `split_from` link) after the event-queue mechanism in `architecture_notes.md`. The minting gate — its precondition — shipped first (`e2bc4d0c`); the partial-name residue it cannot close is the merge case that motivates `reidentify`.
 3. **4.1** Rules harvest. **PARTIAL** — trigger + `dict[str, WorldRule]` shape done. Remaining: deviation framing in prompt, scoped patches, regex-gated harvest (step 7).
 4. **7.2** Deterministic parts (`end.*` from `current_scene`, stale and due computation).
 5. **5.4** Code-derived `last_seen`.
@@ -646,6 +653,9 @@ The soak already has needle probes (for example `n01`…). Add one probe family 
 | Rewind | 3.4 | Swipe, edit or delete at turn N: state equals the pre-N state (fields, new entries, history). `user`-stamped edits are untouched and reported. |
 | User edit | 3.2 | No LLM patch overwrites a `user`-stamped path, and the attempt is logged. |
 | Cost guard | all | Per-scene-turn calls and tokens do not rise after an addition. If they do, it is wrong-shaped |
+| Echo | 3.5, `writer_replay.py`, `--spoof-turn` | Replay a captured writer request with the variant; n>=5 per arm, **same server session**, control included. Score needles by term families, not literal spans — literal matching has produced two false negatives |
+| Context use | writer prompt | Deterministic `ctx a/b` per turn plus judged `missed` / `appropriately_omitted` / `used_in_paraphrase`. **`missed` is the metric that must move** in any writer-side change; the raw rate is a denominator effect |
+| Minting | 3.5 | Post-cast junk share (unnamed presences, descriptive clauses, crowds, article and partial-name duplicates) per 25 turns; zero placeholder or duplicate-title archive keys |
 
 ### Benchmark stories
 

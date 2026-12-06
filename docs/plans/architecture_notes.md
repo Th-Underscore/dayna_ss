@@ -223,13 +223,66 @@ A/B smoke, same seed, current vs scene-stable:
   The path-based `apply_updates` validation never checks whether a path segment is a declared
   field — how `scenes: None` landed on chapter entries in s595. A schema-driven unknown-key prune
   at commit would close a whole error class (with the `str item assignment` family).
-- **R0 retrieval eval (retrieval_plan.md)** remains unbuilt and gates all threshold tuning
-  (two-tier Tier-2 sizing, decay weights, re_traverse). Replay-only, no LLM, minutes per run.
+- **R0 retrieval eval (retrieval_plan.md)** is built and its s618 verdict moved the bottleneck off the
+  read side (zero retrieval and zero write gaps on anything the writer echoes). It still gates threshold
+  tuning — the unbuilt metrics are live-window duplication, false-seed rate and stale re-serve.
+- **Writer-side echo is now the measured bottleneck** — see §5. Every instrument that measures it is
+  replay/CPU-only (`writer_replay.py`, `judge_audit.py`, `--spoof-turn`, `context_use`).
+- **Entity minting gate** shipped (`e2bc4d0c`): stable designation at mint time, aggregates excluded as
+  the first rule, article-variant dedupe deterministic in the shared entry-name filter. Validated
+  s623/s624 (post-cast junk 10/14 → 2/4). The residue — partial-name duplicates such as "Master Orrel
+  Vance" + "Master Vance" — is the merge case that `reidentify` (`quality_enhancements.md` 3.5) closes.
 - **Knowledge stance rendering (quality 4.2 Consumption):** flat per-stance lines shipped 2026-12-01 (`- slug: stance` lines in the character block, 12/16 populated); the grouped per-stance view (`knows: A, B | suspects: C | unaware: D`) over scene cast remains the uncollected payoff. Zero LLM cost.
 - **Per-turn O(N) work is a standing hazard class** (found in the s610 timing analysis, 2026-12-01): a non-scene turn cost ~235s, ~half of it non-LLM inside `summarize_latest_state`. The chunk-metadata stamping pass re-stamped every archival range every turn with a full docstore persist per message (~98s/turn, O(story length)) — fixed by bulk stamping with no-op skipping (`88dd9d71`), but the retrieval context is also built twice per turn (`generate_instr_prompt` + `prepare_context`, ~10–15s). Any new per-turn subsystem needs a scaling check against story length, not just turn-1 cost.
 - **Scene `end._message_node` stamp gap:** the post-apply stamp in `generate()` does not fire for
   `check_archive`-created scenes (`_archive_boundary_entry` path). Minor consistency gap.
 - **Population wrapper-vs-individual mismatch** (todo.md AI notes): still open, Options A/B/C
   documented there.
-- **Housekeeping:** untracked one-off `scripts/*.py`, `benchmarks/payload.json`, and the
-  `shounen_twins.json` dual-POV spreadsheet need a commit/gitignore decision.
+- **Housekeeping (resolved):** the `scripts/*.py` analysis utilities are committed (`35acfd3f`), the
+  hermetic tests moved to `tests/`, and `benchmarks/payload.json` plus new `benchmarks/docs/*` are
+  gitignored (`8c200a53`) — the earlier analysis docs stay tracked, new ones are working notes.
+
+## 5. Writer-side echo: the lever, the instruments, the retractions
+
+The read and write sides are now measured clean, so what limits the benchmark is which details reach
+the reply at all. Four replay-scale experiments settled what moves that and what does not:
+
+| Lever | Measured effect | Status |
+|-------|-----------------|--------|
+| Position — a relevance roster at the bottom of the prompt | none (1.80 vs 2.00 named, n=5) | dead |
+| Reasoning (`enable_thinking`) | zero reply content: the channel spends the whole 2048 cap on bullet-planning, at 5x latency | dead |
+| Instruction strength — an explicit named checklist ("work in at least two of these") | planted needles 0 -> 2.6/5, no latency or token cost | **the lever** |
+| Level-2 director — a small pre-pass naming 2-4 concrete stored things with why-lines, plus one pace note | +41%/+41%/+31% named weaving across three tests, zero latency cost | shipped, default `none` |
+
+The director implements the finding rather than contradicting it: the roster vehicle was inert, the
+checklist payload was not, so Level 2 has an LLM choose the checklist per turn from the data the
+roster already carried. Writer side `instr_mode 0|1|2` (`--instr-mode`), `instr_focus
+none|prose|tier|both` for pick phrasing, engine default `none`.
+
+Instruments, all replay/CPU-only:
+
+- `benchmarks/writer_replay.py` replays a captured oaiproxy request with variant modifications
+  (SSE-faithful), n samples per arm; needles are scored by term families so paraphrase is not a false
+  negative (`tests/selftest_needle_terms.py`).
+- `benchmarks/judge_audit.py` re-derives each judge fact's presence from disk and cross-tabulates
+  against the verdict (153 checks over two runs, 135/135 accurate). Its finding: the residual is reply
+  *usage* (~21% of handed facts), not retrieval, and `memory_fidelity` conflates four axes — so it
+  reports facts/notes/beats/claims separately.
+- `context_use` (deterministic) plus judged appropriateness: per turn the harness names roster entities
+  absent from the reply and the judge rules `missed` / `appropriately_omitted` / `used_in_paraphrase`.
+  **The contractual metric is `missed`** — s622 0/43, s623 0/48. The raw rate (20.7%, falling as the
+  roster grows) is a denominator effect: at ~15 roster entities in a ~200-word reply, 2-3 details is
+  the correct amount.
+- `--spoof-turn N --spoof-input <file>` authors one moment against a rich state. Fork the run dir with
+  `cp -a`, resume each arm with a different writer config, and each arm is one ~5-minute turn on
+  identical state, then replayed n=8. Declare the gold set before running any arm.
+
+Two retractions, recorded so they are not re-litigated:
+
+1. **The +31%/+41% director effect was a cross-session artifact.** Replaying the identical fixture on a
+   different server session moved *both* arms by ~2 named points. Replays are only valid same-session
+   with the control included; `instr_focus` reverted to `none` and the claim was retracted in
+   `level2_director_ab.md` and `spoof053b_analysis.md` (`e05e08d5`).
+2. **The "writer ignores ~80% of its context" framing was wrong** — see the `context_use` contract
+   above. The measured consequence instead is that roster noise is the visible target, which is what
+   the minting gate addresses.

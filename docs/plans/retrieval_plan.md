@@ -47,7 +47,7 @@ Not reviewed: the internals of `_unified_entity_aggregation`, event selection, a
 
 ## 4. Items
 
-### R0 Retrieval eval (do first)
+### R0 Retrieval eval — BUILT; the verdict is writer-side, not retrieval
 
 Problem: the RAG path has never been properly exercised (`soak_optimization_plan.md` §20.3), and end-to-end judge scores mix writer quality with retrieval quality, so there is no way to tell whether a retrieval change helped.
 
@@ -64,6 +64,10 @@ Design: replay a recorded transcript with its per-turn state through `retrieve_c
 | Cost | Retrieval wall time and rendered tokens |
 
 Cost: no LLM calls, so a run takes minutes. Exit criterion: baseline numbers recorded before R1 to R8 land.
+
+**Built** (`e17102b3`, `benchmarks/retrieval_eval.py`). Recall is a **triad split** — rendered context vs state vs story prose — so the three failure classes separate: a retrieval gap (in state, not in context), a write gap (in prose, not in state), and writer non-echo (in both state and context, never in a reply). Of the seven designed metrics, the triad, knowledge render and cost are implemented; live-window duplication, false-seed rate and stale re-serve are not (they need the retrieval call traced, not replayed) and gate nothing yet. The needle matcher is still literal here, so the echo number it reports is a lower bound; term-family paraphrase tolerance shipped only in `writer_replay.py`.
+
+**Verdict (s618, 53 turns):** every needle the writer echoed was in both state and context — zero write gaps, zero retrieval-only gaps, by-type retention 1.00. **The bottleneck is writer-side echo: 2 of 26 established notes ever appear in a reply**, and what is echoed is carried at low specificity. Baselines: `benchmarks/docs/r0_s618.md` (and s615/s616). Two scorer corrections landed with the tool: unicode normalization, and the established-needle denominator — 62 of 88 notes plant after turn 52, so the raw count understated recall.
 
 ### R1 Generic subject path and loud failure
 
@@ -163,7 +167,7 @@ Measured, not assumed: the gate opens on essentially every turn (the query is th
 
 Two non-obvious implementation facts: (1) the in-memory index is empty at retrieval time and each persisted session index is rebuilt from that turn's own message window, so the scan unions the in-memory index with every sibling session's persisted docstore; (2) legacy `Text` fields were `list[str]` and are now `str` (129a5401), which the render path already tolerated and the validator now enforces.
 
-Decision still open: Policy A (mint + roster dedup) vs Policy B (don't mint + R10). They are mutually exclusive — under B the presence entry is never created, so the minting gate should return to a strict re-identifiability rule.
+Policy A vs B is settled in practice: the minting gate shipped (`e2bc4d0c`) — stable designation required at mint time, aggregates excluded as the first rule, article-variant dedupe deterministic — and s623/s624 measured post-cast junk fall from 10/14 (s605) to 2/4, the residue being partial-name duplicates ("Master Orrel Vance" + "Master Vance") that only `reidentify` (`quality_enhancements.md` 3.5) closes. R10 stays the reach-back path for generic aliases, not the reason to stop minting.
 
 ### R11 Speaker attribution as a typed decision (replace the speakers_llm call)
 

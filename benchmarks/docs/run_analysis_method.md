@@ -567,6 +567,10 @@ aggregates/crowds routed to groups, article-variant dedupe.
   carry `[recall]`/`[obvious]` tags with one mandatory recall pick
 - Beat-dropping irrelevant picks is design success, not a defect
 - Default is `none`; any A/B re-runs the control **on the same server session**
+- Fork-arm A/B (s625 mode-0 vs s626 mode-2 from the same turn-52 state): `missed` 0 in both arms,
+  used/turn 3.8 -> 4.3, judge appropriateness mix flipped (28 omitted-ok / 6 paraphrase ->
+  6 omitted-ok / 11 paraphrase). memory_fidelity 2.70 -> 1.75 on 5-6 verdicts — unresolved, needs
+  denser judge coverage. The raw ratio (32.7% -> 65.4%) is a denominator effect (roster 11.6 -> 6.6)
 
 ### Entity reidentify (s625+)
 
@@ -604,6 +608,10 @@ between a proposed and an existing name), merged mechanically under the canonica
 8. **Score needles by term families, not literal spans.** Replies use unicode punctuation and
    paraphrase; literal matching counted "the phantom frost of our mother's unlit stone" as a miss
    and produced two false-negative conclusions before it was fixed.
-9. **Replays are only valid same-session.** The same fixture replayed on a different server
+9. **A ratio comparison needs the same denominator.** The mode-2 arm looked like +100% context
+   use (32.7% -> 65.4%) until the rosters were compared per turn (11.6 vs 6.6 available): the
+   numerator barely moved (3.8 -> 4.3 used/turn). Report `used` per turn alongside the ratio, and
+   the metric the contract names (`missed`) as the verdict.
+10. **Replays are only valid same-session.** The same fixture replayed on a different server
    session moved both A/B arms by ~2 named points, which fabricated a +31% effect. Always re-run
    the control on the session you are testing in.
