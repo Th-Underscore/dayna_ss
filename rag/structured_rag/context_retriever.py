@@ -72,6 +72,20 @@ start_background_import("llama_index.embeddings.huggingface", "HuggingFaceEmbedd
 from .decay_config import DecayConfig
 
 
+def _pattern_or_none(term) -> str | None:
+    """An LLM-written value about to be used as a regex pattern.
+
+    LLM output is not type-trusted: a field the schema declares list[str] can
+    come back as a nested list or a number, and re.search(pattern=list) raises
+    TypeError — which the retrieval path's outer handler turns into an aborted
+    retrieval for the whole turn. Returns the pattern, or None when the value
+    cannot be one.
+    """
+    if isinstance(term, str) and term.strip():
+        return term
+    return None
+
+
 @dataclass
 class RetrievalContext:
     context: str = ""
@@ -1512,7 +1526,8 @@ class StoryContextRetriever:
                 events = self._get_field_value(status_data, "Character", "events", [])
                 if events:
                     for event_name in events:
-                        if re.search(event_name, current_scene_what, re.IGNORECASE):
+                        pattern = _pattern_or_none(event_name)
+                        if pattern and re.search(pattern, current_scene_what, re.IGNORECASE):
                             include_status = True
                             break
 
@@ -1564,8 +1579,9 @@ class StoryContextRetriever:
                     include_milestone = True
 
             if not include_milestone:
-                milestone_title = self._get_field_value(milestone, "Character", "title", "")
-                if re.search(milestone_title, current_scene_what, re.IGNORECASE):
+                milestone_title = _pattern_or_none(
+                    self._get_field_value(milestone, "Character", "title", ""))
+                if milestone_title and re.search(milestone_title, current_scene_what, re.IGNORECASE):
                     include_milestone = True
 
             if include_milestone:
