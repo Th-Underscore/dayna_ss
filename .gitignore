@@ -13,6 +13,7 @@ tmp*.sh
 
 *.code-workspace
 pi-warden.md
+AGENTS.md
 
 *.bat
 *.ps1
@@ -20,6 +21,7 @@ pi-warden.md
 
 # release archives
 *.7z
+dayna_ss-v*/
 
 # stray / runtime cruft
 .ignore
