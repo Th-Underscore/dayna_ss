@@ -1294,6 +1294,54 @@ def finalize_overview_memory(result, spreadsheet: dict, history: list[list[str]]
     return result
 
 
+CONTAINER_BUDGET = 50000
+
+
+def _render_containers(data: dict) -> str:
+    """Render a multi-container subject (events, arcs) with a budget per container.
+
+    A flat [:50000] cut is positional, so the first container in dict order consumes
+    the whole budget and every later one — scenes before chapters and beats, the
+    most recently archived material — becomes invisible to the judge, which then
+    correctly reports it missing. Each container gets an equal share instead, and a
+    container that still overflows is cut at entry boundaries with the omitted entry
+    count named, so a partial view is stated rather than implied.
+    """
+    containers = [(k, v) for k, v in data.items() if not k.startswith("_") and isinstance(v, dict)]
+    singles = [(k, v) for k, v in data.items() if not k.startswith("_") and not isinstance(v, dict)]
+    if not containers:
+        return json.dumps(data, ensure_ascii=False)[:CONTAINER_BUDGET]
+    per = max(4000, CONTAINER_BUDGET // len(containers))
+    out = []
+    for key, entries in containers:
+        out.append(f'  "{key}": ' + _render_entry_map(entries, per, key))
+    for key, value in singles:
+        out.append(f'  "{key}": ' + json.dumps(value, ensure_ascii=False)[:2000])
+    return "{\n" + ",\n".join(out) + "\n}"
+
+
+def _render_entry_map(entries: dict, budget: int, container: str) -> str:
+    """Render one container's entries inside `budget`, naming whatever is cut."""
+    names = [k for k in entries if not str(k).startswith("_")]
+    if not names:
+        return "{}" if not entries else json.dumps(entries, ensure_ascii=False)[:budget]
+    per_entry = max(600, budget // len(names))
+    shown, omitted, used = [], [], 0
+    for name in names:
+        blob = json.dumps(entries[name], ensure_ascii=False)
+        if used + len(blob) > budget and shown:
+            omitted.append(name)
+            continue
+        shown.append(f'    "{name}": ' + (blob[:per_entry] if len(blob) > per_entry else blob))
+        used += per_entry
+    body = ",\n".join(shown)
+    if omitted:
+        body += (f",\n    // TRUNCATED VIEW: {len(omitted)} of {len(names)} entries in '{container}' "
+                 f"not shown ({', '.join(omitted[:6])}{' ...' if len(omitted) > 6 else ''}) — "
+                 f"absence from this view is NOT evidence of absence from memory")
+    return "{\n" + body + "\n  }"
+
+
 def render_memory_summary(state_dir: Path | None) -> str:
     """Bounded DSS-state inventory for guide/judge/auditor/overview (single shared renderer).
 
@@ -1345,7 +1393,7 @@ def render_memory_summary(state_dir: Path | None) -> str:
                 if not data:
                     parts.append(f"== {fname.removesuffix('.json')} == (EMPTY — nothing saved)")
                 else:
-                    parts.append(f"== {fname.removesuffix('.json')} ==\n" + json.dumps(data, ensure_ascii=False)[:50000])
+                    parts.append(f"== {fname.removesuffix('.json')} ==\n" + _render_containers(data))
             except Exception:
                 continue
         else:
@@ -2197,6 +2245,7 @@ MANDATORY FLOORS (apply regardless of how pretty the prose is):
 Be consistent with the per-turn judge records you are given: if the judge records show repeated low memory_fidelity or a high missed-note rate, your overall_score must reflect that. Do not let excellent prose inflate the overall score when memory or note usage failed.
 
 Do NOT score the joint plot's inherent quality, do NOT score {name1}'s prose, and do NOT review the story "as a whole". Ignore how good or bad the resulting story happens to be; focus purely on how well {name2} executed their part.
+
 
 Style directives (for reference only — {name1}'s voice is not scored):
 - {name1}'s voice: {guide_directive}
