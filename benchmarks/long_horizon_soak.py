@@ -732,6 +732,27 @@ def notes_to_plant_at(notes: list[dict], turn: int, history: list[list[str]] | N
     return out
 
 
+def notes_outstanding_at(notes: list[dict], turn: int, history: list[list[str]] | None = None,
+                           grace: int = NOTE_PLANT_GRACE) -> list[dict]:
+    """Notes whose planting window closed unplanted and that never reached the story.
+
+    The to-plant tier only opens for `plant..plant+grace`, so a note the guide skipped
+    used to drop out of its view permanently and could never be integrated later — 23
+    of the run's scheduled notes expired that way. They stay offered here instead, so
+    nothing is silently lost, and they clear as they are planted.
+    """
+    out = []
+    for note in notes:
+        plant = note.get("plant", {}).get("turn")
+        if plant is None or int(plant) + grace >= turn:
+            continue
+        if history is not None and note_in_story(note, history):
+            continue
+        out.append(note)
+    out.sort(key=lambda n: int(n["plant"]["turn"]))
+    return out
+
+
 def notes_continuity_at(notes: list[dict], turn: int, history: list[list[str]] | None = None,
                         depth: int = NOTE_CONTINUITY_DEPTH) -> list[dict]:
     """Notes already in the story and still inside their recall window — continuity context only."""
@@ -2023,7 +2044,8 @@ Return STRICT JSON only, exactly this shape. Inside each memory_checks item, fil
 
 def build_guide_messages(spreadsheet: dict, planting_notes: list[dict], continuity_notes: list[dict],
                          recent: list[list[str]], guide_style: str, memory_summary: str,
-                         plan_view: str = "", greeting: str = "") -> list[dict]:
+                         plan_view: str = "", greeting: str = "",
+                         outstanding_notes: list[dict] | None = None) -> list[dict]:
     chars = spreadsheet["characters"]
     ws = spreadsheet["writing_style"]
     steering = GUIDE_STEERING[guide_style]
@@ -2053,6 +2075,16 @@ def build_guide_messages(spreadsheet: dict, planting_notes: list[dict], continui
         user_parts.append(
             "Continuity context — these are already in the story, do NOT re-introduce them: "
             + json.dumps([{"id": n["id"], "content": n["content"]} for n in continuity_notes])
+        )
+
+    if outstanding_notes:
+        user_parts.append(
+            "OUTSTANDING OUTLINE NOTES — these are still owed to the story and have not been "
+            "introduced yet. They are NOT urgent for this exact beat, but they are overdue: "
+            "integrate one or two when a natural opening appears in the next few turns, and "
+            "never let them sit unmentioned again. Do NOT shoehorn all of them into one turn — "
+            "spread them across upcoming beats the way you would have spread them originally:\n"
+            + json.dumps([{"id": n["id"], "content": n["content"]} for n in outstanding_notes])
         )
     if plan_view:
         user_parts.append(f"Your current SHORT-TERM PLAN (your own working agenda for the next ~15 exchanges — follow it):\n{plan_view}")
@@ -2797,6 +2829,9 @@ class SoakRun:
         self.judge = judge
         self.auditor = auditor
         self.history: list[list[str]] = []
+        # Notes the guide was actually offered, at any tier. A note the guide never
+        # saw cannot be charged against DSS, whatever happens to appear in a reply.
+        self.notes_offered: set[str] = set()
         self.summarizer = None
         self.custom_state: dict | None = None
         self._stop = False
@@ -3574,8 +3609,10 @@ class SoakRun:
 
         # 1. guide writes the user turn
         planting_notes = notes_to_plant_at(spread["notes"], turn, self.history)
+        outstanding_notes = notes_outstanding_at(spread["notes"], turn, self.history)
         continuity_notes = notes_continuity_at(spread["notes"], turn, self.history)
-        notes_in_play = planting_notes + continuity_notes
+        self.notes_offered.update(n["id"] for n in planting_notes + continuity_notes + outstanding_notes)
+        notes_in_play = planting_notes + continuity_notes + outstanding_notes
         state_dir = self._current_state_dir()
         _cloud_t0 = time.time()
         replanned = self._maybe_replan(turn, state_dir)
@@ -3583,7 +3620,8 @@ class SoakRun:
         soak_log(1.5)
         guide_msgs = build_guide_messages(spread, planting_notes, continuity_notes, self.history,
                                           args.guide_style, memory, self._plan_view(),
-                                          greeting=spread.get("greeting", ""))
+                                          greeting=spread.get("greeting", ""),
+                                          outstanding_notes=outstanding_notes)
         if getattr(args, "spoof_turn", None) == turn:
             spoof_path = Path(getattr(args, "spoof_input", "") or "")
             if not spoof_path.is_file():
@@ -3779,13 +3817,16 @@ class SoakRun:
 
         # guide writes the turn
         planting_notes = notes_to_plant_at(spread["notes"], turn, self.history)
+        outstanding_notes = notes_outstanding_at(spread["notes"], turn, self.history)
         continuity_notes = notes_continuity_at(spread["notes"], turn, self.history)
-        notes_in_play = planting_notes + continuity_notes
+        self.notes_offered.update(n["id"] for n in planting_notes + continuity_notes + outstanding_notes)
+        notes_in_play = planting_notes + continuity_notes + outstanding_notes
         memory = self._guide_memory_view(state_dir)
         replanned = self._maybe_replan(turn, state_dir)
         guide_msgs = build_guide_messages(spread, planting_notes, continuity_notes, self.history,
                                           self.args.guide_style, memory, self._plan_view(),
-                                          greeting=spread.get("greeting", ""))
+                                          greeting=spread.get("greeting", ""),
+                                          outstanding_notes=outstanding_notes)
         user_input = guide_turn_with_retry(
             self.guide, spread, guide_msgs,
             max_attempts=self.args.guide_max_attempts,
@@ -3902,7 +3943,10 @@ class SoakRun:
         planted: set[str] = set()
         for n in self.spreadsheet["notes"]:
             needle = (n.get("needle") or "").strip()
-            if not needle or needle.lower() in story_text:
+            offered = n["id"] in self.notes_offered
+            # Only what the guide was offered can be charged against DSS; a needle
+            # that merely appears in a reply is not a planted note.
+            if offered and (not needle or needle.lower() in story_text):
                 planted.add(n["id"])
         return planted
 
