@@ -72,6 +72,22 @@ start_background_import("llama_index.embeddings.huggingface", "HuggingFaceEmbedd
 from .decay_config import DecayConfig
 
 
+def _alias_key(term) -> str:
+    """Comparison key for "is this alias really another entity's own name?".
+
+    Case- and article-insensitive, so an entry keyed "Hooded figure" and an alias
+    "the Hooded Figure" compare equal.
+    """
+    if not isinstance(term, str):
+        return ""
+    s = term.lower().strip()
+    for art in ("a ", "an ", "the "):
+        if s.startswith(art):
+            s = s[len(art):]
+            break
+    return re.sub(r"[^a-z0-9]", "", s)
+
+
 def _pattern_or_none(term) -> str | None:
     """An LLM-written value about to be used as a regex pattern.
 
@@ -270,6 +286,12 @@ class StoryContextRetriever:
                 if node.name not in names:
                     names.append(node.name)
 
+        # The LLM cross-links entities through aliases (and self-links) despite
+        # the placeholder warning naming that exact misuse. Registering such an
+        # alias would make the real entity's own name resolve to this entry,
+        # shadowing resolution — so an alias that is a known entry key, or this
+        # entry's own key, is not treated as an alias.
+        entry_keys = {_alias_key(n) for n in names}
         for name in names:
             tokens = name.split()
             alternatives = [re.escape(name)]
@@ -279,8 +301,10 @@ class StoryContextRetriever:
             entry = entries.get(name, {})
             if not isinstance(entry, dict):
                 entry = {}
+            own_key = _alias_key(name)
             for alias in self._get_field_value(entry, subject_type, "aliases", []):
-                if alias and alias != name:
+                alias_key = _alias_key(alias)
+                if alias and alias_key and alias_key != own_key and alias_key not in entry_keys:
                     alternatives.append(re.escape(alias))
                     alias_map[alias.lower()] = name
             patterns[name] = re.compile(
