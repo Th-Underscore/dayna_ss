@@ -362,6 +362,79 @@ def _filter_new_entry_names(new_entry_names: list, data: dict) -> list:
     return kept
 
 
+def _name_tokens(name: Any) -> set[str]:
+    """Normalized name split into its lowercase tokens."""
+    return {t for t in re.split(r"[^a-z0-9]+", str(name).lower()) if t}
+
+
+def _reidentify_candidates(existing_dict: dict, entry_name: str) -> list[str]:
+    """Existing keys that a proposed name may be a partial restatement of.
+
+    The deterministic dedupe catches exact matches, alias matches and contiguous
+    containment ("Vance" inside "Master Orrel Vance"). It cannot see a
+    non-contiguous split of the same name ("Master Vance" against "Master Orrel
+    Vance": one shared token, no substring relation), which is how one person
+    becomes two entries. The signal is therefore a *token subset* in either
+    direction — the measured duplicate shape — which incidentally excludes
+    relatives and colleagues who merely share a surname token ("Kira Hakari" vs
+    "Soren Hakari": neither side is a subset of the other). Candidates are only a
+    proposal; the reidentify gate arbitrates identity with the LLM.
+    """
+    if not isinstance(existing_dict, dict):
+        return []
+    proposed = _name_tokens(entry_name)
+    if not proposed:
+        return []
+    candidates = []
+    for key in existing_dict:
+        if str(key).startswith("_"):
+            continue
+        existing_tokens = _name_tokens(key)
+        if not existing_tokens or existing_tokens == proposed:
+            continue
+        if not (proposed & existing_tokens):
+            continue
+        if proposed <= existing_tokens or existing_tokens <= proposed:
+            candidates.append(key)
+    return candidates[:2]
+
+
+def _rewrite_entity_references(node: Any, old_name: str, new_name: str) -> int:
+    """Rewrite in place every reference to an entity whose key changed, in any subject.
+
+    References take two shapes: a dict key naming the other entity (group_status,
+    relationships, characters, knows) and a list item that is the other entity's
+    entire value (an element's events list). Full-string equality leaves
+    descriptive prose untouched, and underscore keys are engine-owned so they are
+    never treated as entity names. A renamed key keeps its original position, so
+    per-branch "most recent entry" ordering is unaffected.
+    """
+    if not old_name or not new_name or old_name == new_name:
+        return 0
+    count = 0
+    if isinstance(node, dict):
+        items = list(node.items())
+        renamed = False
+        for idx, (key, child) in enumerate(items):
+            if isinstance(key, str) and not key.startswith("_") and key == old_name:
+                items[idx] = (new_name, child)
+                renamed = True
+                count += 1
+            count += _rewrite_entity_references(child, old_name, new_name)
+        if renamed:
+            node.clear()
+            node.update(items)
+    elif isinstance(node, list):
+        for idx, item in enumerate(node):
+            if isinstance(item, str):
+                if item == old_name:
+                    node[idx] = new_name
+                    count += 1
+            else:
+                count += _rewrite_entity_references(item, old_name, new_name)
+    return count
+
+
 # Prose prefixes that mean "nothing new" rather than a name, for the bare-text
 # fallback in _extract_entry_names. Small models occasionally answer the name
 # query with a sentence instead of an array; these must not become entries.

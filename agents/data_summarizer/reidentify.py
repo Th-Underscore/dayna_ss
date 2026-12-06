@@ -1,0 +1,210 @@
+"""Pre-mint entity re-identification: one entity must not become two entries.
+
+The deterministic dedupe refuses exact, alias and contiguous-containment matches.
+A *non-contiguous* partial restatement of an existing name ("Master Vance" against
+"Master Orrel Vance") survives it and mints a second entry for the same person,
+which then competes for retrieval relevance and contradicts itself in the judge's
+fact checks. The collision signal is a token-subset relation (parsing.py); this
+module asks the LLM to arbitrate identity and executes the merge mechanically —
+the same division of labour as `check_archive`.
+"""
+
+from __future__ import annotations
+
+from ...utils.helpers import (
+    _ERROR,
+    _GRAY,
+    _HILITE,
+    _RESET,
+    _SUCCESS,
+    _WARNING,
+    strip_response,
+)
+
+from ...runtime import runtime
+
+from ...utils.schema_parser import ParsedSchemaClass
+
+from .parsing import (
+    _is_negative_verdict,
+    _reidentify_candidates,
+    _rewrite_entity_references,
+)
+
+BRIEF_ENTRY_CHARS = 400
+CANONICAL_NAME_MAX_CHARS = 64
+
+
+def _canonical_name_from(response: str) -> str:
+    """Reduce a gate response to the entry key it names, or "" when it is not one.
+
+    The gate is asked for a bare name, but a small model will quote it, add a
+    trailing period, or explain itself. An entry key is a single short line, so
+    anything longer than that is a refusal to commit to a name — and keeping it
+    would mint a prose sentence as a dict key.
+    """
+    text = (response or "").strip()
+    if not text:
+        return ""
+    first = next((line.strip() for line in text.splitlines() if line.strip()), "")
+    first = first.strip("\"'`").rstrip(".,;:")
+    if len(first) > CANONICAL_NAME_MAX_CHARS:
+        return ""
+    return " ".join(first.split())
+
+
+class DSReidentifyMixin:
+    """Rename/merge arbitration for minted entry names (rename and merge are one primitive)."""
+
+    def _brief_entry_view(self, entry: dict) -> str:
+        """Compact identity view of an existing entry for the gate prompt.
+
+        Reads whatever the entry carries — no field names are assumed, so the
+        same view serves characters, groups and elements.
+        """
+        if not isinstance(entry, dict):
+            return ""
+        parts = []
+        for key, value in entry.items():
+            if key.startswith("_") or isinstance(value, (dict, list)):
+                continue
+            parts.append(f"{key}: {value}")
+        view = "; ".join(parts)
+        return view[:BRIEF_ENTRY_CHARS]
+
+    def _reidentify_check(
+        self,
+        branch_name: str,
+        data: dict,
+        branch_schema_class: ParsedSchemaClass,
+        formatted_data,
+        keys: list,
+        entry_name: str,
+    ) -> str | None:
+        """Arbitrate one proposed entry name against existing entries.
+
+        Returns the canonical name the entity should be keyed under when the gate
+        merges (the merge is applied here), or None when the name should be minted
+        normally — no candidate, a negative verdict, or a configuration that
+        cannot carry the cross-subject pointer rewrite.
+        """
+        candidates = _reidentify_candidates(data, entry_name)
+        if not candidates:
+            return None
+
+        # The pointer rewrite mutates other subjects' live dicts, which the serial
+        # loop persists. Under parallel workers those dicts are private snapshots,
+        # so a merge would rekey one entry and silently leave every pointer behind.
+        workers = int((getattr(self.summarizer, "config", None) or {}).get("max_subject_workers", 1) or 1)
+        if workers > 1:
+            print(
+                f"{_GRAY}reidentify: '{entry_name}' looks like '{candidates[0]}' but max_subject_workers={workers}; "
+                f"skipping (run serially to merge).{_RESET}"
+            )
+            return None
+
+        query_template = self._get_effective_setting(data, branch_schema_class, "reidentify_query_prompt_template")
+        if not query_template:
+            return None
+
+        for candidate in candidates:
+            candidate_entry = data.get(candidate, {})
+            prompt = self._create_update_prompt(
+                item_name=branch_name,
+                field_name="",
+                formatted_data=formatted_data,
+                prompt_template_str=query_template,
+                target_schema_or_type=branch_schema_class,
+                entry_name=entry_name,
+                candidate=candidate,
+                candidate_data=self._brief_entry_view(candidate_entry),
+                keys=keys,
+            )
+            response, _stop = self.summarizer.generate_using_tgwui(
+                prompt=prompt,
+                state=self.custom_state or {},
+                history_path=self.history_path,
+                stopping_strings=["NO"],
+                match_prefix_only=True,
+                phase_id=str(branch_name).lower().replace(" ", "_"),
+                step_id="reidentify",
+            )
+            if runtime.stop_everything:
+                return None
+            canonical = _canonical_name_from(strip_response(response))
+            if not canonical or _is_negative_verdict(canonical):
+                continue
+
+            self._apply_reidentify(branch_name, data, branch_schema_class, formatted_data, keys, candidate, canonical, entry_name)
+            return canonical
+        return None
+
+    def _apply_reidentify(
+        self,
+        branch_name: str,
+        data: dict,
+        branch_schema_class: ParsedSchemaClass,
+        formatted_data,
+        keys: list,
+        old_key: str,
+        canonical: str,
+        proposed: str,
+    ) -> None:
+        """Execute the merge: canonical key wins, losers become aliases, pointers follow."""
+        alias_field = self._get_effective_setting(data, branch_schema_class, "alias_field") or "aliases"
+
+        if canonical == old_key:
+            # The existing entry already carries the canonical name; the proposal
+            # is just another name for it, so only the alias list grows.
+            entry = data.get(old_key, {})
+            if isinstance(entry, dict):
+                aliases = entry.setdefault(alias_field, [])
+                if isinstance(aliases, list) and proposed not in aliases:
+                    aliases.append(proposed)
+            print(
+                f"{_SUCCESS}reidentify: '{proposed}' merged as an alias of '{old_key}' in '{branch_name}'.{_RESET}"
+            )
+            return
+
+        entry = data.get(old_key)
+        if not isinstance(entry, dict):
+            return
+
+        # A taken canonical name would silently overwrite its owner, so follow the
+        # archive title guard's numeric disambiguation.
+        if canonical in data:
+            suffix = 2
+            while f"{canonical} ({suffix})" in data:
+                suffix += 1
+            print(
+                f"{_WARNING}reidentify: '{canonical}' already exists in '{branch_name}'; using '{canonical} ({suffix})'."
+                f"{_RESET}"
+            )
+            canonical = f"{canonical} ({suffix})"
+
+        # Order-preserving rekey: the moved entry keeps its position, so the
+        # per-branch "most recent entry" ordering used by archival is unaffected.
+        items = [(canonical if k == old_key else k, v) for k, v in data.items()]
+        data.clear()
+        data.update(items)
+
+        rewritten = 0
+        for store_name, store in (self.all_subjects_data or {}).items():
+            if isinstance(store, dict):
+                rewritten += _rewrite_entity_references(store, old_key, canonical)
+        if getattr(formatted_data, "data", None) is not None:
+            rewritten += _rewrite_entity_references(formatted_data.data, old_key, canonical)
+
+        print(
+            f"{_SUCCESS}reidentify: re-keyed '{old_key}' to '{canonical}' in '{branch_name}' "
+            f"({rewritten} reference(s) rewritten; losers kept as aliases).{_RESET}"
+        )
+        # Recorded after the pointer rewrite: a loser's name is exactly what the
+        # alias list is for, and the rewrite cannot tell an alias from a pointer.
+        aliases = entry.get(alias_field)
+        if isinstance(aliases, list):
+            for name in (old_key, proposed):
+                if name not in aliases:
+                    aliases.append(name)
+            aliases[:] = [a for a in aliases if a != canonical]
+        print(f"{_HILITE}reidentify: aliases now {entry.get(alias_field)}{_RESET}")

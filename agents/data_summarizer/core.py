@@ -72,9 +72,10 @@ from .prompts import DSPromptsMixin
 from .discovery import DSDiscoveryMixin
 from .updates import DSUpdatesMixin
 from .traversal import DSTraversalMixin
+from .reidentify import DSReidentifyMixin
 
 
-class DataSummarizer(DSPromptsMixin, DSDiscoveryMixin, DSUpdatesMixin, DSTraversalMixin):
+class DataSummarizer(DSPromptsMixin, DSDiscoveryMixin, DSUpdatesMixin, DSTraversalMixin, DSReidentifyMixin):
     def __init__(
         self,
         summarizer: Summarizer,

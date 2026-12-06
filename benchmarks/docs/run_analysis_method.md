@@ -544,6 +544,48 @@ effect in the moment without naming the mechanism.
   sees it") without explicit statements like "the impact mirrors to my twin"
   or "our senses are linked".
 
+### Entity minting gate (s623/s624)
+
+Prompt + deterministic dedupe for `add_new` on characters: stable designation, no descriptive clauses,
+aggregates/crowds routed to groups, article-variant dedupe.
+
+- Post-cast junk share: <= 2 of 10 entries, nothing unnamed or descriptive
+- Zero `a X` / `the X` pairs both present as entries (article dedupe is deterministic)
+- Crowds minted as characters: zero
+- Partial-name duplicates ("Master Orrel Vance" / "Master Vance") — **expected until 3.5
+  `reidentify`**; record them, they are not a gate failure
+
+### Context use / unused detail (s622/s623)
+
+- `ctx a/b` present per turn in `result.json`; the judge returns `unused_detail_checks`
+- **`missed` = 0** is the contract; appropriately_omitted is the expected majority
+- Own-POV character excluded before the denominator is computed
+
+### Level-2 director (`instr_mode 2`)
+
+- Director block: 2-4 concrete stored things with why-lines plus one PACE/DIALOGUE line; tier variants
+  carry `[recall]`/`[obvious]` tags with one mandatory recall pick
+- Beat-dropping irrelevant picks is design success, not a defect
+- Default is `none`; any A/B re-runs the control **on the same server session**
+
+### Entity reidentify (s625+)
+
+Pre-mint gate for a partial restatement of an existing entry (token-subset relation
+between a proposed and an existing name), merged mechanically under the canonical name.
+
+- `reidentify:` log lines appear on the merge turns; a merge re-keys the entry and
+  records the losers in `aliases`
+- Post-cast duplicate entries (same person, two keys) stay at 0 after a merge has fired
+- The gate does NOT fire on relatives sharing a surname (`Soren Hakari` vs `Kira Hakari`)
+- No `a X` / `the X` orphan pairs, no placeholder keys, no dangling pointers (a cleaned
+  entry's references in other subjects resolve to the canonical key)
+- Rendered gate prompt verified hermetically: `tests/probe_reidentify_prompt.py`
+
+### R0 triad recall (`retrieval_eval.py`)
+
+- Zero write gaps and zero retrieval-only gaps at every checkpoint; by-type retention 1.00
+- The needle matcher in this scorer is still literal, so the echo number is a lower bound
+
 ## Lessons Learned
 
 1. **Check the most recent run directory**. Don't assume what you have in memory is the actual latest run - always do a quick check on the actual run directories first. Hashes aren't sorted either.
@@ -559,3 +601,9 @@ effect in the moment without naming the mechanism.
 7. **Check the schema files, not just the plan docs.** The optimization plan claimed
    a fix was "applied and verified" but it was never actually in the schema files.
    Always verify against the actual files the run uses.
+8. **Score needles by term families, not literal spans.** Replies use unicode punctuation and
+   paraphrase; literal matching counted "the phantom frost of our mother's unlit stone" as a miss
+   and produced two false-negative conclusions before it was fixed.
+9. **Replays are only valid same-session.** The same fixture replayed on a different server
+   session moved both A/B arms by ~2 named points, which fabricated a +31% effect. Always re-run
+   the control on the session you are testing in.

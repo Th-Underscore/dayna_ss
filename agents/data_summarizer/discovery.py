@@ -216,6 +216,24 @@ class DSDiscoveryMixin:
             )
         new_entry_names = filtered_names
 
+        # Pre-mint reidentify gate. The deterministic filter cannot see a
+        # non-contiguous partial restatement of an existing name ("Master Vance"
+        # for "Master Orrel Vance"), which would otherwise mint a second entry for
+        # one entity. The gate arbitrates identity; the merge itself is mechanical.
+        if not is_list_branch:
+            merged = []
+            for entry_name in new_entry_names:
+                if runtime.stop_everything:
+                    return
+                if self._reidentify_check(
+                    branch_name, data, branch_schema_class, formatted_data, keys, entry_name
+                ) is None:
+                    merged.append(entry_name)
+            new_entry_names = merged
+            if not new_entry_names:
+                print(f"{_GRAY}add_new: every proposed entry for '{branch_name}' merged into an existing entry.{_RESET}")
+                return
+
         # Step 2: Generate data for each new entry
         value_schema_class = None
         field_args = getattr(branch_schema_class._field.type, "__args__", ()) or ()
