@@ -138,6 +138,7 @@ sys.path.insert(0, str(REPO_ROOT))
 from cloud_client import (CloudModel, CloudError, normalize_endpoint,  # noqa: E402
                           resolve_api_key_for_endpoint, resolve_local_api_key,
                           resolve_model_id)
+import beat_attribution  # noqa: E402
 import note_ledger  # noqa: E402
 
 
@@ -3651,6 +3652,48 @@ class SoakRun:
         soak_log(f"  replan: saved plan with {len(plan.get('beats', []))} beats")
         return plan
 
+    def _maybe_attribute_beats(self, turn: int) -> dict | None:
+        """Ask the guide which story beat each planted note landed in (Tier 2).
+
+        Advisory only: the result is stored in its own file as a model assertion
+        and never merged into the spreadsheet or the derived ledger. A failure
+        here keeps the previous mapping -- the same fail-open shape as
+        ``_maybe_replan``.
+        """
+        if not self.args.plan_every or turn % self.args.plan_every != 0:
+            return None
+        planted = {}
+        for p in sorted(self.run_dir.glob("turn_*/result.json")):
+            n = int(p.parent.name.split("_")[1])
+            if n > turn:
+                continue
+            try:
+                for nid in json.load(open(p, encoding="utf-8")).get("planted_now") or []:
+                    planted.setdefault(nid, n)
+            except Exception:
+                continue
+        if not planted:
+            return None
+        beats = self.spreadsheet.get("dss_beats") or []
+        msgs = beat_attribution.build_attribution_messages(
+            self.spreadsheet, planted, beats, self.history)
+        try:
+            raw = self.guide.complete(msgs, max_tokens=65536, json_mode=True,
+                                      reasoning_effort="low")
+        except CloudError as e:
+            soak_log(f"  attribution: cloud call FAILED ({e}); keeping the existing mapping")
+            return None
+        notes_ok, beats_ok = beat_attribution.known_ids(self.spreadsheet)
+        fresh = beat_attribution.parse_attribution(raw, notes_ok, beats_ok)
+        if not fresh:
+            return None
+        mapping = beat_attribution.merge(
+            beat_attribution.load_attribution(self.run_dir), fresh)
+        beat_attribution.write_attribution(self.run_dir, mapping, turn, planted)
+        matched = sum(1 for v in mapping.values() if v.get("matched"))
+        soak_log(f"  attribution: {matched}/{len(mapping)} planted notes mapped to beats")
+        return mapping
+
     def _plan_view(self) -> str:
         """Compact one-line-per-beat plan text for the steering prompt."""
         if not self.plan:
@@ -3687,6 +3730,7 @@ class SoakRun:
         state_dir = self._current_state_dir()
         _cloud_t0 = time.time()
         replanned = self._maybe_replan(turn, state_dir)
+        self._maybe_attribute_beats(turn)
         memory = self._guide_memory_view(state_dir)
         soak_log(1.5)
         guide_msgs = build_guide_messages(spread, planting_notes, continuity_notes, self.history,
