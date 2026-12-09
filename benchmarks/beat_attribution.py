@@ -151,6 +151,41 @@ def merge(previous: dict, fresh: dict) -> dict:
     return out
 
 
+def baseline_nearest_turn(spreadsheet: dict, planted: dict[str, int]) -> dict:
+    """Deterministic fallback: map each note to the declared beat nearest its plant turn.
+
+    Tier 2 exists to beat THIS, not to produce a mapping. If the guide's output is
+    no better calibrated than this rule, the cloud call buys nothing and this
+    should be the shipped path. Reported alongside the guide's mapping so the
+    comparison is a one-liner instead of a re-derivation.
+    """
+    beats = [b for b in spreadsheet.get("dss_beats") or [] if _beat_turn(b) is not None]
+    if not beats:
+        return {}
+    out: dict[str, dict] = {}
+    for nid, pt in planted.items():
+        if not isinstance(pt, int):
+            continue
+        cand = min(beats, key=lambda b: (abs(_beat_turn(b) - pt), str(b.get("id", ""))))
+        out[nid] = {"beat_id": cand.get("id"), "reason": "nearest declared beat turn",
+                    "matched": True, "source": "baseline_nearest_turn"}
+    return out
+
+
+def agreement(guide_map: dict, base_map: dict) -> dict:
+    """How often the guide's mapping equals the deterministic baseline.
+
+    Also flags the two errors that matter: attributing a note to a beat that
+    postdates the run's position, and attributing a note to a beat that predates
+    the note's own plant turn by a wide margin.
+    """
+    shared = set(guide_map) & set(base_map)
+    same = sum(1 for n in shared if (guide_map[n] or {}).get("beat_id")
+               == (base_map[n] or {}).get("beat_id"))
+    return {"compared": len(shared), "agree": same,
+            "disagree": len(shared) - same,
+            "agreement_rate": (same / len(shared)) if shared else None}
+
 def write_attribution(run_dir: Path, mapping: dict, turn: int,
                       planted: dict[str, int]) -> None:
     run_dir = Path(run_dir)

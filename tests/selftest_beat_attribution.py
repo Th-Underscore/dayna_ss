@@ -98,6 +98,35 @@ def test_window_beats():
               for b in w))
 
 
+def test_baseline_and_agreement():
+    """The falsifiable test: does the guide beat a nearest-turn rule?"""
+    sheet = {"dss_beats": [{"id": "b1", "turn": 5}, {"id": "b2", "turn": 40},
+                            {"id": "b3", "turn": "x"}]}
+    base = B.baseline_nearest_turn(sheet, {"n01": 0, "n02": 6})
+    check("baseline maps every planted note with an int turn", len(base) == 2)
+    check("baseline ignores non-int plant turns",
+          B.baseline_nearest_turn(sheet, {"n01": None}) == {})
+    check("baseline picks the nearest beat turn",
+          B.baseline_nearest_turn(sheet, {"n01": 4})["n01"]["beat_id"] == "b1")
+    check("baseline ignores beats with an unparseable turn",
+          "b3" not in {v["beat_id"] for v in
+                       B.baseline_nearest_turn(sheet, {"n01": 0}).values()})
+    check("baseline returns {} with no beats",
+          B.baseline_nearest_turn({"dss_beats": []}, {"n01": 1}) == {})
+
+    # agreement: identical maps agree, all-null disagree, empty compare is None
+    same = {"a": {"beat_id": "b1"}}
+    check("agreement is 1.0 for identical maps",
+          B.agreement(same, dict(same))["agreement_rate"] == 1.0)
+    check("agreement is 0.0 when nothing matches",
+          B.agreement(same, {"a": {"beat_id": None}})["agree"] == 0)
+    check("agreement over an empty intersection is None, not 0",
+          B.agreement(same, {})["agreement_rate"] is None)
+    check("agreement counts only shared notes",
+          B.agreement({"a": {"beat_id": "b1"}, "z": {"beat_id": "b9"}},
+                      {"a": {"beat_id": "b1"}})["compared"] == 1)
+
+
 def test_prompt_shape():
     s = json.load(open(SHEET, encoding="utf-8")) if SHEET.exists() else {}
     beats = (s.get("dss_beats") or [])[:5]
@@ -165,7 +194,8 @@ def test_never_overrides_derived():
 def main():
     for fn in (test_known_ids, test_parse_valid, test_parse_rejects_invented_ids,
                test_parse_fails_open, test_merge_accumulates, test_window_beats,
-               test_prompt_shape, test_write_and_load_isolated,
+               test_baseline_and_agreement, test_prompt_shape,
+               test_write_and_load_isolated,
                test_never_overrides_derived):
         fn()
     for name, ok, detail in CHECKS:
