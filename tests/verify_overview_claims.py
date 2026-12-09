@@ -1,17 +1,24 @@
-"""Independent check of the recurring rolling-overview claims about Kira Hakari:
-"habitual verbatim self-repetition" and "a decaying memory state that lost most early
-planted details".
+"""Independent check of the recurring rolling-overview claims: "habitual verbatim
+self-repetition", "recurrent naming of the shared-perception mechanism", and "a decaying
+memory state that lost most early planted details".
 
-No judge scores are read. Two measurements over raw artifacts only:
+No judge scores are read. Measurements over raw artifacts only:
 
 1. self-repetition — for each turn's reply, how much of it is verbatim text that also
    appears in (a) any earlier reply, (b) the system context it was given, (c) an
    earlier user input. Reported per turn and as a run-level mean, plus the single most
    repeated reply n-gram.
-2. memory decay — for every planted note in the spreadsheet, whether the note's primary
+2. mechanism naming — replies naming a phrase from the spreadsheet's own declared
+   `writing_style.taboo_terms`. The vocabulary comes from the run's spreadsheet; the
+   script hardcodes no phrase list.
+3. memory decay — for every planted note in the spreadsheet, whether the note's primary
    needle is present in (a) the turn's DSS state snapshot, (b) the turn's rendered
    context.txt, (c) any reply so far. Retention is tracked by turns-since-plant so an
    early-planted note's curve is visible.
+4. named claims — for a specific overview's named facts, whether the claim is supported
+   and, when it is not, which stage of the pipeline dropped it (prose / state / context).
+
+Usage: verify_overview_claims.py [run_dir] [spreadsheet] [--claim <label>=<terms>]
 """
 
 import json
@@ -21,8 +28,10 @@ from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-RUN = ROOT / "benchmarks/runs/shounen_adventure__9c690aae"
-SHEET = ROOT / "benchmarks/spreadsheets/shounen_twins.json"
+args = [a for a in sys.argv[1:] if not a.startswith("--")]
+RUN = Path(args[0]).resolve() if args else ROOT / "benchmarks/runs/shounen_adventure__9c690aae"
+sheet_arg = args[1] if len(args) > 1 else None
+SHEET = Path(sheet_arg).resolve() if sheet_arg else ROOT / "benchmarks/spreadsheets/shounen_twins.json"
 NGRAM = 8
 WORDS = re.compile(r"[a-z']+")
 
@@ -110,6 +119,110 @@ def notes():
     return out
 
 
+def taboo_vocabulary():
+    """The mechanism-naming phrases the run's own spreadsheet declares."""
+    if not SHEET.exists():
+        return []
+    sheet = json.load(open(SHEET, encoding="utf-8"))
+    ws = sheet.get("writing_style") or {}
+    out = []
+    for key in ("taboo_terms", "taboo", "forbidden_terms"):
+        v = ws.get(key) or sheet.get(key)
+        if isinstance(v, list):
+            out += [t for t in v if isinstance(t, str) and t.strip()]
+    return [norm_text(t).lower() for t in out]
+
+
+def mechanism_naming(rows):
+    """Per-turn hits against the spreadsheet's declared vocabulary."""
+    vocab = taboo_vocabulary()
+    if not vocab:
+        print("no taboo vocabulary declared in the spreadsheet -> no count")
+        return
+    hits = {t: [v for v in vocab if v in norm_text(reply)] for t, reply, _, _ in rows}
+    named = [t for t, vs in hits.items() if vs]
+    print(f"declared vocabulary: {len(vocab)} phrases")
+    print(f"replies naming >=1 phrase: {len(named)}/{len(rows)} ({100*len(named)/max(len(rows),1):.0f}%)")
+    per_phrase = Counter()
+    for vs in hits.values():
+        for v in vs:
+            per_phrase[v] += 1
+    for v, c in per_phrase.most_common(10):
+        print(f"    {c:3d}  {v}")
+    computed = computed_mechanism_count()
+    if computed is not None:
+        ours = [t for t, r, _, _ in rows
+                if any(v in norm_text(r) for v in vocab) and t <= 80]
+        print(f"harness computed block: {computed} replies (latest overview window)")
+        print(f"independent recount:    {len(ours)} replies in turns <= 80")
+        print(f"  -> agreement: {'YES' if abs(computed - len(ours)) <= 2 else 'NO'}"
+              f" (|delta| = {abs(computed - len(ours))})")
+
+
+def computed_mechanism_count():
+    """The harness's own mechanism-naming count from the latest rolling overview.
+
+    Comparing it against an independent recount is what separates 'the judge's number is
+    right' from 'the judge's number sounds plausible'.
+    """
+    latest = None
+    for p in sorted(RUN.glob("rolling_overview_*.json")):
+        latest = p
+    if latest is None:
+        return None
+    try:
+        d = json.load(open(latest, encoding="utf-8"))
+        m = (d.get("computed") or {}).get("mechanism_named_replies")
+        if isinstance(m, dict):
+            return m.get("mechanism_named_replies")
+    except Exception:
+        pass
+    return None
+
+
+def claims(rows, named):
+    """Verify explicitly named facts and classify where the pipeline dropped them."""
+    if not named:
+        return
+    prose = {t: norm_text(reply) for t, reply, _, _ in rows}
+    ctx = {t: norm_text(c) for t, _, c, _ in rows}
+    state = {}
+    for t, _, _, files in rows:
+        state[t] = norm_text(state_text(files)) if files else ""
+    print(f"{'claim':<26} {'prose':>14} {'state':>14} {'context':>14}  failure site")
+    for label, terms in named:
+        pat = [norm_text(x).lower() for x in terms]
+
+        def rng(src):
+            ts = [t for t in sorted(src) if any(p and p in src[t] for p in pat)]
+            return "%d-%d" % (ts[0], ts[-1]) if ts else "NONE"
+
+        pr, st, cx = rng(prose), rng(state), rng(ctx)
+        if pr != "NONE" and st != "NONE":
+            site = "reached state+prose"
+        elif pr == "NONE" and st != "NONE":
+            site = "state has it, prose never carried it (writer echo)"
+        elif pr != "NONE" and st == "NONE":
+            site = "prose only, never recorded (write-side gap)"
+        else:
+            site = "never in prose nor state (never introduced)"
+        print(f"{label:<26} {pr:>14} {st:>14} {cx:>14}  {site}")
+
+
+def planted_turns():
+    """First turn each note id was planted, from the per-turn `planted_now`."""
+    out = {}
+    for p in sorted(RUN.glob("turn_*/result.json")):
+        n = int(p.parent.name.split("_")[1])
+        try:
+            r = json.load(open(p, encoding="utf-8"))
+        except Exception:
+            continue
+        for i in r.get("planted_now") or []:
+            out.setdefault(i, n)
+    return out
+
+
 def state_text(files):
     chunks = []
     for f in files:
@@ -144,7 +257,24 @@ def main():
     for g, c in rep.most_common(5):
         print(f"    x{c:>3}  {g[:88]}")
 
-    print("\n=== 2. planted-note retention by turns since plant (state / context / prose) ===")
+    print("\n=== 2. mechanism naming (spreadsheet-declared vocabulary) ===")
+    mechanism_naming(rows)
+
+    planted = planted_turns()
+    print(f"\nnotes planted this run: {len(planted)}")
+    for i, t in sorted(planted.items(), key=lambda kv: kv[1]):
+        print(f"    {i} @ turn {t}")
+
+    named = []
+    for a in sys.argv[1:]:
+        if a.startswith("--claim="):
+            label, _, terms = a[len("--claim="):].partition("|")
+            named.append((label.strip(), [x.strip() for x in terms.split(",")]))
+    if named:
+        print("\n=== 4. named claims ===")
+        claims(rows, named)
+
+    print("\n=== 3. planted-note retention by turns since plant (state / context / prose) ===")
     ns = notes()
     if not ns:
         print("no notes in the spreadsheet")
