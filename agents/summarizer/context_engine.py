@@ -147,6 +147,60 @@ def _iter_entity_names(participants) -> Iterator[str]:
 # rendered, leaves the cache empty and the old per-turn render in force (fail-open).
 _SCENE_PREFIX_CACHE: dict[tuple[str, str], str] = {}
 
+# Prefix-C checkpoint: the relevance set as it stood when the scene's head was frozen.
+# Wave 2 Stage 2 diffs each turn's live relevance set against this and renders only the
+# delta, so entries already visible in A are never repeated while ones that entered the
+# relevance set mid-scene still reach the writer. Keyed by scene, mirroring the head cache.
+_SCENE_DELTA_BASE: dict[str, dict[str, set[str]]] = {}
+
+
+def _normalise_relevance(spec) -> dict[str, set[str]]:
+    """Accept either the raw relevance shape ({subject: {name: score}}) or a plain
+    {subject: set(names)}, so a checkpoint captured from either source compares equal."""
+    if not isinstance(spec, dict):
+        return {}
+    out: dict[str, set[str]] = {}
+    for subject, entries in spec.items():
+        if isinstance(entries, dict):
+            names = {str(k) for k in entries}
+        elif isinstance(entries, (set, list, tuple)):
+            names = {str(x) for x in entries}
+        else:
+            continue
+        if names:
+            out[str(subject)] = names
+    return out
+
+
+def _relevance_map(ctx) -> dict[str, set[str]]:
+    """The live relevance set as {subject: {entry names}}, or {} when unavailable.
+
+    Deliberately total: the engine must degrade to "nothing new" rather than raise when
+    retrieval produced no relevance data, since the delta is an enhancement, not a gate.
+    """
+    try:
+        rel = ctx.relevant_entities
+    except AttributeError:
+        return {}
+    return _normalise_relevance(rel)
+
+
+def _context_delta(base: dict[str, set[str]], ctx) -> dict[str, set[str]]:
+    """Entries present now but absent from ``base``, per subject.
+
+    One-directional by design: C is append-only history, so an entry leaving the
+    relevance set mid-scene must NOT be surfaced (there is nothing to append, and
+    re-rendering it would shift later blocks and break the prefix).
+    """
+    live = _relevance_map(ctx)
+    base_norm = _normalise_relevance(base)
+    delta: dict[str, set[str]] = {}
+    for subject, names in live.items():
+        fresh = names - base_norm.get(subject, set())
+        if fresh:
+            delta[subject] = fresh
+    return delta
+
 
 class ContextEngineMixin:
     def prepare_context(self, user_input: str, state: dict, history: History, **kwargs):
@@ -439,6 +493,15 @@ class ContextEngineMixin:
             print(f"{_SUCCESS}Prefix head cached for scene {cache_key}"
                   f" ({len(custom_state['context'])} chars){_RESET}")
 
+        # Prefix C (Wave 2 Stage 2): once the head is frozen, record the relevance set it
+        # was rendered from, so later turns can diff against it. An entry that entered the
+        # relevance set mid-scene still reaches the writer without un-freezing the head.
+        if cache_key and cached_prefix is None:
+            # taken from the retrieval context this turn already unpacked, not from
+            # self.last: the engine assigns that only after this point, so reading it here
+            # records an empty checkpoint and every later delta then misses.
+            _SCENE_DELTA_BASE[cache_key] = _relevance_map(retrieval_context)
+
         # Turn-stable sections render after the shared prefix so a change invalidates
         # only their own tail; the scene-stable head stays cached for the whole scene.
         if tail_parts:
@@ -488,6 +551,17 @@ class ContextEngineMixin:
         # without dragging the other subjects with it.
         if late_parts:
             custom_history.append(["Current scene state:", "\n\n".join(late_parts)])
+
+        # The per-turn C delta: only entries that entered the relevance set since the scene's
+        # head was frozen. Dropped at the next scene turn by virtue of the base being keyed
+        # on the scene, so blocks never outlive the scene that saw them created.
+        if cache_key and cache_key in _SCENE_DELTA_BASE:
+            delta = _context_delta(_SCENE_DELTA_BASE[cache_key], retrieval_context)
+            if delta:
+                lines = ["CONTEXT FOR THIS TURN (new since the scene's context above):"]
+                for subject, names in sorted(delta.items()):
+                    lines.append(f"- {subject}: " + ", ".join(sorted(names)))
+                custom_history.append(["\n".join(lines), "Noted."])
 
         # Analysis complete marker closes the Q&A framing; only meaningful when
         # both knobs are at their baseline values.
