@@ -366,7 +366,7 @@ class ContextInjectionTest:
 
         # Copy the turn-specific format_templates.json into the sandbox history
         # path so the engine's session-local template lookup finds it (including
-        # any test-specific entries like current_scene2).
+        # any test-specific entries like current_scene_now).
         import shutil, glob as _glob
         snap_templates = self.run_dir / f"turn_{self.turn}" / "state_snapshot" / "format_templates.json"
         # The history dir uses the spreadsheet id, not the numeric seed.

@@ -215,6 +215,9 @@ def _arg_parser() -> argparse.ArgumentParser:
                    help="strip field descriptions from generated JSON schemas in DSS prompts (saves ~50% schema tokens)")
     p.add_argument("--embed-full-schema", action="store_true",
                    help="embed the full merged JSON schema in every DSS prompt (stable prefix-cache anchor; ~11K tokens baseline)")
+    p.add_argument("--freeze-scene-prefix", action="store_true",
+                   help="freeze the scene-stable system-context head for the whole scene, rendering only the "
+                        "SCENE FOCUS tail per turn (Wave 2 Stage 1; the STAGE 2 C-deltas are still unbuilt)")
     p.add_argument("--synthetic-chat", action="store_true",
                    help="ISOLATION MODE: the cloud model writes BOTH sides of the conversation; "
                         "DSS runs only the DataSummarizer (no local reply generation). Isolates "
@@ -1533,7 +1536,7 @@ _ENTITY_SUBJECTS = ("characters", "groups", "elements")
 _LINE_ITEM_RE = re.compile(r"^\s*\[\d+\]\s+(?P<label>[^:\n]{0,90}):\s*(?P<text>.+?)\s*$", re.M)
 _LEAK_RE = re.compile(r"\{\{|\}\}|\{%|%\}|\|\s*join\b|\bd\.description\b|\(\(\(")
 _TIER_OF_TYPE = {
-    "current_scene": "short_term", "current_scene2": "short_term", "recent_dialogue": "short_term",
+    "current_scene": "short_term", "current_scene_now": "short_term", "recent_dialogue": "short_term",
     "general_info": "history", "events": "history", "chapters": "history", "arcs": "history",
     "message_summaries": "history", "canon": "history",
     "lines": "long_term_messages",
@@ -2714,6 +2717,7 @@ def make_run_id(spreadsheet_id: str, args: argparse.Namespace) -> str:
         "retrieval_placement": getattr(args, "retrieval_placement", "prompt_start"),
         "rolling_window": getattr(args, "rolling_window", 6),
         "rolling_summaries": getattr(args, "rolling_summaries", 0),
+        "freeze_scene_prefix": bool(getattr(args, "freeze_scene_prefix", False)),
         # Sampling params are part of the run identity: a different temperature/
         # top_p/top_k would otherwise silently auto-resume a completed run with
         # the same seed and produce apples-to-oranges outputs.
@@ -3435,7 +3439,7 @@ class SoakRun:
             t0 = time.time()
             soak_log(f"  auditor: beat {beat['id']} vs DSS state ({self.auditor.model}) ...")
             try:
-                verdict = self.auditor.json_complete(msgs, max_tokens=32768, json_mode=True)
+                verdict = self.auditor.json_complete(msgs, max_tokens=65536, json_mode=True)
             except CloudError as e:
                 soak_log(f"  auditor: beat {beat['id']} call failed: {e}")
                 verdict = {"id": beat["id"], "status": "error", "detail": str(e)}
@@ -3480,6 +3484,7 @@ class SoakRun:
         self.summarizer.config["retrieval_placement"] = self.args.retrieval_placement
         self.summarizer.config["rolling_window"] = max(0, self.args.rolling_window)
         self.summarizer.config["rolling_summaries"] = max(0, self.args.rolling_summaries)
+        self.summarizer.config["freeze_scene_prefix"] = self.args.freeze_scene_prefix
         # Per-entry whole-subject context re-statement gating (see §23).
         self.summarizer.config["restate_map_context"] = self.args.restate_map_context
         self.summarizer.config["restate_map_threshold_chars"] = max(0, self.args.restate_map_threshold)
@@ -3628,7 +3633,7 @@ class SoakRun:
         t0 = time.time()
         soak_log(f"  replan: calling cloud guide ({self.guide.model}) json_mode ...", ts=True)
         try:
-            raw = self.guide.complete(msgs, max_tokens=32768, json_mode=True,
+            raw = self.guide.complete(msgs, max_tokens=65536, json_mode=True,
                                       reasoning_effort="low")
         except CloudError as e:
             # Replan is optional steering — an endpoint failure here keeps the
@@ -4054,7 +4059,7 @@ class SoakRun:
                                     memory_key=memory_key,
                                     unused_detail_names=unused_detail_names)
         try:
-            result = self.judge.json_complete(msgs, max_tokens=32768, json_mode=True)
+            result = self.judge.json_complete(msgs, max_tokens=65536, json_mode=True)
         except CloudError as e:
             print(f"[soak] judge call failed at turn {turn}: {e}")
             return {"error": str(e)}
@@ -4120,7 +4125,7 @@ class SoakRun:
         )
         try:
             result = self.judge.json_complete(
-                msgs, max_tokens=32768, json_mode=True, reasoning_effort="low",
+                msgs, max_tokens=65536, json_mode=True, reasoning_effort="low",
             )
         except CloudError as e:
             print(f"[soak] {scope} overview call failed: {e}")
@@ -4239,7 +4244,7 @@ def _backfill_overview(run_dir: Path, scope: str = "final", checkpoint: int | No
     judge_provider = provider or m_args.get("cloud_provider") or None
     judge_model = model or m_args.get("judge_model") or "deepseek-v4-flash"
     judge = CloudModel(endpoint=judge_endpoint, model=judge_model,
-                       max_tokens=32768, timeout=300,
+                       max_tokens=65536, timeout=300,
                        reasoning_effort="low", fallback_reasoning=False,
                        request_interval=m_args.get("request_interval", 5.0),
                        status_dir=str(live_dir) if live_dir else None, role="judge",

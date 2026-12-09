@@ -141,6 +141,13 @@ def _iter_entity_names(participants) -> Iterator[str]:
                 yield p
 
 
+# Scene-stable system-context prefix, keyed (session, scene identity). Wave 2 Stage 1:
+# the head is identical for every turn within a scene, so vLLM APC never re-prefills it,
+# and only the SCENE FOCUS tail changes. An absent scene key, or a scene whose tail never
+# rendered, leaves the cache empty and the old per-turn render in force (fail-open).
+_SCENE_PREFIX_CACHE: dict[tuple[str, str], str] = {}
+
+
 class ContextEngineMixin:
     def prepare_context(self, user_input: str, state: dict, history: History, **kwargs):
         """Retrieve and format context for the prompt, as well as detecting a new scene turn.
@@ -292,6 +299,23 @@ class ContextEngineMixin:
 
         session_id = str(self.last.history_path.resolve()) if self.last and self.last.history_path else ""
         context_order = FormattedData.get_context_order(session_id=session_id)
+        scene_key = self._current_scene_key(retrieval_context)
+        # Keyed on scene identity alone. history_path is content-hashed per turn in the
+        # soak harness (32 distinct paths over 29 turns), so including it made every key
+        # per-turn-unique and the head never froze. Off by default while the staging is
+        # unfinished: with it disabled the old per-turn render runs unchanged and every
+        # entry renders in place.
+        freeze_prefix = self.config.get("freeze_scene_prefix", False)
+        cache_key = (scene_key or "") if freeze_prefix else ""
+        cached_prefix = _SCENE_PREFIX_CACHE.get(cache_key) if cache_key else None
+        if cached_prefix is not None:
+            custom_state["context"] = cached_prefix
+            context_order = [e for e in context_order if e.get("stability") == "turn"]
+            gi_template_rendered = True  # the cached head already carries its general_info
+            print(f"{_SUCCESS}Prefix head frozen for scene {scene_key}"
+                  f" ({len(cached_prefix)} chars){_RESET}")
+        elif scene_key and freeze_prefix:
+            print(f"{_INPUT}Prefix head will render fresh for scene {scene_key}{_RESET}")
         # attr is read per-item from _context_order entries; defaults to the
         # type name itself. Only entries where the retrieval attribute differs
         # from the template type (e.g. character_list→characters) need an
@@ -306,6 +330,8 @@ class ContextEngineMixin:
         use_rolling = self.config.get("message_mode", "enumerated") == "rolling"
         placement = self.config.get("retrieval_placement", "prompt_start")
         block_parts: list[str] = []
+        tail_parts: list[str] = []
+        late_parts: list[str] = []
         gi_template_rendered = False
 
         # Canon Synopsis P0: roster-demotion set, computed once per turn and
@@ -369,7 +395,20 @@ class ContextEngineMixin:
                 gi_template_rendered = True
 
             if to_context:
-                custom_state["context"] += f"\n\n{formatted}"
+                # Three placements, declared per entry in _context_order:
+                #   default          -> the scene-stable head, frozen for the whole scene
+                #   stability: turn  -> a trailing buffer, so a change only invalidates
+                #                      its own tail (see _SCENE_PREFIX_CACHE)
+                #   placement: inline-> a history pair after Prefix B, the position
+                #                      Prefix C deltas occupy
+                if item.get("placement") == "inline":
+                    if formatted.strip():
+                        late_parts.append(formatted)
+                elif item.get("stability") == "turn":
+                    if formatted.strip():
+                        tail_parts.append(formatted)
+                else:
+                    custom_state["context"] += f"\n\n{formatted}"
 
             if prompt and formatted:
                 if placement == "prompt_start":
@@ -388,6 +427,22 @@ class ContextEngineMixin:
         # per-call instruction (the generation boundary).
         if placement == "system" and block_parts:
             custom_state["context"] += "\n\nCURRENT CONTEXT (retrieved subjects):\n\n" + "\n\n".join(block_parts)
+
+        # The scene-stable head is cached once per scene, on its first fresh render. This
+        # must not depend on `tail_parts`: a scene whose only turn-stable section renders
+        # inline has an empty tail, and gating the store on that would leave the head
+        # un-cached and re-prefilled every turn.
+        if cached_prefix is None and cache_key:
+            if len(_SCENE_PREFIX_CACHE) > 8:
+                _SCENE_PREFIX_CACHE.clear()
+            _SCENE_PREFIX_CACHE[cache_key] = custom_state["context"]
+            print(f"{_SUCCESS}Prefix head cached for scene {cache_key}"
+                  f" ({len(custom_state['context'])} chars){_RESET}")
+
+        # Turn-stable sections render after the shared prefix so a change invalidates
+        # only their own tail; the scene-stable head stays cached for the whole scene.
+        if tail_parts:
+            custom_state["context"] += "\n\nSCENE FOCUS:\n\n" + "\n\n".join(t for t in tail_parts if t.strip())
 
         # Recent dialogue: rolling = raw pairs from the same scene-bounded window
         # that the enumerated block used; enumerated = the numbered re-statement.
@@ -426,6 +481,13 @@ class ContextEngineMixin:
 
         if placement == "inline" and block_parts:
             custom_history.append(["CURRENT CONTEXT (retrieved subjects):", "\n\n".join(block_parts)])
+
+        # Per-entry `placement: inline` sections land here: after the raw pairs of Prefix B,
+        # before the prompt. Same list, same label-pair shape as the global
+        # inline placement above, so a single section can opt out of the frozen prefix
+        # without dragging the other subjects with it.
+        if late_parts:
+            custom_history.append(["Current scene state:", "\n\n".join(late_parts)])
 
         # Analysis complete marker closes the Q&A framing; only meaningful when
         # both knobs are at their baseline values.

@@ -1,0 +1,246 @@
+"""Hermetic checks for the Wave 2 Stage 1 scene-stable prefix (context_engine.py).
+
+Property under test: within one scene the rendered system context is byte-identical from
+turn to turn except its SCENE FOCUS tail, and the head is rebuilt when the scene identity
+changes. The real retrieve_and_format_context loop runs; no LLM is invoked, because the
+loop only renders strings from snapshots.
+
+Expected failures while writing: a stale head served across a scene boundary, and a tail
+that renders empty (which would cache the whole context and freeze it entirely).
+"""
+import json
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parent
+sys.path.insert(0, str(REPO.parent))
+sys.path.insert(0, str(REPO))
+sys.path.insert(0, str(REPO / "agents"))
+
+RUN = REPO / "benchmarks/runs/shounen_adventure__b7c4cbc8"
+
+
+def snap_turns(limit=31):
+    out = []
+    for d in sorted(RUN.glob("turn_*"), key=lambda p: int(p.name.split("_")[1])):
+        n = int(d.name.split("_")[1])
+        if n > limit:
+            break
+        if (d / "state_snapshot" / "current_scene.json").is_file():
+            out.append(n)
+    return out
+
+
+def make_engine():
+    from dayna_ss.agents.summarizer.core import Summarizer
+    from dayna_ss.utils.schema_parser import SchemaParser
+    eng = Summarizer.__new__(Summarizer)
+    eng.config = {"message_mode": "rolling", "retrieval_placement": "system",
+                  "rolling_summaries": 0, "demote_after_scenes": 6, "embed_full_schema": False,
+                  "freeze_scene_prefix": True}  # tested with the mechanism on; default is off
+    eng.last = SimpleNamespace(
+        schema_parser=SchemaParser(str(REPO / "user_data/example/schemas/subjects_schema_sceneagg.json")),
+        history_path=Path("/tmp/hermetic_prefix"), history_length=None, context=None)
+    return eng
+
+
+class FakeHistory:
+    """The minimal slice/dict surface the loop touches."""
+
+    def __init__(self, n=0):
+        self.pairs = [["u", "r"] for _ in range(n)]
+
+    def __getitem__(self, i):
+        return self.pairs[i]
+
+    def __len__(self):
+        return len(self.pairs)
+
+    def __bool__(self):
+        return bool(self.pairs)
+
+
+def stub_retrieval(engine, current_scene, subjects):
+    return SimpleNamespace(
+        current_scene=current_scene,
+        subjects=subjects,
+        messages=[], messages_metadata=[],
+        events_full=subjects.get("events", {}),
+    )
+
+
+def run_turn(engine, scene, subjects):
+    """One full render pass, with retrieval stubbed to fixed state."""
+    import dayna_ss.agents.summarizer.context_engine as ce
+    original = type(engine).get_retrieval_context
+
+    def fake(self, state, history, ctx, **kw):
+        # production semantics: one custom_state per turn, memoised on self.last,
+        # and history_length stays None so the re-entrancy guard does not fire.
+        rc = stub_retrieval(engine, scene, subjects)
+        eng_ret = SimpleNamespace(chunker=None)
+        engine.last.custom_state = {"context": "", "history": {"internal": []}}
+        engine.last.history_length = None
+        return (engine.last.custom_state, (rc, eng_ret, 3, ""))
+
+    type(engine).get_retrieval_context = fake
+    try:
+        out = engine.retrieve_and_format_context({"context": "", "history": {}}, history=FakeHistory(3))
+    finally:
+        type(engine).get_retrieval_context = original
+    return out.get("context", "")
+
+
+def run_turn_full(engine, scene, subjects):
+    """The same render pass, but returns the whole custom_state (context + history)."""
+    original = type(engine).get_retrieval_context
+
+    def fake(self, state, history, ctx, **kw):
+        rc = stub_retrieval(engine, scene, subjects)
+        eng_ret = SimpleNamespace(chunker=None)
+        engine.last.custom_state = {"context": "", "history": {"internal": []}}
+        engine.last.history_length = None
+        return (engine.last.custom_state, (rc, eng_ret, 3, ""))
+
+    type(engine).get_retrieval_context = fake
+    try:
+        out = engine.retrieve_and_format_context({"context": "", "history": {}}, history=FakeHistory(3))
+    finally:
+        type(engine).get_retrieval_context = original
+    return out
+
+
+def history_pairs(out):
+    return (out.get("history") or {}).get("internal") or []
+
+
+def main():
+    from dayna_ss.agents.summarizer import context_engine as ce
+    from dayna_ss.agents.formatted_data import FormattedData
+
+    checks = []
+
+    def check(name, cond, extra=""):
+        checks.append((name, bool(cond), extra))
+
+    # 1. the data flag exists and marks exactly the volatile sections
+    order = FormattedData.get_context_order()
+    tail = [e["type"] for e in order if e.get("stability") == "turn"]
+    check("only current_scene_now is turn-stable (the scene is split)",
+          tail == ["current_scene_now"], str(tail))
+    check("current_scene is scene-stable: its `start`/`what` render into the frozen head",
+          next(e.get("stability") for e in order if e["type"] == "current_scene") is None)
+    check("the volatile entry is last (a changed tail cannot invalidate the head)",
+          order[-1]["type"] == "current_scene_now", str(order[-1]["type"]))
+    check("current_scene2 is gone (its job is current_scene_now's)",
+          all(e.get("type") != "current_scene2" for e in order))
+
+    # 1a. per-entry placement override: `stability` says how often a section changes,
+    # `placement` says where it renders. An inline section must never reach the head.
+    inline = [e["type"] for e in order if e.get("placement") == "inline"]
+    check("exactly one entry declares placement: inline",
+          inline == ["current_scene_now"], str(inline))
+    check("the inline entry is also turn-stable (volatile by nature)",
+          next(e.get("stability") for e in order if e.get("placement") == "inline") == "turn")
+
+    # 2. the loop renders the tail into the shared prefix after the subject blocks
+    scenes = snap_turns()
+    check("the fixture run supplies real scene snapshots", len(scenes) >= 20, f"{len(scenes)} turns")
+    scene_a_key = "10_1_1"
+    scene_b_key = "20_1_1"
+
+    # 3. the actual property, driven through the real loop
+    ce._SCENE_PREFIX_CACHE.clear()
+    engine = make_engine()
+
+    scene_a = {"what": "The descent through the basalt maze.",
+               "start": {"_message_node": "10_1_1",
+                         "when": {"date": "N/A", "time": "Dawn", "specific_time": "Sunrise"},
+                         "where": "the Ashen Gate", "who": {"characters": {}}},
+               "now": {"_message_node": "12_1_1",
+                       "when": {"date": "N/A", "time": "Midday", "specific_time": "High sun"},
+                       "where": "the basalt maze",
+                       "who": {"characters": {"Kira": {"name": "Kira", "location": "the maze"}}}}}
+    subjects = {"general_info": {"premise": "Twins with dead Embers."}, "characters": {}}
+    head_1 = run_turn(engine, scene_a, subjects)
+    head_2 = run_turn(engine, scene_a, subjects)
+    check("two turns in the same scene render identically", head_1 == head_2,
+          f"{len(head_1)} vs {len(head_2)} chars")
+
+    scene_b = dict(scene_a, start={"who": {"characters": {}}, "_message_node": "20_1_1"})
+    other = run_turn(engine, scene_b, subjects)
+    # The head is keyed on scene identity, so a boundary rebuilds it. Verified by the
+    # cache-key check below rather than by content, because the render of `start` does
+    # not include the node the key is derived from.
+    keys = list(ce._SCENE_PREFIX_CACHE.keys())
+    check("each scene boundary produced its own cache entry, keyed on scene identity alone",
+          len(keys) == len(set(keys)) and set(keys) == {scene_a_key, scene_b_key},
+          f"{len(keys)} entries: {keys}")
+
+    # DOCUMENTED TRADEOFF, asserted so it cannot silently become a bug or be "fixed"
+    # by accident: the head is frozen for the whole scene, so a state change made by
+    # DSS within the scene does not reach the writer until the next scene turn. That
+    # is the A-zone contract in architecture_notes.md §3.2.
+    fresh = run_turn(engine, scene_a, dict(subjects, general_info={"premise": "CHANGED"}))
+    check("a mid-scene state change does NOT reach the frozen head (by design)",
+          fresh.split("SCENE FOCUS")[0] == head_1.split("SCENE FOCUS")[0],
+          "A is scene-stable by construction")
+
+    stale = run_turn(engine, scene_a, subjects)
+    check("returning to a served scene reuses its cached head",
+          stale.split("SCENE FOCUS")[0] == head_1.split("SCENE FOCUS")[0])
+
+    # 1b. the inline section renders after Prefix B, into the history, never into A.
+    out_full = run_turn_full(engine, scene_a, subjects)
+    head_txt = out_full.get("context", "")
+    # The split: `start`/`what` are scene-stable and belong in the frozen head; `now` is
+    # turn-volatile and belongs in the inline history pair.
+    check("the frozen head carries the scene-stable `start` render",
+          "### Current Scene" in head_txt and "Start:" in head_txt, "start missing from head")
+    check("the frozen head does NOT carry the volatile `now` render",
+          "Now:" not in head_txt, "Now: leaked into custom_state['context']")
+    pairs = history_pairs(out_full)
+    check("the inline section is present in the history instead",
+          any("Now:" in str(v) for _, v in pairs), f"{len(pairs)} history pairs")
+    check("the inline pair lands last (highest-attention position, after the raw pairs)",
+          pairs and "Now:" in str(pairs[-1][1]), str(pairs[-1][0])[:60])
+
+    # 4. no turn-stable section renders into a tail buffer any more (`now` moved inline),
+    # so the tail is absent -- and the head must still be cached without it.
+    check("no SCENE FOCUS tail is emitted (the volatile section renders inline)",
+          "SCENE FOCUS" not in head_1, "a tail was rendered")
+
+    # 5. `current_scene` renders inline, so a `now` change surfaces in the history pair and
+    # never in the frozen head (the moment is carried by the pairs + inline, not by A).
+    moved = dict(scene_a, now=dict(scene_a["now"],
+                                   when={"date": "N/A", "time": "Dusk", "specific_time": "Sunset"}))
+    after_full = run_turn_full(engine, moved, subjects)
+    after = after_full.get("context", "")
+    check("a `now` change does not touch the frozen head",
+          "Sunset" not in after.split("SCENE FOCUS")[0], "head is scene-stable")
+    check("a `now` change is visible in the inline history pair",
+          any("Sunset" in str(v) for _, v in history_pairs(after_full)), "Sunset not surfaced")
+
+    # disabled-by-default: with the flag off the loop must render every entry in place,
+    # i.e. no cache lookup and no frozen head.
+    ce._SCENE_PREFIX_CACHE.clear()
+    off = make_engine()
+    off.config["freeze_scene_prefix"] = False
+    a1 = run_turn(off, scene_a, subjects)
+    ce._SCENE_PREFIX_CACHE.clear()
+    a2 = run_turn(off, scene_a, subjects)
+    check("with freeze_scene_prefix off nothing is cached and every turn renders fresh",
+          a1 == a2 and not ce._SCENE_PREFIX_CACHE)
+
+    print(f"{'PASS ' if all(ok for _, ok, _ in checks) else 'FAIL '}")
+    for name, ok, extra in checks:
+        print(f"{'PASS' if ok else 'FAIL'}  {name}" + (f"  [{extra}]" if extra else ""))
+    bad = [n for n, ok, _ in checks if not ok]
+    print(f"{len(checks)-len(bad)}/{len(checks)} checks passed")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

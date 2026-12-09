@@ -56,7 +56,7 @@ def main():
             d = {"messages": [], "metadata": []}
         elif ttype in ("character_list", "group_list", "element_list"):
             d = data.get(attr, {"entries": {}})
-        elif ttype == "current_scene2":
+        elif ttype == "current_scene_now":
             d = data.get("current_scene", {})
         else:
             d = data.get(attr, {})

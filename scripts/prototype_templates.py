@@ -174,7 +174,7 @@ T_GROUP_LIST = """### Group List
 {% for name, d in data.entries.items() %}{% if not name.startswith('_') %}- **{{ name }}** (importance {{ d.importance.score if d.importance and d.importance.score is defined else 'N/A' }}) <<<<<<<<<<{{ ' ' }}{{ path }}.{{ name | bracket }}
 {% endif %}{% endfor %}"""
 
-T_CURRENT_SCENE2 = """### Scene Focus
+T_CURRENT_SCENE_NOW = """### Scene Focus
 {% for state_name, state_data in [('Start', data.start), ('Now', data.now)] %}{{ state_name }}: {{ data.what }} <<<<<<<<<<{{ ' ' }}{{ path }}.{{ state_name | lower }}
 {% set chars = state_data.who.characters.values() | list if state_data.who.characters is mapping else state_data.who.characters %}{% if chars %}  Characters: {% for c in chars %}{{ c.name }} @ {{ c.location }}{% if not loop.last %}, {% endif %}{% endfor %} <<<<<<<<<<{{ ' ' }}{{ path }}.{{ state_name | lower }}.who.characters
 {% endif %}{% set grps = state_data.who.groups.values() | list if state_data.who.groups is mapping else state_data.who.groups %}{% if grps %}  Groups: {% for g in grps %}{{ g.name }} @ {{ g.location }}{% if not loop.last %}, {% endif %}{% endfor %} <<<<<<<<<<{{ ' ' }}{{ path }}.{{ state_name | lower }}.who.groups
@@ -225,7 +225,7 @@ def main():
     tests = [
         ("general_info", T_GENERAL_INFO, data["general_info"], "general_info"),
         ("current_scene", T_CURRENT_SCENE, data["current_scene"], "current_scene"),
-        ("current_scene2", T_CURRENT_SCENE2, data["current_scene"], "current_scene"),
+        ("current_scene_now", T_CURRENT_SCENE_NOW, data["current_scene"], "current_scene"),
         ("character_list", T_CHAR_LIST, data["characters"], "characters"),
         ("characters", T_CHARACTERS, data["characters"], "characters"),
         ("group_list", T_GROUP_LIST, data["groups"], "groups"),

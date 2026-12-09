@@ -173,7 +173,7 @@ class FormattedData:
             # TODO: Make dynamic
             # schema_type is the retrieval attribute name (from _context_order
             # "attr" field); used for schema-hint lookup so that template
-            # variants (e.g. current_scene2) resolve the same schema class
+            # variants (e.g. current_scene_now) resolve the same schema class
             # as their data source (current_scene).
             st = schema_type or data_type
             actual_data_schema_hint = None
