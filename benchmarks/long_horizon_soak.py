@@ -138,6 +138,7 @@ sys.path.insert(0, str(REPO_ROOT))
 from cloud_client import (CloudModel, CloudError, normalize_endpoint,  # noqa: E402
                           resolve_api_key_for_endpoint, resolve_local_api_key,
                           resolve_model_id)
+import note_ledger  # noqa: E402
 
 
 # ----------------------------------------------------------------- config ---
@@ -4181,6 +4182,21 @@ def _clear_judge_audit_overview(run_dir: Path, from_turn: int) -> None:
           f"({cleared} result.json files updated)")
 
 
+def _write_note_ledger(run_dir: Path, soak, turn: int) -> None:
+    """Write the Tier-1 note lifecycle ledger for this turn (derived only, no LLM).
+
+    Keeps `offered`/`planted` provenance alive past the run: `notes_offered` is
+    in-memory only, so without this a resumed or analyzed run cannot tell which
+    notes the guide was actually shown.
+    """
+    try:
+        ledger = note_ledger.scan(run_dir, soak.spreadsheet, upto_turn=turn)
+        note_ledger.write_ledger(
+            run_dir / "note_ledger.json", ledger, turn, soak.notes_offered)
+    except Exception as e:  # the ledger is an enhancement, never a turn failure
+        soak_log(f"note ledger write failed at turn {turn}: {e!r}")
+
+
 def _backfill_overview(run_dir: Path, scope: str = "final", checkpoint: int | None = None,
                        model: str | None = None, endpoint: str | None = None,
                        provider: str | None = None) -> int:
@@ -4610,6 +4626,7 @@ def main() -> int:
             if turn_dir.exists():
                 shutil.rmtree(turn_dir)
             tmp.rename(turn_dir)
+            _write_note_ledger(run_dir, soak, turn)
 
             manifest["last_turn"] = turn
             (run_dir / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
