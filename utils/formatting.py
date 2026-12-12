@@ -133,7 +133,7 @@ def _get_jinja_env():
         _jinja_env.filters['bracket'] = _bracket_dots
         _jinja_env.filters['tojsonc'] = to_jsonc
         _jinja_env.filters['range_list'] = _range_list
-        _jinja_env.filters['participants'] = _build_participants
+        _jinja_env.filters['cast_map'] = _build_cast_map
     return _jinja_env
 
 
@@ -142,10 +142,14 @@ def _range_list(start: int, end: int) -> list:
     return list(range(start, end + 1))
 
 
-def _build_participants(characters: list) -> dict:
-    """Jinja filter: build a participants dict from a character list in current_scene."""
+def _build_cast_map(cast_entries: list) -> dict:
+    """Jinja filter: build an {importance} map from a current_scene cast list.
+
+    Generic over the cast slice (`who.characters`, `who.elements`, ...): the map
+    carries no role, so it is only meaningful next to the field it fills.
+    """
     result = {}
-    for c in characters:
+    for c in cast_entries:
         if not isinstance(c, dict):
             continue
         name = c.get("name", "")
