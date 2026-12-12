@@ -54,6 +54,7 @@ from .text_parsing import (
     extract_meaningful_paragraphs,
     patterns,
     strip_json_response,
+    strip_output_wrappers,
     strip_response,
     strip_thinking,
 )
@@ -74,5 +75,6 @@ __all__ = [
     "format_str", "format_str_or_jinja", "render_jinja_template",
     # text_parsing
     "extract_meaningful_paragraphs", "patterns", "strip_json_response",
+    "strip_output_wrappers",
     "strip_response", "strip_thinking",
 ]

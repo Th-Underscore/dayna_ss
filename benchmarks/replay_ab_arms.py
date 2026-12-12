@@ -20,7 +20,7 @@ import urllib.request
 from pathlib import Path
 
 INSTR_FALLBACK = ("Write the next reply in character, following your instructions.\n\n"
-                  "This is the latest user input:\n\n\"\"\"\n{user}\n\"\"\"")
+                  "This is the latest user input:\n\n{user}\n\n---")
 
 
 def read_sse(resp, t0):

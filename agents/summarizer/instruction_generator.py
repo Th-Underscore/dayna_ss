@@ -135,7 +135,7 @@ class InstructionGeneratorMixin:
 
             if history_path:
                 try:
-                    user_input_prompt = f'This is the latest user input:\n\n"""\n{user_input}\n"""\n\n---'
+                    user_input_prompt = f'This is the latest user input:\n\n{user_input}\n\n---'
                     name1 = state["name1"] or "User"
                     name2 = state["name2"] or "Assistant"
 

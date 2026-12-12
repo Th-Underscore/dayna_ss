@@ -30,6 +30,7 @@ from .utils.helpers import (
     History,
     Histories,
     extract_meaningful_paragraphs,
+    strip_output_wrappers,
     strip_thinking,
 )
 
@@ -481,6 +482,9 @@ def generate_chat_reply(text, state, regenerate=False, _continue=False, loading_
 
         if current_reply_internal and not is_final_output:
             processed_reply = strip_thinking(current_reply_internal) or current_reply_internal
+            # Full-reply wrappers first: extract_meaningful_paragraphs strips only a
+            # single quote pair, so a triple-quote fence would otherwise survive as "".
+            processed_reply = strip_output_wrappers(processed_reply)
             processed_reply = extract_meaningful_paragraphs(processed_reply)
 
             for prefix_to_strip in banned_prefixes:

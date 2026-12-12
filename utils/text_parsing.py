@@ -52,6 +52,34 @@ def strip_response(output: str) -> str:
     return strip_json_response(strip_thinking(output))
 
 
+def strip_output_wrappers(text: str, name: str | None = None) -> str:
+    """Remove scaffolding a writer model wraps around its ENTIRE reply.
+
+    Measured: a Qwen4 writer wrapped 7 of 12 replies in a literal triple-quote
+    fence, copied from the fence the harness then used to present the user turn.
+    The fence is gone from the prompt, but this is defence-in-depth, and a no-op
+    when absent.
+
+    Only a wrapper enclosing the WHOLE reply is removed, so quoted dialogue inside
+    the prose survives untouched — and a `Name:` reply prefix is dropped when a
+    name is given, which `strip_prefix` did in production but the soak never did.
+    """
+    if not text:
+        return text
+    t = text.strip()
+    for opener in ('"""', "```"):
+        if len(t) > len(opener) * 2 and t.startswith(opener) and t.endswith(opener):
+            inner = t[len(opener):-len(opener)].strip()
+            if inner:
+                t = inner
+            break
+    if name:
+        prefix = f"{name}:"
+        if t.startswith(prefix):
+            t = t[len(prefix):].lstrip()
+    return t.strip()
+
+
 def extract_meaningful_paragraphs(text: str) -> str:
     """
     Extracts meaningful paragraphs from text, attempting to strip out common
