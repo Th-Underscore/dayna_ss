@@ -174,6 +174,19 @@ def test_strip_memory_sentence():
                            ["u", "one two three four five six seven eight here."],
                            ["u", "alpha beta gamma delta epsilon zeta."]])
           .get("self", {}).get("max_span") == 9)
+    # s116 shape: a short overlap on the nearest reply, a much longer one on a
+    # further-back reply. The old break stopped at the short one.
+    _bf = ("i turn my head toward soren shoulder still squared into his burn "
+           "now i say it on the same breath i close my fist around the ember "
+           "stone and the wick in front of me stays dark my jaw sets again "
+           "then together on my count")
+    _bf_near = "the wick in front of me stays dark my jaw sets again together"
+    check("a turn with several earlier matches reports the WORST, not the nearest",
+          (lambda e: e["self"]["max_span"] == len(_bf.split()) and e["self"]["replies"] == 2 and
+           e["self"]["turns"] == [1, 2])(
+              S._verbatim_echo([["u", _bf_near],
+                               ["u", _bf],
+                               ["u", _bf]])))
     check("the self axis does not report a turn more than once",
           (lambda e: len(e["self"]["turns"]) == len(set(e["self"]["turns"])))(
               S._verbatim_echo([["u", "one two three four five six seven eight."],
