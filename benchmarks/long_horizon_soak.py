@@ -2591,14 +2591,19 @@ def _verbatim_echo(history: list[list[str]], min_span: int = 5) -> dict:
             cross_max = max(cross_max, span)
             if labelled:
                 cross_labelled.append(turn)
+        seen_self = False
         for _pu, pr in history[:turn]:
             span = _longest_common_span(rw, _words(pr), min_span)
             if span >= min_span:
-                self_turns.append(turn)
+                # No break: the first match is the nearest previous reply, not
+                # the worst. An early break caps max_span at the closest match,
+                # which once hid a 46-word self-echo as 13.
                 self_max = max(self_max, span)
-                if labelled:
+                if labelled and not seen_self:
                     self_labelled.append(turn)
-                break
+                if not seen_self:
+                    self_turns.append(turn)
+                    seen_self = True
     return {"replies": total, "min_span": min_span,
             "self": {"replies": len(self_turns), "turns": self_turns,
                      "labelled": len(self_labelled), "max_span": self_max,

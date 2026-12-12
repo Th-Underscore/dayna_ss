@@ -169,6 +169,16 @@ def test_strip_memory_sentence():
           S._verbatim_echo([["u", "a completely different sentence about the maze."],
                             ["u", "another distinct one about the permit."]])
           .get("self", {}).get("replies") == 0)
+    check("max_span is the WORST match, not the nearest one",
+          S._verbatim_echo([["u", "one two three four five six seven eight here."],
+                           ["u", "one two three four five six seven eight here."],
+                           ["u", "alpha beta gamma delta epsilon zeta."]])
+          .get("self", {}).get("max_span") == 9)
+    check("the self axis does not report a turn more than once",
+          (lambda e: len(e["self"]["turns"]) == len(set(e["self"]["turns"])))(
+              S._verbatim_echo([["u", "one two three four five six seven eight."],
+                               ["u", "one two three four five six seven eight."],
+                               ["u", "one two three four five six seven eight."]])))
     check("cross-echo: a reply carrying the co-author's quoted line is CROSS, not self",
           (_m.get("verbatim_echo", {}).get("cross", {}).get("replies") or 0) >= 0)
     _cross = S._verbatim_echo([["Soren says point us at the hearth and waits",
