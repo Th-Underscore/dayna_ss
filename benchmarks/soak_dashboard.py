@@ -364,6 +364,17 @@ def _memory_view(bd) -> dict | None:
             "silent": (sil.get("silent") or {}).get("score"), "refreshed": (sil.get("refreshed") or {}).get("score")}
 
 
+def _card_view(j: dict) -> dict | None:
+    """Compact view of a judged turn's retained-fact card verdicts."""
+    mu = j.get("memory_usage")
+    if not isinstance(mu, dict):
+        return None
+    v = (mu.get("memory_usage_basis") or {}).get("verdicts") or {}
+    return {"used": v.get("used", 0), "paraphrase": v.get("used_in_paraphrase", 0),
+            "omitted": v.get("appropriately_omitted", 0), "missed": v.get("missed", 0),
+            "rejected": len(j.get("memory_usage_rejected") or [])}
+
+
 def _retrieval_view(rt) -> dict | None:
     """Compact view of a turn's retrieval-precision report."""
     if not isinstance(rt, dict) or not rt.get("available"):
@@ -384,7 +395,8 @@ def summarize(turn_dir: Path, r: dict, st: os.stat_result) -> dict:
     if isinstance(j, dict) and j:
         judge = ({"error": str(j["error"])} if "error" in j else
                  {"style": j.get("style_score"), "quality": j.get("quality_score"),
-                  "fidelity": j.get("memory_fidelity"), "memory": _memory_view(j.get("memory_breakdown"))})
+                  "fidelity": j.get("memory_fidelity"), "memory": _memory_view(j.get("memory_breakdown")),
+                  "cards": _card_view(j)})
     else:
         judge = None
     wall = hms(r.get("wall_ts") or "") or dt.datetime.fromtimestamp(st.st_mtime).strftime("%H:%M:%S")
@@ -532,6 +544,21 @@ def context_use_judged_summary(turn_rows) -> dict | None:
     return {"turns": len(rows), "n": n, "missed": missed,
             "appropriately_omitted": ok, "used_in_paraphrase": para,
             "miss_rate": round(missed / n, 3) if n else None}
+
+
+def card_usage_summary(turn_rows) -> dict | None:
+    """Aggregate the retained-fact card verdicts over scored turns."""
+    rows = [r for r in turn_rows if (r.get("judge") or {}).get("cards")]
+    if not rows:
+        return None
+    def _s(k):
+        return sum((r["judge"]["cards"] or {}).get(k, 0) for r in rows)
+    missed, para, used, omitted = _s("missed"), _s("paraphrase"), _s("used"), _s("omitted")
+    return {"turns": len(rows), "used": used, "used_in_paraphrase": para,
+            "appropriately_omitted": omitted, "missed": missed,
+            "rejected": _s("rejected"),
+            "miss_rate": round(missed / (missed + para + used + omitted), 3)
+            if (missed + para + used + omitted) else None}
 
 
 def find_transitions(turns: list[tuple[int, dict]]) -> dict[int, dict]:
@@ -796,6 +823,7 @@ class Run:
             "transitions": [{"turn": n, "moves": m} for n, m in sorted(trans.items())],
             "context_use": context_use_summary(turn_rows),
             "context_use_judged": context_use_judged_summary(turn_rows),
+            "card_usage": card_usage_summary(turn_rows),
             "notes": notes,
             "types": type_table(notes),
             "retrieval_table": retrieval_table,

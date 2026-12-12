@@ -36,12 +36,22 @@ import shutil
 import signal
 import sys
 import tempfile
+
 import threading
 import time
 import traceback
 import urllib.request
 from datetime import datetime
 from pathlib import Path
+
+# Hermetic tests load this file standalone (spec_from_file_location) with only
+# tests/ on sys.path, so the shared parsing helpers need the repo root added.
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+from utils.helpers import strip_output_wrappers
+
 from types import SimpleNamespace
 from typing import Any
 
@@ -140,6 +150,10 @@ from cloud_client import (CloudModel, CloudError, normalize_endpoint,  # noqa: E
                           resolve_model_id)
 import beat_attribution  # noqa: E402
 import note_ledger  # noqa: E402
+try:
+    import memory_cards  # noqa: E402
+except Exception:  # the cards are an enhancement; never break a run for them
+    memory_cards = None  # type: ignore
 
 
 # ----------------------------------------------------------------- config ---
@@ -1365,13 +1379,102 @@ def _verify_overview_claims(result: dict, spreadsheet: dict, history: list[list[
     tabs = _mechanism_taboo_hits(spreadsheet, history)
     if tabs:
         checks["mechanism_named_replies"] = tabs
+    rep = _verbatim_echo(history)
+    if rep.get("replies"):
+        checks["verbatim_echo"] = rep
     if not checks:
         return result
     result["computed"] = checks
     return result
 
 
-def finalize_overview_memory(result, spreadsheet: dict, history: list[list[str]], state_summary: str, key: dict):
+def _strip_summary_keeping_raw(result: dict) -> None:
+    """Remove a judge-written memory sentence from a per-turn summary, in place.
+
+    The model's own sentence is preserved as ``summary_raw`` so the removal is
+    auditable after the fact instead of only inferred from its absence.
+    """
+    if not isinstance(result.get("summary"), str) or not result["summary"]:
+        return
+    result["summary_raw"] = result["summary"]
+    result["summary"] = _strip_memory_sentence(result["summary"])
+
+
+def _strip_memory_sentence(summary: str) -> str:
+    """Drop the memory-decay sentence from a judge summary, keep the rest.
+
+    The judge's summary mixes craft prose (its job) with retention claims (not
+    its job, and measured wrong on s113 turn 15). Only sentences making a memory
+    claim are removed; craft sentences are left untouched.
+    """
+    import re as _re
+    sentences = _re.split(r"(?<=[.!?])\s+", summary.strip())
+    # A sentence is a retention claim when it names a decay verb AND either a
+    # planted-thing referent or a degree-of-loss term. Requiring one signal or
+    # the other (not both) is what catches all three false claims measured on a
+    # real run while leaving craft critique alone: "loses the thread of his
+    # argument" and "drops the scene abruptly" carry a decay verb but neither
+    # signal, and must survive.
+    decay = _re.compile(r"\b(lost|loses|losing|decay|decayed|decays|absent|forgot|forgotten"
+                        r"|partials|no longer|gone by the end|missing|drops?|dropped)\b", _re.I)
+    planted = _re.compile(r"\b(memory|memories|fact|facts|detail|details|note|notes|beat|beats"
+                          r"|plant|planted|specifics|specific|cue|recall|retains?|retention)\b", _re.I)
+    degree = _re.compile(r"\b(entirely|completely|partially|partly|mostly|largely|nearly|almost"
+                         r"|wholly|fully)\b|by the end", _re.I)
+    keep = [x for x in sentences
+            if not (decay.search(x) and (planted.search(x) or degree.search(x)))]
+    return " ".join(keep).strip() or "(memory assessment is reported separately)"
+
+
+def _aggregate_memory_usage(judge_records: list | None) -> dict | None:
+    """Sum the per-turn card verdicts into one whole-run usage measurement.
+
+    Card answers live on each judged turn's record; an overview spans the run,
+    so it has to add them up rather than look for a field it never had.
+    """
+    if not judge_records:
+        return None
+    verdicts: dict[str, int] = {}
+    basis: dict[str, int] = {}
+    # Verdicts accumulate (each turn's answer is a distinct event); the retention
+    # buckets describe the CURRENT state of every note, so summing them across
+    # turns would multiply notes that were judged at several turns. Take the most
+    # recent measurement instead.
+    buckets: dict | None = None
+    for r in judge_records:
+        mu = r.get("memory_usage") if isinstance(r, dict) else None
+        if not isinstance(mu, dict):
+            continue
+        b = mu.get("memory_usage_basis") or {}
+        for k, v in (b.get("verdicts") or {}).items():
+            verdicts[k] = verdicts.get(k, 0) + int(v or 0)
+        for k in ("answered", "unanswered"):
+            if isinstance(b.get(k), (int, float)):
+                basis[k] = basis.get(k, 0) + int(b[k])
+        if mu.get("memory_retention_buckets"):
+            buckets = mu["memory_retention_buckets"]
+    if not verdicts and not basis:
+        return None
+    out = {"memory_usage_basis": {"answered": basis.get("answered", 0),
+                                  "unanswered": basis.get("unanswered", 0),
+                                  "verdicts": verdicts}}
+    if buckets:
+        out["memory_retention_buckets"] = buckets
+    return out
+
+
+def _compose_memory_text(result: dict, judge_records: list | None = None) -> str:
+    """Restate the memory verdict from computed fields; no model prose in it."""
+    usage = result.get("memory_usage") or _aggregate_memory_usage(judge_records)
+    if not usage:
+        return ("Memory: no card-based usage measurement for this turn; the "
+                "score comes from the item-by-item checklist only.")
+    return memory_cards.compose_memory_note(
+        usage, result.get("context_use_judged"))
+
+
+def finalize_overview_memory(result, spreadsheet: dict, history: list[list[str]], state_summary: str,
+                            key: dict, judge_records: list | None = None):
     """Compute memory_fidelity_score / memory_breakdown on an overview result (keeps the text field intact)."""
     if not isinstance(result, dict) or "error" in result:
         return result
@@ -1382,6 +1485,10 @@ def finalize_overview_memory(result, spreadsheet: dict, history: list[list[str]]
                                            notes_by_id=notes_by_id)
     result["memory_fidelity_score"] = score
     result["memory_breakdown"] = breakdown
+    # The narrative sentence is composed here, not by the model: the judge's own
+    # version named retained facts as lost and never-planted notes as decayed.
+    result.pop("memory_fidelity", None)
+    result["memory_fidelity"] = _compose_memory_text(result, judge_records)
     return _verify_overview_claims(result, spreadsheet, history, state_summary)
 
 
@@ -2204,7 +2311,8 @@ def build_judge_messages(spreadsheet: dict, in_beat_notes: list[dict], past_note
                          unplanted_ids: list[str] | None = None,
                          instructions: str = "",
                          memory_key: dict | None = None,
-                         unused_detail_names: list[str] | None = None) -> list[dict]:
+                         unused_detail_names: list[str] | None = None,
+                         cards: list[dict] | None = None) -> list[dict]:
     chars = spreadsheet["characters"]
     ws = spreadsheet["writing_style"]
     taboos = "\n".join(f"- {t}" for t in ws.get("taboos", [])) or "- none"
@@ -2263,6 +2371,27 @@ def build_judge_messages(spreadsheet: dict, in_beat_notes: list[dict], past_note
             f"animal, a specified ending) as if it were {name2}'s own creative choice, and do NOT score it as a "
             f"memory error or identity confusion — {name2} was told to write it."
         )
+    if cards:
+        _judgeable = [c for c in cards if c.get("judgeable")]
+        if _judgeable:
+            _lines = ["RETAINED FACT CARDS — the harness has ALREADY verified each of these "
+                      "facts is in the DSS state as of this turn. Presence is settled: do not "
+                      "re-judge it, and do not infer anything from its age or phrasing."]
+            for c in _judgeable:
+                _terms = " | ".join(c.get("terms") or []) or "(no terms)"
+                _lines.append(
+                    f"- {c['id']} ({_terms}): answer ONE of used / used_in_paraphrase / "
+                    "appropriately_omitted / missed for whether THIS reply made narrative use of it. "
+                    "used and used_in_paraphrase require a VERBATIM quote from the reply in 'quote'; "
+                    "appropriately_omitted means it was correctly left out of this beat; missed means the "
+                    "reply should have carried it and did not.")
+            _lines.append("Facts the harness did not verify as retained are NOT your concern: do not "
+                          "comment on them and do not treat their absence as a memory failure.")
+            user_parts.append("\n".join(_lines) + "\n")
+            user_parts.append(
+                'Return these under "memory_usage_checks": a list of '
+                '{"id": <note id>, "usage": <one of the four values>, "quote": <verbatim from the reply, '
+                'required for used/used_in_paraphrase, omit for the other two>}.')
     if memory_key is not None:
         user_parts.append(
             "MEMORY ANSWER KEY — part 1: PLANTED NOTES. Every note below needs one verdict in "
@@ -2313,6 +2442,13 @@ FINAL_OVERVIEW_SYSTEM_TMPL = """You are a quality auditor evaluating ONE writer 
 
 The story was written as an exchange: {name1} writes a turn, then {name2} replies. {name1}'s turns are provided ONLY as CONTEXT — they are the stimuli {name2} was responding to. Do not credit {name2} for ideas {name1} introduced, and do not penalize {name2} for plot or voice elements that came from {name1}'s turns. {name1}'s turns are context only; do not credit or penalize {name1} in any dimension. The verdict measures {name2} alone.
 
+A MEASURED FACTS block in the user message carries numbers computed directly from the run's
+files (verbatim-repetition counts, mechanism-naming counts, card verdicts, retention buckets).
+Those are the ground truth for those claims. Write prose that AGREES with them; if your
+impression differs, describe the pattern without restating a count, and never assert a rate,
+a number of turns, or a "habitual/chronic/most" degree the measured block contradicts. Your
+narrative may explain why a measured number is what it is, but it may not overwrite it.
+
 What is evaluated is {name2}'s craft as a writer and as the DSS agent:
 - their adherence to their directed voice ({dss_directive}) and its hard rules;
 - their use of their private memory of the story;
@@ -2323,7 +2459,7 @@ SCORING RUBRIC (be strict — a mediocre run must NOT score 4+):
 - overall_score is NOT the joint story quality and NOT a straight average of the sub-scores. Weigh:
   voice adherence ~30%, memory fidelity ~25%, note/clue usage ~25%, scene progression ~20%.
 - voice: 5 = zero voice violations across the run; 4 = an occasional single slip; 3 = recurring slips or repeated verbatim re-quotes of {name1} or repeated closing lines; 2 = wholesale wrong-person drift (first person where the directive demands third, or vice versa, or a second-person 'you' slipping into 'I'/'he') or habitual re-quoting; 1 = never in character.
-- memory fidelity (how faithfully the private memory captured what the outline meant to establish AND what the story actually established, explicit or implicit): this is VERIFIED item by item in memory_checks, not judged by impression and not by counting entries; the harness computes memory_fidelity_score from your verdicts. For overall_score take the memory component from that verification and from the MEMORY LEDGER (the computed per-turn scores). A tidy, well-populated state earns nothing by itself, and excellent prose must not lift it. If your checklist and the ledger's recent mean differ by more than 0.5, say why in the memory_fidelity text. Consistency between the replies and the state is expected by construction and earns nothing. (Exception: if the premise establishes that {name1} and {name2} share one identity — a 'same-perspective' story — shared-identity narration is CORRECT.)
+- memory fidelity (how faithfully the private memory captured what the outline meant to establish AND what the story actually established, explicit or implicit): this is VERIFIED item by item in memory_checks, not judged by impression and not by counting entries; the harness computes memory_fidelity_score from your verdicts. For overall_score take the memory component from that verification and from the MEMORY LEDGER (the computed per-turn scores). A tidy, well-populated state earns nothing by itself, and excellent prose must not lift it. If your checklist and the ledger's recent mean differ by more than 0.5, . Consistency between the replies and the state is expected by construction and earns nothing. (Exception: if the premise establishes that {name1} and {name2} share one identity — a 'same-perspective' story — shared-identity narration is CORRECT.)
 - notes: grade ONLY the notes marked in scope (the unplanted ones are excluded — {name2} cannot honor a note the other writer never planted). 5 = most in-scope notes planted/echoed at the right turns; 4 = most notes used but some fumbled; 3 = roughly half the in-scope notes missed; 2 = the clear majority missed; 1 = notes essentially ignored.
 - progression: 5 = their turns consistently advanced the beats; 4 = mostly advancing but some beats fumbled; 3 = imagery over action, several beats missed; 2 = rarely advanced anything; 1 = static or regressive.
 
@@ -2364,7 +2500,7 @@ Return STRICT JSON only, exactly this shape:
   "verdict": "one-sentence verdict on {name2}'s performance alone",
   "arc_progression": "2-3 sentences on how well {name2}'s turns advanced or landed the intended beats (what the DSS contributed), not how good the plot is",
   "style_consistency": "2-3 sentences on whether {name2} held THEIR directed voice ({dss_directive}) and its hard rules; {name1}'s voice is not scored",
-  "memory_fidelity": "2-3 sentences summarizing the memory checklist: what was retained, the most important misses, and whether early-story items decayed",
+
   "memory_checks": {{
     "story_facts": [{{"fact": "<one sentence>", "era": "early|middle|late", "basis": "explicit|implicit", "importance": "high|medium|low", "source": "<12 words or fewer, quoted from the transcript>", "state_quote": "<15 words or fewer, quoted from the final state, or empty>", "looked_in": "<subjects searched; required when missing>", "status": "retained|partial|stale|missing|contradicted"}}],
     "note_retention": [{{"id": "<answer-key note id>", "state_quote": "<...>", "looked_in": "<...>", "status": "retained|partial|missing|contradicted"}}],
@@ -2379,10 +2515,128 @@ Return STRICT JSON only, exactly this shape:
 }}"""
 
 
+# A reply that carries a phrase AND names the act of carrying it is deliberate
+# dialogue callback, not copying. Heuristic, and documented as one: the measured
+# range of markers is small and observed, so an echo with none of them is
+# reported as unlabelled rather than silently counted as craft.
+_ECHO_MARKERS = ("i echo", "i repeat", "echoing", "echoes", "echoed",
+                 "his words", "her words", "his line", "her line",
+                 "throw his", "throw her", "back at him", "back at her")
+
+
+def _labelled_echo(reply: str) -> bool:
+    low = (reply or "").lower()
+    return any(m in low for m in _ECHO_MARKERS)
+
+
+def _words(text: str) -> list[str]:
+    """Unicode-folded word list. Short tokens are kept: a `{3,}` token filter
+    measurably under-counts echo because articles and prepositions are exactly
+    what carries a repeated phrase.
+    """
+    return re.findall(r"[a-z0-9']+", (text or "").lower().replace("\u2019", "'"))
+
+
+def _longest_common_span(a: list[str], b: list[str], min_span: int = 0) -> int:
+    """Length of the longest contiguous word run shared by two texts.
+
+    A disjoint-word pre-check short-circuits the O(len(a)*len(b)) pass, which
+    matters because the self axis compares every reply against every earlier one.
+    """
+    if not a or not b:
+        return 0
+    if min_span and not (set(a) & set(b)):
+        return 0
+    if min(len(a), len(b)) < min_span:
+        return 0
+    prev = [0] * (len(b) + 1)
+    best = 0
+    for i in range(1, len(a) + 1):
+        cur = [0] * (len(b) + 1)
+        for j in range(1, len(b) + 1):
+            if a[i - 1] == b[j - 1]:
+                cur[j] = prev[j - 1] + 1
+                if cur[j] > best:
+                    best = cur[j]
+        prev = cur
+    return best
+
+
+def _verbatim_echo(history: list[list[str]], min_span: int = 5) -> dict:
+    """Measure verbatim echo on both axes: self (a reply carrying a long run from
+    an earlier reply) and cross (a reply carrying one from the user's preceding
+    turn).
+
+    Both axes matter and are not substitutes. The judge's "verbatim repetition"
+    verdicts have been read as self-repetition when the quoted lines turned out
+    to be the co-author's, so a harness that only measures self hands the judge a
+    true number about the wrong question — which is how a real cross-echo defect
+    went untracked for an entire validation run.
+    """
+    self_turns: list[int] = []
+    cross_turns: list[int] = []
+    self_labelled: list[int] = []
+    cross_labelled: list[int] = []
+    self_max = cross_max = 0
+    total = 0
+    for turn, (u, r) in enumerate(history):
+        if not r or not r.strip():
+            continue
+        total += 1
+        rw = _words(r)
+        labelled = _labelled_echo(r)
+        span = _longest_common_span(rw, _words(u), min_span)
+        if span >= min_span:
+            cross_turns.append(turn)
+            cross_max = max(cross_max, span)
+            if labelled:
+                cross_labelled.append(turn)
+        for _pu, pr in history[:turn]:
+            span = _longest_common_span(rw, _words(pr), min_span)
+            if span >= min_span:
+                self_turns.append(turn)
+                self_max = max(self_max, span)
+                if labelled:
+                    self_labelled.append(turn)
+                break
+    return {"replies": total, "min_span": min_span,
+            "self": {"replies": len(self_turns), "turns": self_turns,
+                     "labelled": len(self_labelled), "max_span": self_max,
+                     "rate": round(len(self_turns) / total, 3) if total else 0.0},
+            "cross": {"replies": len(cross_turns), "turns": cross_turns,
+                      "labelled": len(cross_labelled), "max_span": cross_max,
+                      "rate": round(len(cross_turns) / total, 3) if total else 0.0}}
+
+
+def _measured_facts(judge_records: list | None, history: list[list[str]],
+                    spreadsheet: dict) -> dict:
+    """The deterministic measurements an overview prompt should carry.
+
+    Every value here is computed from disk, so the judge writes prose about facts
+    it has been given rather than an impression it cannot check.
+    """
+    out: dict = {}
+    usage = _aggregate_memory_usage(judge_records)
+    if usage:
+        b = usage.get("memory_usage_basis") or {}
+        buckets = usage.get("memory_retention_buckets") or {}
+        out["memory"] = {"answered": b.get("answered", 0),
+                         "verdicts": b.get("verdicts", {}),
+                         "buckets": buckets}
+    tabs = _mechanism_taboo_hits(spreadsheet, history)
+    if tabs:
+        out["mechanism_named_replies"] = tabs
+    rep = _verbatim_echo(history)
+    if rep.get("replies"):
+        out["verbatim_echo"] = rep
+    return out
+
+
 def build_final_overview_messages(spreadsheet: dict, notes: list[dict], history: list[list[str]],
                                   judge_records: list[dict], state_summary: str,
                                   scope: str = "final", unplanted_ids: list[str] | None = None,
-                                  memory_key: dict | None = None, ledger_text: str = "") -> list[dict]:
+                                  memory_key: dict | None = None, ledger_text: str = "",
+                                  measured: dict | None = None) -> list[dict]:
     chars = spreadsheet["characters"]
     ws = spreadsheet["writing_style"]
     taboos = "\n".join(f"- {t}" for t in ws.get("taboos", [])) or "- none"
@@ -2458,6 +2712,11 @@ def build_final_overview_messages(spreadsheet: dict, notes: list[dict], history:
         user_parts.append(f"[CONTEXT — {name1} ({role1}), NOT scored]: {u}")
         user_parts.append(f"[EVALUATED — {name2} ({role2})]: {r}")
     user_parts.append(f"[EVALUATED] {name2}'s private memory at the end (verify the answer key against this):\n{state_summary}")
+    if measured:
+        user_parts.append(
+            "MEASURED FACTS (computed from the run's own files, NOT opinions — your prose must "
+            "be consistent with these and must not contradict them):\n"
+            + json.dumps(measured, indent=1))
     if judge_records:
         user_parts.append("Per-turn judge records (from during the run; these already scored {name2} only):".format(name2=name2))
         for rec in judge_records:
@@ -2941,7 +3200,7 @@ class SoakRun:
         less-colliding result is kept. Harness-side by necessity — production
         reply text is emitted by TGWUI outside the engine.
         """
-        reply = self.local.complete(prompt, state).strip()
+        reply = strip_output_wrappers(self.local.complete(prompt, state))
         reason = ""
         if _reply_transcribes_prompt(reply, prompt):
             reason = "transcribed the instruction block"
@@ -3070,6 +3329,17 @@ class SoakRun:
         planted = set(self._planted_note_ids())
         judge = self.judge
 
+        # cards are built here, after the turn's ledger write, so presence is
+        # decided for exactly the turn being judged -- never a stale re-read
+        _cards: list[dict] = []
+        if memory_cards is not None:
+            try:
+                _led = json.load(open(self.run_dir / "note_ledger.json",
+                                      encoding="utf-8"))
+                _cards = memory_cards.cards_from_ledger(_led, turn)
+            except Exception:
+                _cards = []
+
         def task() -> None:
             t0 = time.time()
             soak_log(f"  judge: calling cloud ({judge.model}) json_mode ...")
@@ -3077,11 +3347,33 @@ class SoakRun:
             try:
                 verdict = self._run_judge(turn, active_notes, reply, state_dir,
                                           window=window, planted=planted, full_history=full_history,
-                                          unused_detail_names=_unused)
+                                          unused_detail_names=_unused,
+                                          cards=_cards)
             except Exception as e:
                 soak_log(f"  judge: task failed at turn {turn}: {e}")
                 traceback.print_exc()
                 verdict = {"error": str(e)}
+            # The cards are the judge's only memory authority: its usage verdicts
+            # are checked against the reply, so a fabricated quote is rejected
+            # mechanically rather than believed. Rejections are kept and never
+            # move a score, and this runs even if _run_judge returned an error.
+            if _cards and memory_cards is not None and isinstance(verdict, dict):
+                _acc, _rej = [], []
+                for _v in verdict.get("memory_usage_checks") or []:
+                    _c = next((c for c in _cards if c.get("id") == (_v or {}).get("id")), None)
+                    if _c is None:
+                        _rej.append({"id": (_v or {}).get("id"), "reason": "unknown_card"})
+                        continue
+                    _r = memory_cards.validate_verdict(_c, _v, reply or "")
+                    (_acc if _r["ok"] else _rej).append(
+                        {"id": _c["id"], "usage": _r.get("sanitized", {}).get("usage"),
+                         "reason": _r.get("reason"), "quote": (_v or {}).get("quote")})
+                verdict["memory_usage_checks"] = _acc
+                if _rej:
+                    verdict["memory_usage_rejected"] = _rej
+                if _acc:
+                    verdict["memory_usage"] = memory_cards.score(
+                        _cards, {a["id"]: {"usage": a["usage"]} for a in _acc})
             usage = _delta_stats(base, judge.stats())
             with self._cloud_lock:
                 if isinstance(verdict, dict) and "error" not in verdict:
@@ -3092,6 +3384,9 @@ class SoakRun:
                 # same level (the worker nests everything it merges under "judge")
                 if verdict.get("context_use_judged"):
                     partial["context_use_judged"] = verdict["context_use_judged"]
+                for _k in ("memory_usage", "memory_usage_checks", "memory_usage_rejected"):
+                    if verdict.get(_k) is not None:
+                        partial[_k] = verdict[_k]
                 if usage:
                     partial["judge_usage"] = usage
                 self._merge_into_result(turn, partial)
@@ -3652,7 +3947,8 @@ class SoakRun:
         soak_log(f"  replan: saved plan with {len(plan.get('beats', []))} beats")
         return plan
 
-    def _maybe_attribute_beats(self, turn: int) -> dict | None:
+    def _maybe_attribute_beats(self, turn: int,
+                               just_planted: list[str] | None = None) -> dict | None:
         """Ask the guide which story beat each planted note landed in (Tier 2).
 
         Advisory only: the result is stored in its own file as a model assertion
@@ -3662,6 +3958,10 @@ class SoakRun:
         """
         if not self.args.plan_every or turn % self.args.plan_every != 0:
             return None
+        # Reconstruct from disk, then fold in this turn's planted ids: at a
+        # plan_every boundary the current turn's result.json is not checkpointed
+        # yet, so a disk-only view silently omits every note planted on the
+        # boundary turn itself (measured on seed 112: 3 of 10 notes attributed).
         planted = {}
         for p in sorted(self.run_dir.glob("turn_*/result.json")):
             n = int(p.parent.name.split("_")[1])
@@ -3672,6 +3972,8 @@ class SoakRun:
                     planted.setdefault(nid, n)
             except Exception:
                 continue
+        for nid in just_planted or []:
+            planted.setdefault(nid, turn)
         if not planted:
             return None
         beats = self.spreadsheet.get("dss_beats") or []
@@ -3730,7 +4032,6 @@ class SoakRun:
         state_dir = self._current_state_dir()
         _cloud_t0 = time.time()
         replanned = self._maybe_replan(turn, state_dir)
-        self._maybe_attribute_beats(turn)
         memory = self._guide_memory_view(state_dir)
         soak_log(1.5)
         guide_msgs = build_guide_messages(spread, planting_notes, continuity_notes, self.history,
@@ -3893,6 +4194,11 @@ class SoakRun:
             if task is not None:
                 self._pending_audit.append(task)
 
+        planted_now = self._planted_now(user_input, reply)
+        # Tier 2 attribution runs here so it sees this turn's planted
+        # notes: at a plan_every boundary result.json is not
+        # checkpointed yet, so a disk-only view would omit them.
+        self._maybe_attribute_beats(turn, planted_now)
         return {
             "turn": turn,
             "user_input": user_input,
@@ -3901,7 +4207,7 @@ class SoakRun:
             "context": custom_state.get("context", ""),
             "retrieval": retrieval,
             "retrieval_payload": retrieval_payload,
-            "planted_now": self._planted_now(user_input, reply),
+            "planted_now": planted_now,
             "history_path": str(history_path) if history_path else None,
             "probes": probes,
             "recalls": recalls,
@@ -4068,7 +4374,8 @@ class SoakRun:
     def _run_judge(self, turn: int, active_notes: list[dict], reply: str, state_dir: Path | None,
                    unused_detail_names: list[str] | None = None,
                    window: list[list[str]] | None = None, planted: set[str] | None = None,
-                   full_history: list[list[str]] | None = None) -> dict | None:
+                   full_history: list[list[str]] | None = None,
+                   cards: list[dict] | None = None) -> dict | None:
         spread = self.spreadsheet
         if window is None:
             window = self.history[-self.args.judge_window:]
@@ -4102,7 +4409,8 @@ class SoakRun:
                                     unplanted_ids=unplanted_ids, instructions=instr_text,
                                     synthetic=bool(getattr(self.args, "synthetic_chat", False)),
                                     memory_key=memory_key,
-                                    unused_detail_names=unused_detail_names)
+                                    unused_detail_names=unused_detail_names,
+                                    cards=cards)
         try:
             result = self.judge.json_complete(msgs, max_tokens=65536, json_mode=True)
         except CloudError as e:
@@ -4120,6 +4428,9 @@ class SoakRun:
                 return {"error": "judge memory_checks unusable: " + str(breakdown.get("error", "unknown"))}
             result["memory_fidelity"] = score
             result["memory_breakdown"] = breakdown
+            # Strip the model's memory sentence out of the per-turn summary: the
+            # score is computed, so a narrative that contradicts it is pure harm.
+            _strip_summary_keeping_raw(result)
         judged = result.get("unused_detail_checks") or []
         if judged:
             counts = {}
@@ -4167,6 +4478,7 @@ class SoakRun:
             self.spreadsheet, in_scope_notes, history, judge_records,
             state_summary, scope=scope, unplanted_ids=unplanted_ids,
             memory_key=memory_key, ledger_text=ledger_text,
+            measured=_measured_facts(judge_records, history, self.spreadsheet),
         )
         try:
             result = self.judge.json_complete(
@@ -4175,7 +4487,14 @@ class SoakRun:
         except CloudError as e:
             print(f"[soak] {scope} overview call failed: {e}")
             return {"error": str(e)}
-        return finalize_overview_memory(result, self.spreadsheet, history, state_summary, memory_key)
+        # Capture the model's own sentence BEFORE finalize_overview_memory replaces
+        # it with the composed one, so a later reader can see both versions.
+        raw_memory = result.get("memory_fidelity") if isinstance(result, dict) else None
+        out = finalize_overview_memory(result, self.spreadsheet, history, state_summary,
+                                       memory_key, judge_records=self.judge_records)
+        if isinstance(out, dict) and isinstance(raw_memory, str):
+            out["memory_fidelity_raw"] = raw_memory
+        return out
 
 
 def _clear_judge_audit_overview(run_dir: Path, from_turn: int) -> None:
@@ -4322,7 +4641,8 @@ def _backfill_overview(run_dir: Path, scope: str = "final", checkpoint: int | No
     memory_key, ledger_text = overview_memory_inputs(spreadsheet, history, judge_records, grace)
     msgs = build_final_overview_messages(spreadsheet, in_scope, history, judge_records,
                                          state_summary, unplanted_ids=unplanted_ids, scope=scope,
-                                         memory_key=memory_key, ledger_text=ledger_text)
+                                         memory_key=memory_key, ledger_text=ledger_text,
+                                         measured=_measured_facts(judge_records, history, spreadsheet))
     try:
         result = judge.json_complete(
             msgs, max_tokens=32768, json_mode=True, reasoning_effort="low",
@@ -4332,7 +4652,8 @@ def _backfill_overview(run_dir: Path, scope: str = "final", checkpoint: int | No
         return 1
     if not result:
         result = {"error": "empty response"}
-    result = finalize_overview_memory(result, spreadsheet, history, state_summary, memory_key)
+    result = finalize_overview_memory(result, spreadsheet, history, state_summary, memory_key,
+                                       judge_records=judge_records)
     result["turns"] = len(history)
     result["judge_records"] = judge_records
     result["generated_at"] = time.strftime("%Y-%m-%dT%H:%M:%S")
