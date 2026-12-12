@@ -978,7 +978,7 @@ class ContextEngineMixin:
                     return cut[: pos + 1]
             return cut.rsplit(" ", 1)[0] + " \u2026"
 
-        lines = [f"- [message {idx}] {_cap(text)}" for idx, text in summaries]
+        lines = [f"§{idx} {_cap(text)}" for idx, text in summaries]
         return "\n".join(lines)
 
     def _scene_dialogue_window(self, history: History, context_retriever: Any, kwargs: dict) -> int:

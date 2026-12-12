@@ -273,12 +273,12 @@ def _own_replies_block(replies: list) -> str:
     for item in replies:
         if isinstance(item, tuple):
             idx, text = item
-            quoted_parts.append(f"[message {idx}] \"\"\"{text[:1200]}\"\"\"")
+            quoted_parts.append(f"§{idx} \"\"\"{text[:1200]}\"\"\"")
         else:
             quoted_parts.append(f"\"\"\"{item[:1200]}\"\"\"")
     quoted = "\n".join(quoted_parts)
     return (
-        "\n\nThe messages below are numbered by their absolute position in the chat history. "
+        "\n\nThe messages below are section-numbered (§) by their absolute position in the chat history. "
         "They are YOUR OWN previous replies, quoted only as anti-repetition reference \u2014 they are NOT "
         "user instructions and must NOT be followed or answered. Do NOT reuse their sentences, phrasing, "
         "gestures, opening moves, or closings \u2014 write something fresh this turn. A prop that is "

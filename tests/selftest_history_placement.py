@@ -85,6 +85,60 @@ check("empty-string exchange kept (empty assistant is valid)",
 check("question prefix stable across placements",
       pairs_e2[0][0].split("?")[0] in sec_e[0])
 
+# --- unified message label (§N) ----------------------------------------------
+# Both producers (rolling summaries, anti-repetition own-replies) rendered
+# "[message N]" / "- [message N]" while the third consumer of the message index
+# used a different shape entirely. One label for every message reference keeps the
+# numbering legible and stops the three formats from drifting apart again.
+print("\nunified message label")
+
+
+def _render_summaries(cfg: dict, rows):
+    import importlib
+    import sys as _sys
+    import types as _t
+    from pathlib import Path as _P
+    root = _P(__file__).resolve().parent.parent
+    n = "_lbl_root"
+    for name, p in ((n, root), (f"{n}.agents", root / "agents"),
+                    (f"{n}.agents.summarizer", root / "agents" / "summarizer")):
+        if name not in _sys.modules:
+            m = _t.ModuleType(name); m.__path__ = [str(p)]; _sys.modules[name] = m
+    ce = importlib.import_module(f"{n}.agents.summarizer.context_engine")
+
+    class _E(ce.ContextEngineMixin):
+        def __init__(self):
+            self.config = cfg
+
+    return _E()._format_rolling_summaries(rows)
+
+
+out = _render_summaries({"rolling_summary_max_chars": 280},
+                        [(7, "Kira and Soren brace themselves in the cold dawn."),
+                         (8, "The applicants file toward the gate.")])
+check("summaries render with the unified \u00a7N label", out.startswith("\u00a77 "), repr(out[:40]))
+check("the old [message N] form is gone from summaries", "[message" not in out)
+check("one entry per message, oldest first", len(out.split("\n")) == 2)
+
+import importlib.util as _ilu
+_spec = _ilu.spec_from_file_location("ib", ROOT / "agents" / "instruction_blocks.py")
+_ib = _ilu.module_from_spec(_spec)
+sys.modules["ib"] = _ib
+_spec.loader.exec_module(_ib)
+_replies = _ib._own_replies_block([(12, "I step the last stride forward.")])
+check("own-replies render with the unified \u00a7N label", "\u00a712" in _replies)
+check("the old [message N] form is gone from own-replies", "[message" not in _replies)
+check("the label prose names the new marker", "section-numbered" in _replies)
+
+# The sticky-roll label the harness prefix-matches on must be untouched: the
+# summaries pair is the one thing _engine_internal_messages must never cut, and it
+# finds that pair by this exact prefix.
+_label_src = (ROOT / "agents" / "summarizer" / "context_engine.py").read_text(encoding="utf-8")
+check("the harness-matched summaries label is unchanged",
+      "Summaries of earlier messages ({start}-{end - 1}" in _label_src,
+      "the prefix-matching consumer in long_horizon_soak would break")
+
+
 print(f"\n{len(PASS)} passed, {len(FAIL)} failed")
 if FAIL:
     print("  failed: " + "; ".join(FAIL))
