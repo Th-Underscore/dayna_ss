@@ -123,8 +123,16 @@ def scan(run_dir: Path, spreadsheet: dict, upto_turn: int | None = None) -> dict
             ctx[n] = norm(cp.read_text(encoding="utf-8", errors="replace"))
         snap = d / "state_snapshot"
         if snap.is_dir():
+            # subjects_schema.json and format_templates.json are copied into the
+            # snapshot but are engine artifacts, not story state: their prompt
+            # prose carries sample entity names ("Grey Ring-Glass" in a schema
+            # comment), which matched notes and fabricated in_state at every
+            # turn. Skip them, or in_state is unusable for memory verification.
+            artifacts = {"subjects_schema.json", "format_templates.json"}
             blob = []
             for jf in sorted(snap.glob("*.json")):
+                if jf.name in artifacts:
+                    continue
                 try:
                     blob.append(json.dumps(
                         json.load(open(jf, encoding="utf-8")), ensure_ascii=False))
