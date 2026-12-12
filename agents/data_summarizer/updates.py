@@ -552,8 +552,36 @@ class DSUpdatesMixin:
             keyList = _resolve_path_keys(data, keyList)
 
             # Layer 2: parent existence — create missing intermediates with
-            # schema-appropriate container types
+            # schema-appropriate container types. recursive_get returns None the
+            # moment any intermediate is a scalar, so an existence check alone
+            # cannot distinguish "missing" from "blocked by a scalar" -- walk the
+            # ancestor chain explicitly and report blocking scalars as errors.
             if len(keyList) > 1:
+                _ancestor = data
+                _blocked_at = None
+                for _k in keyList[:-1]:
+                    if isinstance(_ancestor, dict):
+                        if _k not in _ancestor:
+                            break
+                        _ancestor = _ancestor[_k]
+                    elif isinstance(_ancestor, list):
+                        # indexable: only descend when the path gives an index
+                        if not isinstance(_k, str) or not _k.lstrip('-').isdigit():
+                            _blocked_at = _k
+                            break
+                        _idx = int(_k)
+                        if not (-len(_ancestor) <= _idx < len(_ancestor)):
+                            break
+                        _ancestor = _ancestor[_idx]
+                    elif _ancestor is None or isinstance(_ancestor, (str, int, float, bool)):
+                        _blocked_at = _k
+                        break
+                    else:
+                        break
+                if _blocked_at is not None:
+                    _traversed = '.'.join(str(k) for k in keyList[:keyList.index(_blocked_at)])
+                    errors.append(f"path '{path_str}': cannot traverse into scalar at '{_traversed}'")
+                    continue
                 _parent = recursive_get(data, keyList[:-1])
                 if _parent is None:
                     _term = self._path_terminal_default(keyList, schema_class)
