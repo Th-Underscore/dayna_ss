@@ -296,6 +296,11 @@ def _arg_parser() -> argparse.ArgumentParser:
                         "(scene-bounded window) instead of the enumerated 'N. name >> ...' re-statement; "
                         "drops the 'Analyze all' marker. Default enumerated = baseline (see "
                         "schema_types_and_test_matrix.md §3)")
+    p.add_argument("--history-placement", choices=["system", "messages"], default="system",
+                   help="Where the conversation history (rolling summaries, recent story pairs) is "
+                        "delivered. system renders it into the system context as labelled prose so the "
+                        "story and the structural scaffolding stop sharing one speaker frame; messages "
+                        "keeps the legacy user/assistant pairs.")
     p.add_argument("--retrieval-placement", choices=["prompt_start", "system", "inline"], default="prompt_start",
                    help="Mode B: where the non-to_context retrieved subjects (characters/groups/elements/"
                         "events/chapters/arcs/lines) render. prompt_start = baseline simulated Q&A turns; "
@@ -408,7 +413,8 @@ class LocalModel:
                  temperature: float = 0.7, top_p: float = 0.80, top_k: int = 20,
                  min_p: float = 0.0, repetition_penalty: float = 1.0,
                  history_provider: Any = None,
-                  max_update_history_exchanges: int = 0,
+                 history_placement: str = "system",
+                 max_update_history_exchanges: int = 0,
                  reasoning_effort: str | None = None):
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
@@ -421,6 +427,7 @@ class LocalModel:
         self.repetition_penalty = repetition_penalty
         self.reasoning_effort = reasoning_effort
         self.history_provider = history_provider  # callable() -> list of [u, r]
+        self.history_placement = history_placement
         self.max_update_history_exchanges = max_update_history_exchanges
         self.call_count = 0
         self.prompt_tokens = 0
@@ -496,8 +503,13 @@ class LocalModel:
         if internal_msgs:
             messages.extend(internal_msgs)
             messages.append({"role": "user", "content": prompt})
-        else:
+        elif self.history_placement == "messages":
+            # _wrap re-anchors the model on its own previous reply, which is the
+            # greedy-copy failure the internal-history path exists to avoid; it
+            # stays only as a fallback while history is delivered as messages.
             messages.append({"role": "user", "content": self._wrap(prompt, state)})
+        else:
+            messages.append({"role": "user", "content": prompt})
         payload = {
             "model": self.model,
             "messages": messages,
@@ -2981,6 +2993,7 @@ def make_run_id(spreadsheet_id: str, args: argparse.Namespace) -> str:
         "synthetic_chat": bool(getattr(args, "synthetic_chat", False)),
         "message_mode": getattr(args, "message_mode", "enumerated"),
         "retrieval_placement": getattr(args, "retrieval_placement", "prompt_start"),
+        "history_placement": getattr(args, "history_placement", "system"),
         "rolling_window": getattr(args, "rolling_window", 6),
         "rolling_summaries": getattr(args, "rolling_summaries", 0),
         "freeze_scene_prefix": bool(getattr(args, "freeze_scene_prefix", False)),
@@ -3784,6 +3797,7 @@ class SoakRun:
         self.summarizer.config["max_scene_part_messages"] = max(0, self.args.max_scene_messages)
         self.summarizer.config["message_mode"] = self.args.message_mode
         self.summarizer.config["retrieval_placement"] = self.args.retrieval_placement
+        self.summarizer.config["history_placement"] = self.args.history_placement
         self.summarizer.config["rolling_window"] = max(0, self.args.rolling_window)
         self.summarizer.config["rolling_summaries"] = max(0, self.args.rolling_summaries)
         self.summarizer.config["freeze_scene_prefix"] = self.args.freeze_scene_prefix
@@ -4815,6 +4829,7 @@ def main() -> int:
         min_p=args.min_p,
         repetition_penalty=args.repetition_penalty,
         max_update_history_exchanges=args.max_update_history,
+        history_placement=args.history_placement,
     )
 
     # Determine cloud endpoint: explicit --cloud-endpoint wins over DEFAULT_ENDPOINT

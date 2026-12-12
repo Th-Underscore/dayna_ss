@@ -39,7 +39,8 @@ def make_engine():
     eng = Summarizer.__new__(Summarizer)
     eng.config = {"message_mode": "rolling", "retrieval_placement": "system",
                   "rolling_summaries": 0, "demote_after_scenes": 6, "embed_full_schema": False,
-                  "freeze_scene_prefix": True}  # tested with the mechanism on; default is off
+                  "freeze_scene_prefix": True,  # tested with the mechanism on; default is off
+                  "history_placement": "system"}  # default; "messages" keeps the legacy pairs
     eng.last = SimpleNamespace(
         schema_parser=SchemaParser(str(REPO / "user_data/example/schemas/subjects_schema_sceneagg.json")),
         history_path=Path("/tmp/hermetic_prefix"), history_length=None, context=None)
@@ -50,7 +51,11 @@ class FakeHistory:
     """The minimal slice/dict surface the loop touches."""
 
     def __init__(self, n=0):
-        self.pairs = [["u", "r"] for _ in range(n)]
+        # Real story prose, not placeholders: the history-placement checks assert
+        # whether THIS text reaches the model as a role-tagged turn or inside the
+        # system context, so the fixture must carry it.
+        self.pairs = [["I plant my right boot a full stride behind her shoulder.",
+                       "The seal tells me she is close now."] for _ in range(n)]
 
     def __getitem__(self, i):
         return self.pairs[i]
@@ -222,6 +227,59 @@ def main():
           "Sunset" not in after.split("SCENE FOCUS")[0], "head is scene-stable")
     check("a `now` change is visible in the inline history pair",
           any("Sunset" in str(v) for _, v in history_pairs(after_full)), "Sunset not surfaced")
+
+    # 6. history_placement: the same content reaches the model in both shapes, but only
+    # "system" keeps the story out of the speaker frame -- and only "system" changes the
+    # freeze measurement basis (history is now a suffix inside the system message).
+    ce._SCENE_PREFIX_CACHE.clear()
+    hp_sys = make_engine()
+    hp_sys.config["history_placement"] = "system"
+    out_sys = run_turn_full(hp_sys, scene_a, subjects)
+    ctx_sys = out_sys.get("context", "")
+    check("history_placement=system appends a labelled RECENT CONVERSATION section",
+          "RECENT CONVERSATION" in ctx_sys, "marker missing from system context")
+    check("history_placement=system leaves no story prose in the message pairs",
+          not [p for p in history_pairs(out_sys) if p and p[0] not in ("", "<|BEGIN-VISIBLE-CHAT|>")
+               and not str(p[0]).startswith(("Summaries of earlier", "CURRENT CONTEXT", "Current scene state"))],
+          "story prose leaked into the speaker frame")
+    head_sys_1 = ctx_sys.split("RECENT CONVERSATION")[0]
+    ce._SCENE_PREFIX_CACHE.clear()
+    out_sys2 = run_turn_full(hp_sys, scene_a, subjects)
+    check("the frozen head (prefix before RECENT CONVERSATION) is byte-stable in-scene",
+          out_sys2.get("context", "").split("RECENT CONVERSATION")[0] == head_sys_1,
+          "head churned within a scene")
+    ce._SCENE_PREFIX_CACHE.clear()
+    out_b = run_turn_full(hp_sys, scene_b, subjects)
+    check("a scene boundary rebuilds the frozen head",
+          out_b.get("context", "").split("RECENT CONVERSATION")[0] != head_sys_1,
+          "head stuck across a boundary")
+
+    ce._SCENE_PREFIX_CACHE.clear()
+    hp_msg = make_engine()
+    hp_msg.config["history_placement"] = "messages"
+    out_msg = run_turn_full(hp_msg, scene_a, subjects)
+    check("history_placement=messages keeps the legacy pairs",
+          any(p and p[0] not in ("", "<|BEGIN-VISIBLE-CHAT|>") for p in history_pairs(out_msg)),
+          "no pairs emitted")
+    check("history_placement=messages emits no RECENT CONVERSATION section",
+          "RECENT CONVERSATION" not in out_msg.get("context", ""), "section leaked")
+
+    # VALIDATION of the commit under test: with the default placement, story prose
+    # must leave the speaker frame entirely; the request then has no user/assistant
+    # turn carrying fiction. Measured, not asserted by construction.
+    hp = make_engine()
+    hp.config["history_placement"] = "system"
+    prog = "I plant my right boot a full stride behind her shoulder."
+    rec = run_turn_full(hp, scene_a, subjects)
+    check("VALIDATION: story prose is absent from every role-tagged pair",
+          not any(prog in str(p[0]) + str(p[1]) for p in history_pairs(rec)),
+          f"{len(history_pairs(rec))} pairs carry prose")
+    hp2 = make_engine()
+    hp2.config["history_placement"] = "messages"
+    rec2 = run_turn_full(hp2, scene_a, subjects)
+    check("VALIDATION: the legacy placement still delivers prose as pairs",
+          any(prog in str(p[0]) + str(p[1]) for p in history_pairs(rec2)),
+          "legacy path lost the prose")
 
     # disabled-by-default: with the flag off the loop must render every entry in place,
     # i.e. no cache lookup and no frozen head.

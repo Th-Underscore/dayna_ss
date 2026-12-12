@@ -383,6 +383,11 @@ class ContextEngineMixin:
         #   retrieval_placement "prompt_start" (baseline) | "system" | "inline"
         use_rolling = self.config.get("message_mode", "enumerated") == "rolling"
         placement = self.config.get("retrieval_placement", "prompt_start")
+        # Where conversation history (raw story pairs, rolling summaries,
+        # scene state) is delivered. "system" renders it into the system
+        # context; "messages" emits the legacy user/assistant pairs.
+        history_placement = self.config.get("history_placement", "system")
+
         block_parts: list[str] = []
         tail_parts: list[str] = []
         late_parts: list[str] = []
@@ -509,6 +514,9 @@ class ContextEngineMixin:
 
         # Recent dialogue: rolling = raw pairs from the same scene-bounded window
         # that the enumerated block used; enumerated = the numbered re-statement.
+        _as_messages = history_placement == "messages"
+        _history_sections: list[str] = []
+
         if use_rolling:
             summary_floor = int(self.config.get("rolling_summaries", 0) or 0)
             if summary_floor > 0:
@@ -527,20 +535,22 @@ class ContextEngineMixin:
                         if end > start:
                             in_range = [s for s in summaries if start <= s[0] < end]
                             if in_range:
-                                custom_history.append(
-                                    [
-                                        f"Summaries of earlier messages (messages {start}-{end - 1}, before the most recent window):",
-                                        self._format_rolling_summaries(in_range),
-                                    ]
-                                )
+                                _sum_head = f"Summaries of earlier messages ({start}-{end - 1}, before the most recent window):"
+                                _sum_body = self._format_rolling_summaries(in_range)
+                                if _as_messages:
+                                    custom_history.append([_sum_head, _sum_body])
+                                else:
+                                    _history_sections.append(_sum_head + "\n" + _sum_body)
                 except Exception as e:
                     print(f"{_WARNING}Rolling message summaries unavailable: {e}{_RESET}")
-            for exchange in history[-last_x:]:
-                if isinstance(exchange, (list, tuple)) and len(exchange) >= 2:
-                    custom_history.append([str(exchange[0] or ""), str(exchange[1] or "")])
+            _sections, _pairs = self._recent_dialogue_blocks(history, last_x, "", formatted_last_x, _as_messages)
+            _history_sections.extend(_sections)
+            custom_history.extend(_pairs)
         else:
             if last_x_messages:
-                custom_history.append([f"What were the last {formatted_last_x} exchanges (pairs of messages)?", last_x_messages])
+                _sections, _pairs = self._recent_dialogue_blocks([], last_x, last_x_messages, formatted_last_x, _as_messages)
+                _history_sections.extend(_sections)
+                custom_history.extend(_pairs)
 
         if placement == "inline" and block_parts:
             custom_history.append(["CURRENT CONTEXT (retrieved subjects):", "\n\n".join(block_parts)])
@@ -563,6 +573,9 @@ class ContextEngineMixin:
                     lines.append(f"- {subject}: " + ", ".join(sorted(names)))
                 custom_history.append(["\n".join(lines), "Noted."])
 
+        if not _as_messages and _history_sections:
+            custom_state["context"] += "\n\nRECENT CONVERSATION (earlier turns in the story, oldest first):\n\n" + "\n\n".join(_history_sections)
+
         # Analysis complete marker closes the Q&A framing; only meaningful when
         # both knobs are at their baseline values.
         if not use_rolling and placement == "prompt_start":
@@ -576,6 +589,32 @@ class ContextEngineMixin:
         print(f"{_HILITE}FORMATTED CONTEXT {_SUCCESS}{json.dumps(custom_history, indent=2)}{_RESET}")
         self.last.history_length = len(custom_history)
         return custom_state
+
+    @staticmethod
+    def _recent_dialogue_blocks(history: list, last_x: int, last_x_messages: str,
+                                formatted_last_x: str, as_messages: bool) -> tuple[list[str], list[list[str]]]:
+        """Render the recent-dialogue window for both placement modes.
+
+        Returns (sections, pairs): sections are prose blocks for the system context,
+        pairs are user/assistant message lists. Exactly one of the two is non-empty,
+        selected by ``as_messages``. Malformed history entries are skipped, never fatal.
+        """
+        sections: list[str] = []
+        pairs: list[list[str]] = []
+        for exchange in history[-last_x:]:
+            if isinstance(exchange, (list, tuple)) and len(exchange) >= 2:
+                _u, _a = str(exchange[0] or ""), str(exchange[1] or "")
+                if as_messages:
+                    pairs.append([_u, _a])
+                else:
+                    sections.append(_u + "\n" + _a)
+        if not sections and not pairs and last_x_messages:
+            _q = f"What were the last {formatted_last_x} exchanges (pairs of messages)?"
+            if as_messages:
+                pairs.append([_q, last_x_messages])
+            else:
+                sections.append(_q + "\n" + last_x_messages)
+        return sections, pairs
 
     def get_retrieval_context(
         self, state: dict, history: History, current_context: str, **kwargs
