@@ -388,6 +388,12 @@ class ContextEngineMixin:
         # context; "messages" emits the legacy user/assistant pairs.
         history_placement = self.config.get("history_placement", "system")
 
+        # Speaker labels for the numbered message lines: even = name1, odd = name2
+        # (the mapping every numbered surface shares). Defined before the render loop
+        # because the lines branch consumes them before the history branches run.
+        _name1 = str(((state or {}).get("name1") or "")).strip()
+        _name2 = str(((state or {}).get("name2") or "")).strip()
+
         block_parts: list[str] = []
         tail_parts: list[str] = []
         late_parts: list[str] = []
@@ -438,7 +444,10 @@ class ContextEngineMixin:
                     "get", lambda k, d={}: d.get(k, "Unknown"),
                 )("scenes", {})
                 scene_name_map = {name.lower(): name for name in scene_names.keys()} if isinstance(scene_names, dict) else {}
-                extra_context = {"scene_names": scene_name_map, "metadata": messages_metadata}
+                # Speaker labels for the numbered message lines (even = name1,
+                # odd = name2), same mapping as the history and summaries blocks.
+                extra_context = {"scene_names": scene_name_map, "metadata": messages_metadata,
+                                 "name1": _name1, "name2": _name2}
                 formatted = FormattedData(lines_data, data_type, parser=None, context_cache=self.last, extra_context=extra_context).st
             else:
                 extra_context = {"metadata": messages_metadata, "_stale_entities": stale_entities}
@@ -536,14 +545,16 @@ class ContextEngineMixin:
                             in_range = [s for s in summaries if start <= s[0] < end]
                             if in_range:
                                 _sum_head = f"Summaries of earlier messages ({start}-{end - 1}, before the most recent window):"
-                                _sum_body = self._format_rolling_summaries(in_range)
+                                _sum_body = self._format_rolling_summaries(in_range, _name1, _name2)
                                 if _as_messages:
                                     custom_history.append([_sum_head, _sum_body])
                                 else:
                                     _history_sections.append(_sum_head + "\n" + _sum_body)
                 except Exception as e:
                     print(f"{_WARNING}Rolling message summaries unavailable: {e}{_RESET}")
-            _sections, _pairs = self._recent_dialogue_blocks(history, last_x, "", formatted_last_x, _as_messages)
+            _sections, _pairs = self._recent_dialogue_blocks(
+                history, last_x, "", formatted_last_x, _as_messages, _name1, _name2
+            )
             _history_sections.extend(_sections)
             custom_history.extend(_pairs)
         else:
@@ -568,7 +579,7 @@ class ContextEngineMixin:
         if cache_key and cache_key in _SCENE_DELTA_BASE:
             delta = _context_delta(_SCENE_DELTA_BASE[cache_key], retrieval_context)
             if delta:
-                lines = ["CONTEXT FOR THIS TURN (new since the scene's context above):"]
+                lines = ["## NEW SINCE THIS SCENE (these entered the story after the context above was rendered):"]
                 for subject, names in sorted(delta.items()):
                     lines.append(f"- {subject}: " + ", ".join(sorted(names)))
                 custom_history.append(["\n".join(lines), "Noted."])
@@ -592,22 +603,43 @@ class ContextEngineMixin:
 
     @staticmethod
     def _recent_dialogue_blocks(history: list, last_x: int, last_x_messages: str,
-                                formatted_last_x: str, as_messages: bool) -> tuple[list[str], list[list[str]]]:
+                                formatted_last_x: str, as_messages: bool,
+                                name1: str = "", name2: str = "") -> tuple[list[str], list[list[str]]]:
         """Render the recent-dialogue window for both placement modes.
 
         Returns (sections, pairs): sections are prose blocks for the system context,
         pairs are user/assistant message lists. Exactly one of the two is non-empty,
         selected by ``as_messages``. Malformed history entries are skipped, never fatal.
+
+        Rendered prose carries one ` N name: text` line per message, with ``N`` the
+        absolute message index (even = name1's turn, odd = name2's reply) so it agrees
+        with the summaries, own-replies and retrieved-lines labels.
         """
         sections: list[str] = []
         pairs: list[list[str]] = []
-        for exchange in history[-last_x:]:
+        base = max(0, len(history) - last_x) if last_x else 0
+        for k, exchange in enumerate(history[-last_x:]):
             if isinstance(exchange, (list, tuple)) and len(exchange) >= 2:
                 _u, _a = str(exchange[0] or ""), str(exchange[1] or "")
+                # textgen internal-history plumbing, not story content: the marker
+                # means "user slot holds a visible-chat marker", and the greeting's
+                # synthetic reply is engine framing. The legacy message path filtered
+                # both when building role-tagged turns; rendered prose must filter
+                # them too or the sentinel reaches the model as literal text.
+                if _u.strip() == "<|BEGIN-VISIBLE-CHAT|>" or _a.strip() == "I am ready to receive instructions!":
+                    continue
                 if as_messages:
+                    # No index here: the role tag already separates the two speakers,
+                    # and this is the off-by-default legacy arm.
                     pairs.append([_u, _a])
-                else:
-                    sections.append(_u + "\n" + _a)
+                    continue
+                for _pos, _text in ((0, _u), (1, _a)):
+                    if not _text.strip():
+                        continue
+                    _idx = (base + k) * 2 + _pos
+                    _who = name1 if _pos == 0 else name2
+                    _line = f" {_idx} {_who}: {_text}" if _who else f" {_idx} {_text}"
+                    sections.append(_line)
         if not sections and not pairs and last_x_messages:
             _q = f"What were the last {formatted_last_x} exchanges (pairs of messages)?"
             if as_messages:
@@ -797,7 +829,7 @@ class ContextEngineMixin:
             # is capped to the current scene so it cannot reach across a scene
             # boundary, per the TODO below; flat fallback when no boundary).
             last_x = self._scene_dialogue_window(history, context_retriever, kwargs)
-            last_x_messages = self.format_dialogue(state, history[-last_x:])
+            last_x_messages = self.format_dialogue(state, history[-last_x:], max(0, len(history) - last_x))
 
             retrieval_context = context_retriever.retrieve_context(current_context, last_x_messages)
 
@@ -951,7 +983,8 @@ class ContextEngineMixin:
         except Exception:
             return []
 
-    def _format_rolling_summaries(self, summaries: list[tuple[int, str]]) -> str:
+    def _format_rolling_summaries(self, summaries: list[tuple[int, str]],
+                                  name1: str = "", name2: str = "") -> str:
         """Render the summaries block: one entry per message, oldest first.
 
         Each summary is capped at ``rolling_summary_max_chars`` (default 280) at a
@@ -978,8 +1011,14 @@ class ContextEngineMixin:
                     return cut[: pos + 1]
             return cut.rsplit(" ", 1)[0] + " \u2026"
 
-        lines = [f"§{idx} {_cap(text)}" for idx, text in summaries]
-        return "\n".join(lines)
+        # even = name1's turn, odd = name2's reply, the same mapping every other
+        # numbered surface uses; a missing name degrades to an unlabelled index.
+        _lines = []
+        for idx, text in summaries:
+            _who = name1 if idx % 2 == 0 else name2
+            _lines.append(f"§{idx} {_who}: {_cap(text)}" if _who else f"§{idx} {_cap(text)}")
+
+        return "\n".join(_lines)
 
     def _scene_dialogue_window(self, history: History, context_retriever: Any, kwargs: dict) -> int:
         """Compute the recent-dialogue window (``last_x``) bounded to the current scene.

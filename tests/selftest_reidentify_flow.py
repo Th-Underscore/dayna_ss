@@ -46,7 +46,7 @@ class _Summarizer:
         self.calls = []
 
     @staticmethod
-    def format_dialogue(state, hist):
+    def format_dialogue(state, hist, offset=0):
         return "\n".join(f"{u}: {r}" for u, r in (hist or []))
 
     def generate_using_tgwui(self, prompt="", **kwargs):

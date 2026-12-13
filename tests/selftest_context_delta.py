@@ -141,11 +141,11 @@ def main():
     check("the first turn of a scene records the checkpoint",
           len(ce._SCENE_DELTA_BASE) == 1, str(list(ce._SCENE_DELTA_BASE)))
     check("a mid-scene entry produces a C block",
-          any("CONTEXT FOR THIS TURN" in str(p[0]) for p in pairs_b), "no C block rendered")
+          any("NEW SINCE THIS SCENE" in str(p[0]) for p in pairs_b), "no C block rendered")
     check("the C block names the new entry",
           any("Gale" in str(p[0]) for p in pairs_b), "Gale not surfaced")
     check("the first turn produces no C block",
-          not any("CONTEXT FOR THIS TURN" in str(p[0]) for p in pairs_a), "block on turn 1")
+          not any("NEW SINCE THIS SCENE" in str(p[0]) for p in pairs_a), "block on turn 1")
     check("the frozen head is unaffected by the delta",
           "Gale" not in hist_b.get("context", ""), "delta leaked into Prefix A")
 

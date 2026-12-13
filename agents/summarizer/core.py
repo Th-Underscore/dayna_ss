@@ -767,7 +767,7 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
 
             custom_state = copy.deepcopy(custom_state_ref)
             custom_state["history"]["internal"].append(
-                [f"What was the very last exchange?", f"{self.format_dialogue(state, [[user_input, output]])}"]
+                [f"What was the very last exchange?", f"{self.format_dialogue(state, [[user_input, output]], len(history))}"]
             )
 
             events_data = (
@@ -935,8 +935,14 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
         """Convert an integer to a pretty string. Currently, it just stringifies the number."""
         return str(num)
 
-    def format_dialogue(self, state: dict, partial_history: History):
-        """Format `partial_history` into a dialogue string using the model's Jinja template from `state`."""
+    def format_dialogue(self, state: dict, partial_history: History, offset: int = 0):
+        """Format ``partial_history`` into a labelled dialogue string.
+
+        ``offset`` is the number of complete exchanges preceding the window, so each
+        line carries its ABSOLUTE message index (even = name1's turn, odd = name2's
+        reply) rather than a rank within the window. Default 0 is correct only for
+        callers passing the full history.
+        """
         # # Copied from modules.chat
         # from functools import partial
         # from jinja2.sandbox import ImmutableSandboxedEnvironment
@@ -961,16 +967,14 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
         name1 = state["name1"]
         name2 = state["name2"]
         messages = []
-        length = len(partial_history)
         i = -1
-        [["<|BEGIN-VISIBLE-CHAT|>", "5"], ["4", "3"], ["2", "1"]]
         for exchange in partial_history:
             if exchange[0]:
                 i += 1
                 if exchange[0] != "<|BEGIN-VISIBLE-CHAT|>":
-                    messages.append(f"{length*2-i}. '{name1}' >> {exchange[0]}")
+                    messages.append(f" {offset * 2 + i} {name1}: {exchange[0]}")
             if exchange[1]:
                 i += 1
-                messages.append(f"{length*2-i}. '{name2}' >> {exchange[1]}")
+                messages.append(f" {offset * 2 + i} {name2}: {exchange[1]}")
         return "\n\n".join(messages)
 

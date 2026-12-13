@@ -47,20 +47,28 @@ LAST_X_MSG = "1. Kira >> I plant my boot\n2. Soren >> The seal tells me"
 
 print("\n_recent_dialogue_blocks")
 
-sec, pairs = _recent(STORY, 2, "", "2", as_messages=False)
-check("system renders prose into sections", len(sec) == 2, f"got {len(sec)}")
+sec, pairs = _recent(STORY, 2, "", "2", as_messages=False, name1="Kira Hakari", name2="Soren Hakari")
+# one line per message: 2 exchanges -> 4 lines
+check("system renders one labelled line per message", len(sec) == 4, f"got {len(sec)}")
 check("system emits no role pairs", pairs == [], f"got {len(pairs)}")
-check("section joins the exchange as prose", STORY[0][0] in sec[0] and STORY[0][1] in sec[0])
+check("the exchange's two messages both render",
+      STORY[0][0] in sec[0] and STORY[0][1] in sec[1])
+check("each line carries its absolute index and speaker",
+      sec[0].startswith(" 0 Kira Hakari: ") and sec[1].startswith(" 1 Soren Hakari: "),
+      repr(sec[0][:40]))
 
 sec_m, pairs_m = _recent(STORY, 2, "", "2", as_messages=True)
 check("messages keeps the legacy pairs", len(pairs_m) == 2, f"got {len(pairs_m)}")
 check("messages emits no section", sec_m == [], f"got {len(sec_m)}")
 check("pair content preserved", pairs_m[0][0] == STORY[0][0] and pairs_m[0][1] == STORY[0][1])
 
-# Content parity: identical text reaches the model either way.
-flat_sec = "\n\n".join(sec)
-flat_pairs = "\n\n".join("\n".join(p) for p in pairs_m)
-check("content identical across placements", flat_sec == flat_pairs, f"{flat_sec!r} vs {flat_pairs!r}")
+# Content parity: the same MESSAGE TEXT reaches the model in both placements. The
+# section arm prefixes ` N name:`; the pairs arm relies on the role tag instead.
+_strip = lambda t: t.split(": ", 1)[1] if ": " in t else t
+_text_sec = [_strip(l) for l in sec]
+_text_pairs = [t for p in pairs_m for t in p]
+check("the same message text reaches both placements",
+      _text_sec == _text_pairs, f"{_text_sec} vs {_text_pairs}")
 
 # Enumerated branch: same question text in both shapes.
 sec_e, pairs_e = _recent([], 0, LAST_X_MSG, "2", as_messages=False)
@@ -70,15 +78,15 @@ check("enumerated -> pair", len(pairs_e2) == 1 and pairs_e2[0][1] == LAST_X_MSG)
 check("enumerated question labelled", pairs_e2[0][0].startswith("What were the last 2"))
 
 # Bound respected: last_x truncates.
-sec_b, _ = _recent(STORY, 1, "", "2", as_messages=False)
-check("last_x bounds the window", len(sec_b) == 1, f"got {len(sec_b)}")
+sec_b, _ = _recent(STORY, 1, "", "2", as_messages=False, name1="Kira Hakari", name2="Soren Hakari")
+check("last_x bounds the window", len(sec_b) == 2, f"got {len(sec_b)}")
 
 # Empty / malformed inputs: never fatal, never invented.
 check("empty history yields nothing", _recent([], 0, "", "2", as_messages=False) == ([], []))
 check("malformed entries skipped",
-      len(_recent([["only-user", ""], [], "not-a-list"], 3, "", "2", as_messages=False)[0]) == 1)
+      len(_recent([["only-user", ""], [], "not-a-list"], 3, "", "2", as_messages=False, name1="K", name2="S")[0]) == 1)
 check("empty-string exchange kept (empty assistant is valid)",
-      len(_recent([["hi", ""]], 1, "", "2", as_messages=False)[0]) == 1)
+      len(_recent([["hi", ""]], 1, "", "2", as_messages=False, name1="K", name2="S")[0]) == 1)
 
 # The harness's summary preservation keys on its own label, not on this helper, so a
 # plain question prefix is all that must hold here.
@@ -137,6 +145,72 @@ _label_src = (ROOT / "agents" / "summarizer" / "context_engine.py").read_text(en
 check("the harness-matched summaries label is unchanged",
       "Summaries of earlier messages ({start}-{end - 1}" in _label_src,
       "the prefix-matching consumer in long_horizon_soak would break")
+
+
+# --- own_replies numbering ---------------------------------------------------
+print("\nown_replies numbering")
+
+import importlib.util as _ilu2
+
+_spec2 = _ilu2.spec_from_file_location("ib2", ROOT / "agents" / "instruction_blocks.py")
+_ib2 = _ilu2.module_from_spec(_spec2)
+sys.modules["ib2"] = _ib2
+_spec2.loader.exec_module(_ib2)
+
+_REAL = [
+    ["POPULATE", "The world asserts itself in columns of stone."],
+    ["Soren shoves forward into the dark basalt.",
+     "I keep my palm flat against the cold wall while he works the latch, counting breaths between the drips."],
+    ["I drop my weight lower still, boots digging.",
+     "The count comes out flat in my throat because the powder has soaked into every seam of the cloth."],
+]
+
+# the real-chat assistant index for pair p is 2p+1; the population pair's reply is
+# below the 80-char floor, so only pairs 1 and 2 surface.
+_items = [(2 * p + 1, r[1]) for p, r in enumerate(_REAL) if len(r[1]) >= 80]
+_out = _ib2._own_replies_block(_items)
+check("own_replies numbers by real assistant message index",
+      "\u00a73 " in _out and "\u00a75 " in _out, repr(_out[:120]))
+check("own_replies carries the old label no more", "[message" not in _out)
+
+# The failure mode the fix removes: numbering the ARTIFICIAL internal list instead.
+# With scaffolding-only internal history (the history_placement=system default) the
+# old derivation produced no replies at all.
+_fake_internal = [["Summaries of earlier messages", "\u00a77 Kira and Soren brace themselves."],
+                  ["Current scene state:", "Now:\n  Characters: Kira Hakari"]]
+_old_style = [(2 * p + 1, r[1]) for p, r in enumerate(reversed(_fake_internal))
+              if len(r[1]) >= 80]
+check("the scaffolding-only internal list yields nothing to number (why the old path broke)",
+      _old_style == [], f"{len(_old_style)} bogus items")
+
+
+# --- internal-history sentinels must not render as prose ----------------------
+print("\ninternal-history sentinels")
+
+MARKED = [
+    ["<|BEGIN-VISIBLE-CHAT|>", "I am ready to receive instructions!"],
+    ["Soren shoves forward into the dark basalt.",
+     "I keep my palm flat against the cold wall while he works the latch, counting breaths."],
+]
+_sec_m, _pair_m = _recent(MARKED, 2, "", "2", as_messages=False, name1="Kira Hakari", name2="Soren Hakari")
+check("the visible-chat marker does not render as prose",
+      "<|BEGIN-VISIBLE-CHAT|>" not in "\n".join(_sec_m), "sentinel leaked into the system context")
+check("the greeting's synthetic reply is dropped, not quoted",
+      "I am ready to receive instructions!" not in "\n".join(_sec_m))
+# absolute index 2: pair 0 (the greeting) still occupies messages 0-1, so filtering it
+# must not shift the numbering of the pair that follows.
+check("real prose still renders after the filtered pair",
+      len(_sec_m) == 2 and "latch" in _sec_m[1], f"{len(_sec_m)}: {_sec_m[:1]}")
+check("a filtered greeting pair does not shift the absolute numbering",
+      _sec_m[0].startswith(" 2 "), repr(_sec_m[0][:24]))
+_sec_m2, _p2 = _recent(MARKED, 2, "", "2", as_messages=True)
+check("the marker is filtered on the messages path too",
+      all("<|BEGIN-VISIBLE-CHAT|>" not in str(x) for p in _p2 for x in p))
+
+# own_replies is separately protected by its own length floor (the greeting reply is
+# 35 chars, below the 80-char exemplar threshold), so the sentinel cannot reach it.
+check("the greeting reply is below own_replies' length floor",
+      len("I am ready to receive instructions!") < 80)
 
 
 print(f"\n{len(PASS)} passed, {len(FAIL)} failed")

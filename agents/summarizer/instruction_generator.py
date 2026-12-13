@@ -159,14 +159,20 @@ class InstructionGeneratorMixin:
                     # R1: DSS's own last replies as negative exemplars for the
                     # reply prompt (self-anchoring is a transcription driver).
                     # Items carry their ABSOLUTE assistant-message index
-                    # (2*pair_position + 1 over the full internal history,
-                    # greeting pair included) so the numbering is stable
-                    # regardless of how many replies are quoted.
+                    # (2*pair_position + 1 over the real chat history, the
+                    # exchange the reply answered), so the numbering is stable
+                    # regardless of how many replies are quoted and matches the
+                    # message_idx the summaries and retrieved lines use.
                     own_replies: list[tuple[int, str]] = []
                     try:
-                        internal = (state.get("history") or {}).get("internal") or []
-                        total_pairs = len(internal)
-                        for offset, pair in enumerate(reversed(internal)):
+                        # Numbered by REAL message index, not by position in the
+                        # engine's artificial internal list: the artificial list is
+                        # retrieval scaffolding (and carries no story pairs at all
+                        # once history is rendered into the system context), so
+                        # 2*pair_pos+1 over it labels a different message than the
+                        # same label names in the rolling summaries.
+                        total_pairs = len(history)
+                        for offset, pair in enumerate(reversed(history)):
                             if not isinstance(pair, (list, tuple)) or len(pair) < 2:
                                 continue
                             reply = pair[1] if isinstance(pair[1], str) else ""

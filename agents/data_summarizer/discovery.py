@@ -84,7 +84,7 @@ class DSDiscoveryMixin:
         if not span:
             return ""
         try:
-            return self.summarizer.format_dialogue(self.custom_state, [list(h) for h in span])
+            return self.summarizer.format_dialogue(self.custom_state, [list(h) for h in span], start_idx)
         except Exception:
             return ""
 

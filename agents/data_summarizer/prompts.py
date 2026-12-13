@@ -567,7 +567,7 @@ class DSPromptsMixin:
             "other_branch_lists": lambda: self._other_subject_entries(item_name.split(".")[0]),
             "user_input": self.user_input,
             "output": self.output,
-            "exchange": lambda: self.summarizer.format_dialogue(self.custom_state, [[self.user_input, self.output]]),
+            "exchange": lambda: self.summarizer.format_dialogue(self.custom_state, [[self.user_input, self.output]], len(getattr(self, "real_history", None) or [])),
             "scene_recap": lambda: self._scene_recap_text(),
             "scene_events": lambda: self._scene_events_text(),
             "{user}": state["name1"],
