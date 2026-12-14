@@ -13,15 +13,19 @@ Section numbers are final; older item numbers from the flat pre-split TODO are n
 | 3.2 | Shared `source` convention and precedence rule (with a `user` rung) | ~1 token per item | Medium |
 | 3.3 | Entity resolution shared by write and read paths | 0 | High |
 | 3.5 | Renaming, splitting and merging entities (`reidentify` + `split_from`) | 1 gate question per rename/merge, 0 per split | High (rename/merge), Medium (split) |
+| 3.6 | ~~Entity minting: shared names-only enumeration → deterministic routing~~ **GATE MEASURED — build NOT justified** (Dec 11, `mint_classify.py`, 9 runs offline: junk share 0–44%, spread within one config family; classifier is shape-only so it over-counts) | One names-only call per scene boundary | ⛔ classification half closed; duplication half still unmeasured |
 | 3.4 | Rewind safety for swipes, edits and deletes | 0 | High |
 | 4.1 | ~~World rules as deviations from real life~~ **DONE** | 1 call per scene boundary (rules query only) | ✅ |
 | 4.2 | ~~Epistemics (who knows what)~~ **DONE** — `Knowledge` subject + `KnowledgeItem` dataclass + `on_new_scene` trigger + format template; writer-side rendering fixed; per-character stance lines (`knows`) now render in the character block, 12/16 populated (s610) | 1 call per scene | ✅ |
 | 4.3 | ~~Plans (KnowledgeItem `type: plan`)~~ **DONE** | Rides on existing knowledge calls | ✅ |
 | 4.4 | `plans` map restructure (draft) — `held_by`/`known_by` split, ordered `steps`, one-directional event tie | Rides on existing knowledge calls | Medium |
 | 4.5 | Path-bound knowledge items (far item — blocked behind 3.5's routing machinery + the minting gate) | Rides on existing knowledge calls | Far |
+| 4.6 | In-world lexicon — a shared `TermDef` gloss on Element/Group/Character/WorldRule, rendered inline and as an aggregated glossary | ~1–2 tokens per entry, no new call | Medium — after the replay probe |
 | 5.2 | ~~Values for characters~~ **DONE** — 16/16 characters populated, `source: inferred` dominant (s610) | Set at creation, revised on milestone | ✅ |
 | 5.3 | ~~Goals / intent~~ **DONE** — 16/16 populated with sensible horizons (s610) | Folded into the scene-boundary call | ✅ |
 | 5.4 | Spatial and physical state | Mostly code-derived | Medium |
+| 5.5 | Ownership and possession — `owned_by`/`held_by` on Element (title vs custody) | Rides on `add_new`/`branch_update` | High |
+| 5.6 | Conditions (status effects) — one `conditions` map with a valence enum | Rides on `add_new`/`branch_update` (unconfirmed) | Medium — after `last_seen` |
 | 6 | Skills, aptitudes and anchored scales | Small, plus a short `can_do` per entry | ✅ schema rework done (attributes/skills as keyed dicts) |
 | 7.1 | Event provenance and milestone types | ~1–3 tokens per item | High (provenance), Medium (types) |
 | 7.2 | Threads | 0–1 call per scene | High |
@@ -206,6 +210,44 @@ from 10/14 (s605) to 2/4, and the residue is partial-name duplicates ("Master Or
 Vance") — non-contiguous splits that no name-level determinism can close. That residue is the merge
 case above arriving as a duplicate rather than a rename, which is the argument for `reidentify`.
 
+### 3.6 Entity minting: classification and identity
+
+Evidence:
+
+- Four independent minting sites exist today — `CharacterMap`, `GroupMap`, `ElementMap`, `KnowledgeMap` — each firing its own `add_new_query` on `on_new_scene`, each in isolation, each inventing its own candidate list.
+- The routing guidance is already written. `_build_subject_routing_guide` (`agents/data_summarizer/prompts.py`) prepends a schema-derived SUBJECT ROUTING block to every `new_entry_query_prompt_template`, derived from `subject_routing` and naming the exact conflations: *"never put a named person or a speaking/recurring being in elements — that belongs in characters"*, *"never put an organization, committee, or crowd in elements — that belongs in groups."* It rides on top of the minting gate (stable designation, descriptive-clause ban, aggregates excluded as the first rule), article-stripping dedupe, and cross-subject roster exposure.
+- That guidance is **model-dependent**. Same prose, two models: 2 of 4 post-cast entries junk at 50 turns on s623/s624 (MeroMero) versus **48% (10 of 23)** on the 86-turn run — and that run used the `step-5-preview` guide, so the 48% is guide-confounded. The model currently running is MeroMero, the model the gate was validated on.
+- **Cross-subject duplication is structural, not a prompting failure.** At the moment `CharacterMap` answers, `GroupMap`'s answer does not exist yet. No wording change can close that asymmetry; the information is simply not on screen.
+
+The two failure classes need different mechanisms, and conflating them is why this keeps getting re-litigated:
+
+| failure | measured example | shape |
+|---|---|---|
+| **Classification** — which subject | "Bran Gale" minted as a group; "the gate guards" minted in characters *and* groups | one correct answer per entity → arbitration |
+| **Identity** — is this the same thing | "a silhouette" / "the silhouette"; "Master Vance" / "Master Orrel Vance"; a crowd under three variant names | string resolution → matching |
+
+Guidelines address classification and are already implemented. They cannot address identity at any volume — that is the same conclusion `reidentify` (3.5) reached, and why partial-name dedupe is a deterministic-only residue.
+
+Shape — three phases, one new enum action, all predicates schema-derived:
+
+1. **One shared enumeration** at the scene boundary, **names only**, with SUBJECT ROUTING prepended. A flat list of short names. Batch *enumeration* is cheap and low-risk; batch *generation* is what caps and misses, so separating them is what defuses the recall objection to a single-pass design — one coherent view of the scene replaces four type-filtered views.
+2. **Deterministic routing**, strongest evidence first, no LLM: exact or alias match to an existing entry in subject X (this alone routes "Bran Gale" to characters, since the name already exists there); scene-cast membership from `current_scene.now.who`; aggregate or plural form → groups; named and speaking → characters; otherwise the subject with the most referential support.
+3. **The four minting sites stay exactly as they are**, but receive their routed candidates instead of inventing a list. Cross-subject duplication becomes structurally impossible — each candidate is minted once, by the one subject that owns it.
+
+Identity is not re-addressed here: name dedupe plus `reidentify` remain the mechanism, and 3.5's alias work is its input.
+
+Cost: one names-only call per scene boundary, replacing nothing and adding nothing to the four generation calls. Slightly negative in prompt terms — the four `add_new_query` calls become `new_entry_prompt_template` calls over a shorter candidate list.
+
+**Validate before building.** The question is not whether the schema can express this but whether the current model still needs it. Re-run the s605/s623/s624 classification method on one current-model run: if MeroMero holds the line as it did at 50 turns, the 48% does not generalize and this is unjustified risk. The 86-turn run is also the run where the shared enumeration would have mattered most, so it is the right fixture either way.
+
+**Gate measured (Dec 11, `benchmarks/mint_classify.py`, offline, nine runs):** junk share by shape-classification of the final character roster — `d489fbca` 0%, `864ad356` 0%, `b7c4cbc8` 0%, `67654f94` 12.5%, `9c690aae` 15.4%, `c5d336f7` 20%, `9f35ce03` 26.1%, `659683c2` 36.4%, and `5b38d9e8` 44.4%. So the answer is **model-dependent, exactly as suspected** — and it is not a single model swap but a per-run spread from 0% to 44% within the same configuration family, which is worse than the confound the doc warned about. The 86-turn run's 26.1% (not 48% — the by-hand count included duplicates and cross-subject entries this shape classifier does not) is in the middle of the pack, not an outlier.
+
+Two honest limits on that number, both of which cut *against* building: (1) the classifier is shape-based and cannot separate a stable determiner-led designation from a junk one — "the Examiner" is legitimate, "the hooded figure" is not, and no word-count or determiner rule distinguishes them, which is precisely why the minting gate is a prompt rather than a validator. So 26.1% is an upper bound, and a loose one. (2) It measures only the junk half of the gate; cross-subject duplication needs the four rosters, which the offline snapshots do not carry. The classification half is answered **"build is not justified on evidence"; the duplication half remains unmeasured.**
+
+The classification failure the gate was built for is still real at the top of the range (659683c2's 4 descriptive clauses, 9f35ce03's 5), so the gate stays; what is *not* justified is 3.6's shared enumeration and routing machinery, which would replace four working promotions with one for a defect whose measured size is inside the gate's existing error bar.
+
+Open: does phase 1 need its own trigger action or can it ride `on_new_scene` as a pre-pass? Where a candidate matches entries in *two* subjects (the crowded scene in s605 matched three variant names across two subjects), phase 2 has no tie-break — first-match wins, or hold for the LLM. Should the enumeration also cover the event branches (`StoryEvents`, `OffscreenEvents`), which mint today and are the largest entry counts, or stay scoped to the four entity subjects for the first increment?
+
 ## 4. World knowledge
 
 ### 4.1 Rules as deviations from real life
@@ -346,6 +388,48 @@ Three blockers that make this a far item rather than a near one:
 
 Sequencing: 3.5 (`reidentify` + `alias_field`) → minting gate → then 4.5, where it becomes a generalization of machinery that already exists rather than a new subsystem. The R10 entry in `retrieval_plan.md` is its planned first consumer.
 
+### 4.6 In-world lexicon (a gloss field, not a subject)
+
+Evidence:
+
+- The schema already has three orthogonal axes, and a dictionary would be a fourth. `Element.kind` is item / location / resource (the **referent** axis — a thing). `KnowledgeItem.type` is fact / suspicion / secret / rumour / revelation / plan (the **epistemic** axis — a proposition). `WorldRule` is the **rule** axis. A dictionary is the **lexical** axis: a term, its in-world sense, and how that sense diverges from the real-world one. A term is not a thing, so `elements` is the wrong home on axis grounds alone.
+- `knowledge` is where in-world terms land today, and it fragments. On the 86-turn run (turn_085 snapshot, 44 entries) the term "seen fire" is spread across **five** entries, each keyed by a truncated snake_case sentence up to 64 chars, each carrying an epistemic status that has nothing to do with what the word means:
+  ```
+  seen_fire_requires_observation_before_form   seen_fire_is_a_seal_not_a_punch
+  seen_fire_requires_watching_the_space_left_behind
+  seen_fire_requires_the_weight_of_observation_to_manifest
+  seen_fire_is_a_mold_that_fills_the_void
+  ```
+  Five roster rows, five prompt-cost rows, five retrieval names, five chances to desync. *(First read was 66% of 44 and was wrong: that bucket was a clustering artifact — "the_*" is not a term. A systematic family scan over the same snapshot — grouping entries by their leading token pair — finds **7 of 44 (16%)**: `seen_fire` 5 plus `the_maze` 2. `kuroha` does have its own 3 entries, but they do not share a leading token pair with anything, so the scan's headline is 7, not the "~8 of 44" this section previously claimed. The corrected number is the one to use; the direction is unchanged.)*
+- `kuroha_*` is three entries carrying a **Character's** combat style — the same absorption symptom from the other direction: knowledge is taking content that belongs to another subject.
+- **This run's character roster is itself junk-heavy**, which matters for reading any number above: the same 9f35ce03 snapshot's roster includes `the braided girl`, `the next applicant`, `the girl in the back`, `the scribe boy`, `the boy in the corner` and `the woman with mismatched eyes` alongside the legitimate `Hesper Lowe`, `Bran Gale` and `Warden`. A name-keyed scan confirms these are minted entries, not my matcher (shared-substring hits like "the" ×24 are artifacts and were discarded). So the fragmentation is real but sits on top of a broader roster-quality problem, and 7-of-44 is measured against a polluted denominator.
+- Referents are already well homed, which is what makes an overlay sufficient: `emberroot` is a `resource`, `The Trial Ring` and `the Ember Annex` are `location`, `cracked ember-stone` is an `item`.
+- The vocabulary is **emergent, not authored**. The `shounen_twins` premise mentions none of `seen fire`, `kindling fist`, `ash-rank`, `emberroot`, `true flame`, `ember-stone` (0 of 8 checked), and "seen fire" appears in neither the premise nor the notes. Any mechanism that needs the terms declared up front cannot capture them.
+
+Shape: one shared dataclass, reused as a field on the subjects that own referents. The term lives where its referent lives, so there is no new entity class to mint, dedupe, traverse or retrieve.
+
+```python
+TermDef:
+  term:     str          # the in-world form, spelled as prose spells it
+  meaning:  str          # what it denotes in this world (one sentence)
+  contrast: str | None   # how the real-world sense differs; None when there is no clash
+```
+
+Owners: `Element`, `Group`, `Character`, `WorldRule` — the last is where "seen fire" belongs, as a rule rather than a lexicon entry, so those five knowledge entries collapse into one rule plus its gloss. Do **not** add it to `KnowledgeItem`: an item is already a proposition, and hanging a term on it would re-create the fragmentation this replaces.
+
+Rendering — two channels, and the aggregation is the one that earns its keep:
+
+1. **Inline, per entity.** The entity's own format block appends the gloss. Highest frequency and cheapest, but it competes for the entity block's budget and only lands when that entity is retrieved.
+2. **Aggregated glossary at the start of context.** A generic loop over the subjects' `data` collects every `TermDef`, capped and ordered by retrieval relevance. Because the field is shared and the subjects are keyed maps, this is a loop over existing structures rather than a per-subject code path (the convention-driven rule, 2).
+
+Both are optional and independently toggleable; the inline channel can ship first as the cheap half.
+
+Cost: rides the existing `add_new` and `branch_update` calls — the model fills the field when it creates the entry, or patches it when the term's sense is clarified. One to two tokens per entry that has a term. No new call, per principle 1.
+
+**Validate before building.** The question is whether a glossary moves the writer, not whether the schema can express one. Hand-derive a glossary block from the turn_058 state, append it to the captured writer prompt, and replay n=6 with the existing `benchmarks/replay_ab_arms.py`, measuring planted-needle usage and term-faithful usage. If neither moves, neither channel is worth building. About 30 minutes, no schema change.
+
+Open: `contrast` as free text or a short enum (`none` / `broader` / `narrower` / `different`)? Free text reads better in context but cannot be validated. Terms with no referent at all ("seen fire", if it stays knowledge rather than being promoted to a rule) have no owner to hang the field on — they are the only case that argues for a separate map, and the aggregation loop means they can stay unsupported until one appears.
+
 ## 5. Characters
 
 ### 5.1 `description` split (done)
@@ -410,9 +494,106 @@ Fold the update into the scene-boundary call, not per-entry patches. `hiding` an
 
 - **`last_seen` in code,** updated from `current_scene.now.who` each turn: `{scene, location, turn}`. Zero LLM calls.
 - **Surface "last seen at X, N scenes ago," not "is at X."** Optionally downgrade confidence as scenes pass. Only an explicit statement ("Dex left for the docks") sets a new location, and that comes from the scene-boundary call.
-- **Physical state:** a small struct on characters and groups (`held_items`, `injuries`, `attire`), overwritten like `status`. Injuries use the severity enum from 6.2. Pick one source of truth for who holds what, either `held_by` on elements or `held_items` on characters.
+- **Physical state:** a small struct on characters and groups (`held_items`, `injuries`, `attire`), overwritten like `status`. Injuries use the severity enum from 6.2. ~~Pick one source of truth for who holds what, either `held_by` on elements or `held_items` on characters.~~ **RESOLVED by 5.5 — `owned_by`/`held_by` on Element, no Character mirror.**
 - **Place state (candidate):** Smart-Memory's state cards track `hazards`, `accessibility`, `damage` and `occupants` for places, which suits a heist (a sealed door, a tripped alarm, a collapsed corridor). Keep `hazards`, `accessibility` and `damage` as short overwritten strings on location elements. Derive `occupants` in code from `last_seen` instead of storing it. Add it only if the writer context will use it.
 - **Small enums:** element `condition` (intact, damaged, lost, consumed). Character `lifecycle` (active, absent, deceased, unknown) only if not already tracked; I did not check.
+
+### 5.5 Ownership and possession
+
+Resolves the one-source-of-truth question left open in 5.4. **Property means title** (land,
+estates, homes, accounts) and **gear means custody** (carried, wielded, worn); they are
+different relations and the second cannot express the first — you do not *hold* land, you
+own it.
+
+**Evidence (measured Dec 14 on the s119 snapshot).** Ownership is already being modelled,
+but only as prose: 16 ownership markers across the elements, with the ember-stone landing
+in `Soren.quirks` as a full sentence ("Carries their mother's cracked grey ember-stone under
+his shirt"), a stray `held item` key on `Ashen Gate`, and `properties` carrying ad-hoc
+`condition`/`relation_to_academy` keys. `ElementRelationship` has no `field_options` on
+`relation`, only a placeholder naming `contains`/`located_in`/`wields`/`guarded_by` — so the
+LLM has no direction to put ownership in `relationships` either. This is a structuring
+problem: the information exists and has no home.
+
+**Shape.** Two `dict[str, Ownership]` fields on `Element` only, keyed by the other party's
+roster name, and both declared as `relationship_format` edges so the graph, retrieval
+`relevance`, `reidentify` pointer-rewrite and R10 hops work with zero Python:
+
+```json
+"owned_by": { "target_type": ["character","group"], "bidirectional": false, "relationship_definition": "Ownership", "traversal_direction": "both" },
+"held_by":  { "target_type": ["character","group","element"], "bidirectional": false, "relationship_definition": "Ownership", "traversal_direction": "both" }
+```
+
+`["character","group"]` because a guild owns a keep; `held_by` adds `element` for the
+container case (a scabbard, a chest of charters). `["..."]` lists and `traversal_direction`
+are both already used by `CharacterMilestone` and `Element.events`, so no new machinery.
+
+**One shared struct, one enum.** The tie's state is a single wide axis; each field draws
+from one end of it, so two vocabularies in one field is not the confusion it sounds like:
+
+```json
+"Ownership": { "relation": "owned|inherited|communal|borrowed|lent|held|stolen|lost", "note": "str", "importance": "Importance" }
+```
+
+`owned_by` takes `owned/inherited/communal`; `held_by` takes `held/borrowed/lent/stolen/lost`.
+The decoupled cases fall out naturally: a borrowed sword is `owned_by: {Master Vance: owned}`
+plus `held_by: {Soren: borrowed}`; a found item is `held_by: {Soren: held}` with no `owned_by`
+at all; an estate is `owned_by` only. The narratively load-bearing case — Soren's mother's
+stone — is `owned_by: {Isolde Hakari: inherited}` + `held_by: {Soren: entrusted}`, and the
+tension is the data.
+
+**Single source of truth.** No denormalized `held_items` on Character. A convenience mirror
+would be exactly the dual-source drift 5.4 warns about, and it buys nothing: the element's
+own entry is where retrieval lands when the writer needs to know who has it.
+
+**Write path.** `add_new` + `branch_update` only — no new LLM call, no third pass. The
+existing example-JSON and `KEYED FIELDS` rule already cover the shape.
+
+**Why keys, not notes.** "his mother" in a `note` string can never be resolved to
+`Isolde Hakari` in the roster, so it cannot be rekeyed by `reidentify`, alias-matched, or
+traversed. Every entity reference that can be a key must be a key; the whole point of this
+work is to stop ownership being unstructured prose in `quirks`.
+
+### 5.6 Conditions (status effects)
+
+**Evidence (measured Dec 14 on the s119 snapshot).** Zero afflictions recorded anywhere, on
+any subject. The gap is structural, not behavioural: `Character.status` is **6/6 locational**
+("At the stone table in the Trial Ring before the Examiner…", "Standing in the Ashen Gate
+intake line…"), so the one field that would naturally carry an illness or a curse is already
+fully occupied by location. Nothing is written because nothing can be.
+
+**Prerequisite.** `status` has to be vacated before conditions have anywhere to land —
+5.4's code-derived `last_seen` is that step. Sequencing matters: landing `conditions` first
+would give the LLM two fields and let it keep putting motion in `status`.
+
+**Shape.** One field with a valence enum, mirroring `knows: dict[str, EpistemicStance]` —
+topic key plus state, rather than two fields:
+
+```json
+"conditions": "dict[str, Condition]"
+"Condition": { "valence": "affliction|boon", "kind": "str", "note": "str", "horizon": "scene|arc|open", "imposed_by": "str", "source": "stated|demonstrated|inferred" }
+```
+
+`kind` is free text with a directive placeholder, not a closed enum. The value of a
+condition is in the specific one ("a curse that blinds when he lies"), and a closed enum
+would collapse the interesting cases into `other`; the *valence* is the part that must be
+computable, because render and `select_entries` rank a boon (something to use) differently
+from an affliction (something to work around or resolve).
+
+**Placement.** All three entity types — Character, Group and Element — per decision. A
+cursed ring and a sun-faded charter are the Element cases, and they are genre-real. This
+does not collide with 5.4's proposed element `condition` (intact/damaged/lost/consumed):
+that is physical preservation state, this is an imposed effect.
+
+**Levelling semantics.** `horizon: scene|arc|open` is the durability axis, matching
+`Goal.horizon`. A condition that never clears is either not a condition or a character-
+defining fact — the prompt should say so, and a burn-down review at scene boundaries keeps
+the set from rotting into decoration. Severity is *not* a field: it is what `kind` and
+`note` say, and a severity enum would invite the LLM to quantify the unquantifiable.
+
+**Write path.** `add_new` + `branch_update` only, no new LLM call — same decision as 5.5.
+**Flagged as unconfirmed:** the user ruled "no new call" for ownership in the same
+conversation; it is carried here as the intended default, but conditions were not asked
+about separately.
 
 ## 6. Capabilities
 
@@ -618,13 +799,25 @@ The current `format_templates.json` renders all subjects as flat `Field --- valu
 2b. **3.3** Entity resolution. One shared resolver, then move the retriever onto it (`retrieval_plan.md` R2). Needs the Resolution probe first.
 2c. **3.2 (user rung)** Stamp `user` and lock paths in code. Needed before the UI allows editing (`headless_engine_ui_plan.md` P1).
 2d. **3.5** `alias_field` convention, then `reidentify` (rename + merge; schema-declared gate trigger, mechanical execution). Split (`add_new` + copy + `split_from` link) after the event-queue mechanism in `architecture_notes.md`. The minting gate — its precondition — shipped first (`e2bc4d0c`); the partial-name residue it cannot close is the merge case that motivates `reidentify`.
+2f. **3.6** Entity minting. Measure the current model first (one run, the s605/s623/s624 classification method); only build if junk share or cross-subject duplication fails that measurement. If it passes, this stays unimplemented and the closed-evidence note in 3.6 is the record.
+2e. **Nothing.** Guide-side note planting was the open item and is closed: prompt-channel work
+    (to-plant tier, unbounded outstanding tier, plan-view delivery of `recalled`) was each tested and
+    none moved planting — detail and measurement in `architecture_notes.md` §6. The residual is the
+    guide's spontaneous prose, same class as writer echo; the instruction-strength lever is the only
+    thing that has ever moved it, and it lives on the writer side.
 3. **4.1** Rules harvest. **PARTIAL** — trigger + `dict[str, WorldRule]` shape done. Remaining: deviation framing in prompt, scoped patches, regex-gated harvest (step 7).
 4. **7.2** Deterministic parts (`end.*` from `current_scene`, stale and due computation).
 5. **5.4** Code-derived `last_seen`.
+5a. **5.5** `owned_by`/`held_by` on Element. Independent of everything else; schema-only,
+    then the two prompt templates. No Python.
+5b. **5.6** `conditions` on Character/Group/Element. Blocked behind 5a's ordering only in the
+    sense that both land in the same templates — and behind 5.4, because `status` has to be
+    empty of location before an illness has a home.
 6. **7.1** Guardrails (cross-tier dedup, `origin` validation). Deterministic and independent of the rest.
 7. **4.1** Scoped patches and regex-gated harvest, replacing the `general_info` rewrite.
 8b. **4.4** `plans` map: add the branch beside `entries`, migrate existing `type: plan` items, then re-soak the plan probes.
 8c. **4.5** Path-bound knowledge items: only after 2d (`reidentify`) and the minting gate exist; `list[str]` exact paths, wildcards deferred to a validator stage.
+8d. **4.6** In-world lexicon: replay probe first (4.6), then the shared `TermDef` field on `Element`, `Group`, `Character` and `WorldRule` with the inline render, then the aggregated glossary block. "seen fire" goes first — five knowledge entries collapse into one rule.
 9. **7.1** Milestone types and enums, once milestones are actually being populated.
 11. **3.2** Precedence rule, then `source` on goals, threads, rules and character and group relationships, after knowledge and values exist.
 12. **7.2** Roll-up of arc `plot_threads` from threads, once threads exist and arcs close during a run.
@@ -656,6 +849,8 @@ The soak already has needle probes (for example `n01`…). Add one probe family 
 | Echo | 3.5, `writer_replay.py`, `--spoof-turn` | Replay a captured writer request with the variant; n>=5 per arm, **same server session**, control included. Score needles by term families, not literal spans — literal matching has produced two false negatives |
 | Context use | writer prompt | Deterministic `ctx a/b` per turn plus judged `missed` / `appropriately_omitted` / `used_in_paraphrase`. **`missed` is the metric that must move** in any writer-side change; the raw rate is a denominator effect |
 | Minting | 3.5 | Post-cast junk share (unnamed presences, descriptive clauses, crowds, article and partial-name duplicates) per 25 turns; zero placeholder or duplicate-title archive keys |
+| Planting | — | Distinct planted notes / scheduled notes in the same turn range, attributed by source tier. Closed as a prompt-channel dead end: the guide plants ~4 of 19, from its own spontaneous prose (setting-derived needles), not from any offered tier |
+| Prefix freeze | `performance_optimization.md` 7 | `measure_scene_split.py` on the real writer requests: `Start:` in head, `Now:` absent from it and last in history; within-scene heads byte-identical in the freeze arm and never in the control; head divergence confined to the Scene Focus / Current Scene tail. Do not measure this from `context.txt` — that grows by B/C and reads as churn |
 
 ### Benchmark stories
 

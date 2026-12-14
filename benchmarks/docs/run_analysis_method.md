@@ -51,6 +51,279 @@ character entry/exit, scene transitions, rolling overviews, synopsis growth, ano
 **Prose section:** reply length distribution, 5-gram overlap with outlier detection,
 flagged turns (lowest judge scores), voice consistency, note adherence.
 
+### `retrieval_eval.py` (R0)
+
+Triad recall — splits every planted note into **rendered-context vs state vs
+story-prose** presence, so a gap can be attributed to retrieval, the write side,
+or the writer's non-echo.
+
+```bash
+python3 benchmarks/retrieval_eval.py <run_dir>
+python3 benchmarks/retrieval_eval.py <run_dir> --spreadsheet benchmarks/spreadsheets/shounen_twins.json
+```
+
+By-type retention 1.00 across the board means there is nothing left to fix on
+the read side; the residual gap is writer echo.
+
+### `verify_memory_claims.py`
+
+Verifies a judge's **memory-fidelity** claim item by item against disk. Use it
+every time a rolling overview or final overview asserts that something was
+retained, lost, decayed, or contradicted — the judge narrates; it does not
+measure.
+
+```bash
+python3 benchmarks/verify_memory_claims.py <run_dir>          # latest turn
+python3 benchmarks/verify_memory_claims.py <run_dir> --turn 40 # specific turn
+python3 benchmarks/verify_memory_claims.py <run_dir> --json    # machine-readable
+```
+
+Each claim item is resolved three ways, because any single source has been
+wrong here: the declared note it corresponds to, that note's lifecycle in the
+Tier 1 ledger (`note_ledger.py`), and literal presence in the run's latest
+`state_snapshot/` with an original-case quote printed.
+
+### `judge_audit.py`
+
+Re-derives every judge fact check from disk (state snapshot + rendered context +
+the actual reply) and cross-tabulates against the judge's own verdicts. Use it
+when the question is whether the judge's *per-turn* checks are right, rather
+than whether a narrative claim is right.
+
+```bash
+python3 benchmarks/judge_audit.py <run_dir> [--turn N]
+```
+
+### `tests/verify_overview_claims.py`
+
+The rolling-overview instrument: verbatim self-repetition per turn with
+provenance, taboo/mechanism-naming against the spreadsheet's declared
+vocabulary (cross-checked against the harness's own `computed` block),
+planted-note retention by turns-since-plant, and named-claim failure-site
+classification.
+
+```bash
+python3 tests/verify_overview_claims.py --run-dir <run_dir> --label L --term "phrase"
+```
+
+### `replay_memory_claims.py`
+
+Batch form of the memory-claim check, run over a whole run at once instead of
+one claim at a time. Answers three questions from disk with no LLM involved:
+whether the harness-composed memory text replaced the judge's (`COMPOSED` vs
+`JUDGE-CLAIM`), whether any stored per-turn summary still carries a decay claim,
+and how many cards were judged `missed` or rejected outside the closed
+vocabulary.
+
+```bash
+python3 benchmarks/replay_memory_claims.py <run_dir>
+```
+
+Two rules the instrument enforces on itself, both learned by getting them wrong:
+
+1. It classifies the **stored** summary, never a re-stripped copy. Re-stripping
+   would remove the very claims the check exists to find, because the current
+   stripper would delete them on the spot — making a regression invisible.
+2. A run that predates the `summary_raw` capture reports that fact rather than
+   reading zero. "Wrote 0 claims" and "cannot prove" are different answers, and
+   conflating them turns a coverage gap into a clean bill of health.
+
+A run carrying the capture can distinguish "the judge wrote 3 claims and all 3
+were removed" from "the judge wrote none". Without it only the latter is
+knowable.
+
+### Supporting modules
+
+- `note_ledger.py` — Tier 1 lifecycle ledger (`offered`/`planted`/`recall_due`/
+  `in_prose`/`in_state`/`in_context`/`in_input` plus a classification). This is
+  the instrument that decides *where* a fact failed, which is the only thing that
+  distinguishes a planting gap from a write gap from a retention gap.
+- `beat_attribution.py` — Tier 2 guide beat-attribution (advisory
+  `guide_model_assertion` only; never merged into derived data).
+- `memory_cards.py` — the card projection (which notes the judge may be told
+  about), verdict validation against the closed enum, and the composed memory
+  sentence built only from computed fields.
+
+
+## Note Lifecycle, Cards, and Who Owns What
+
+Four systems with similar names. They differ by **who writes them** and **whether
+they mutate**, and that is the whole point of each.
+
+### 1. The spreadsheet — immutable ground truth
+
+`benchmarks/spreadsheets/<name>.json` declares the story's `notes`, `characters`,
+`beats`, taboos and structure. It is **read-only at runtime**: nothing in the
+harness ever writes back to it. It is the contract, not a record.
+
+### 2. Tier 1 — `note_ledger.json` (this is what the "mutable spreadsheet" became)
+
+The idea was a per-run mutable copy of the sheet so planted status could be
+recorded continuously. It landed as a **sidecar ledger the harness rewrites every
+turn**, derived with no LLM: `offered` / `planted` / `recall_due`, plus per-note
+`in_prose` / `in_state` / `in_context` / `in_input` (lists of turn numbers) and a
+`classification`.
+
+The sheet stays immutable so the guide can never edit what counts as fact.
+
+### 3. Tier 2 — `beat_attributions.json` (advisory, LLM)
+
+The guide's view of which beat each planted note was narrated into, tagged
+`source: guide_model_assertion`. Written to its own file so an LLM assertion can
+never masquerade as a derived one. Advisory only.
+
+### 4. Tier 3 — the judge's records
+
+The judge's own output, harness-computed where computable. Its memory
+*narrative* is the thing the instruments below exist to check.
+
+### Cards — the projection Tier 3 is allowed to see
+
+`memory_cards.py` builds one **card** per declared note, on the fly, for the turn
+being judged. Cards are **not stored anywhere**; they are the judge-facing
+projection of Tier 1.
+
+| term | meaning |
+|---|---|
+| `in_state` / `in_prose` / `in_context` / `in_input` | which turns a note appeared in the DSS state, the reply prose, the rendered writer context, and the guide's input |
+| `bucket` | the evidence-derived attribution: `retention_ok`, `dss_write_side`, `writer_echo`, `planting_gap` |
+| `retained` | harness boolean; `bucket == retention_ok`. The judge has **no field that can contradict it** |
+| `judgeable` | `retained` is true. Only these cards reach the judge |
+| `USAGE_ENUM` | `used` / `used_in_paraphrase` / `appropriately_omitted` / `missed` — the judge's entire vocabulary for a card |
+| `memory_usage` | the judge's score, over judgeable cards only |
+| `memory_retention_buckets` | the harness's counts over **all** declared notes, including the ones excluded from judging |
+
+Reading it in one line: **the ledger records what happened; the card decides what
+the judge may be told.**
+
+### Judge-facing vocabulary contract
+
+`memory_usage_checks` is a list of `{id, usage, quote}`. `usage` must be one of the
+four enum values or the verdict is rejected (`usage_outside_closed_enum`). `used`
+and `used_in_paraphrase` require a `quote` that is a substring of the reply
+(`quote_absent_from_reply` otherwise). Rejected verdicts are kept in
+`memory_usage_rejected` and **never move a score**. Nothing in the vocabulary can
+express presence, tense, or cause — which is what removes the false-claim class.
+
+### Precedence when two sources disagree
+
+`note_ledger.json` may have been written by an older, buggier scan. When in doubt
+use `python3 benchmarks/memory_cards.py <run_dir> --rescan`, which recomputes from
+`turn_*/` instead of trusting the file. Two traps recorded here because they each
+cost a false conclusion:
+
+- `state_snapshot/` also holds `subjects_schema.json` and `format_templates.json`.
+  Their prompt prose carries sample entity names, which fabricate `in_state`. Both
+  are excluded from every scan.
+- `manifest["spreadsheet"]` is a display key and can name a different sheet from
+  the run's real input. `manifest["args"]["spreadsheet"]` is authoritative.
+
+
+## Verifying Judge Claims
+
+A judge score is a hypothesis. **Never quote a judge narrative as a finding
+without running it through the instruments below** — this project has measured
+the judge being wrong in both directions (claiming decay for material that was
+never planted, and claiming loss for material present in every snapshot).
+
+### The one rule that matters
+
+A "lost / decayed / absent by the end" claim is supported **only** by
+`in_state_then_left`: the note was in state, and it is not in the latest
+snapshot. Every other absence has a different cause:
+
+| verdict from `verify_memory_claims.py` | what it actually means |
+|---|---|
+| `confirmed_present` | in the latest snapshot — a "lost" claim here is false |
+| `confirmed_absent` + `write_side_gap` | narrated but never recorded; not decay |
+| `confirmed_absent` + `offered_but_never_echoed` | the writer never narrated it |
+| `never_introduced` / `planted_for_later` | never in the story at all — a planting gap, and the judge must not be charged for it |
+| `present_in_state_no_note` | true in state but carried by no declared note — the judge may well be right; read the quote |
+| `in_state_then_left` | **the only shape that supports a decay narrative** |
+
+### Vocabulary trap: narration is not retention
+
+"No longer mentioned = lost" is the judge's recurring error, and it inflates
+every `memory_fidelity` penalty. A fact can sit in state for the whole run and
+simply stop being narrated (`state_retained_narration_ceased`). Check
+`in_state` before accepting any "decay" wording.
+
+### Three measurement hazards this project has hit
+
+1. **Do not search engine artifacts.** `state_snapshot/` also contains
+   `subjects_schema.json` and `format_templates.json`. Their prompt prose
+   carries sample entity names (a schema comment listing `"Grey Ring-Glass"` as
+   an example title), which matches notes and fabricates `in_state` at every
+   turn. This bug was live in `note_ledger.scan` and produced a full false
+   retention record for one note before it was caught. Both the ledger and
+   `verify_memory_claims.py` now exclude those two files.
+2. **A claim's loose key can hit a stem that belongs to another fact** ("wick"
+   matching "the wick remains dark" for the note "damp wick"). Presence is
+   therefore judged on the note's *own* term family, with loose hits reported
+   separately as `stem_only_hits` — never as evidence.
+3. **A claim detector can be narrower than it looks — and widening it has its
+   own failure.** The per-turn memory-sentence stripper went through three
+   contracts in one day, and the middle one was a regression:
+   - v1 required a decay verb *and* the literal word "memory". Of the three
+     false claims measured on a real run it caught **one**; the other two
+     ("It loses Lowe's red thread…", "Early-story facts … are gone by the end")
+     passed straight through while the suite stayed green because every fixture
+     happened to contain the magic word.
+   - v2 required only a decay verb *and* any noun. That caught all three claims
+     and **deleted real craft critique**: "He loses the thread of his argument",
+     "The reply drops the scene abruptly", "The scene thread is dropped without
+     resolution" — all genuine craft notes. Those sentences are serialized into
+     every later overview prompt via `compact_judge_record`, so the loss
+     propagated: the judge was silently deprived of its own earlier critique.
+   - v3 requires a decay verb **and** either a planted-thing referent (fact,
+     detail, note, beat, plant, specifics, recall, retention) **or** a
+     degree-of-loss term (entirely, partially, mostly, … "by the end"). Either
+     signal alone is weak; the union separates cleanly — **3/3 real claims
+     caught, 0 craft false-positives**, with both sets locked as fixtures.
+
+   Two transferable rules: build detector fixtures from *real observed* false
+   claims, never from sentences written to match your detector; and measure a
+   widening against a **false-positive** set as well as a true-positive set,
+   because a tighter detector that destroys legitimate signal is the quiet
+   failure. Also: an instrument that re-runs a fix before measuring it cannot
+   detect the fix having failed, which is why `replay_memory_claims.py`
+   classifies the stored text, never a re-stripped copy.
+
+### Measured facts in the prompt, not just after it
+
+`_verify_overview_claims` originally attached computed values under `computed`
+*after* the judge had already written, so the numbers were only ever a reader's
+cross-check — the judge never saw them and could not be corrected by them. That
+left every other free-text field (`verdict`, `summary`, `style_consistency`,
+`weaknesses`, `arc_progression`) free to repeat a claim the harness had already
+measured as false: one rolling overview said "habitual verbatim self-repetition"
+and "memory that drops the ember-stone, ring-glass" while the same record's
+computed `memory_fidelity` read "0 missed, 16 in state".
+
+`build_final_overview_messages` now carries a **MEASURED FACTS** block built by
+`_measured_facts` — card verdicts + retention buckets, mechanism/taboo naming,
+and verbatim n-gram self-repetition — and the system prompt requires the prose
+to agree with it. The deterministic sentence still replaces `memory_fidelity` on
+the side; this adds the grounding the narrative fields were missing rather than
+taking their prose away.
+
+`_verbatim_repetition` is the new measurement there. On one run it returned
+**2 of 46 replies (4.3%)** repeating an 8-gram, against the judge's "habitual"
+and "turns 4, 9, and 10" framing.
+
+### Worked example (correcting a judge in both directions)
+
+A rolling overview claimed the ember-stone and ring-glass were "absent by the
+end" while the unlit status and the seal-rigging revelation were retained.
+`verify_memory_claims.py` on the same run: the ember-stone was
+`confirmed_present` (`in_state` from turn 8 to the end, quoted from
+`events.json` and `knowledge.json`) — **the judge was wrong**; ring-glass was
+present *only* in `subjects_schema.json` and in no state file,
+`confirmed_absent` with ledger class `write_side_gap` — **the judge was right
+about the fact and wrong about the cause**, since the note was narrated once and
+never recorded, and no note in the run ever left state.
+
+
 ## Workflow
 
 ### Step 1: Parent quick triage
@@ -312,6 +585,30 @@ Before re-launching after a mid-run stop:
 3. Remove any temporary tasks from the launch script (e.g. parallel quantization jobs).
 4. Re-launch via `gpu-quiesce`.
 
+### Note lifecycle ledger (`note_ledger.py`)
+
+Per-turn derived ledger (`benchmarks/note_ledger.py`, written beside `result.json`
+as `note_ledger.json`). For every note in the spreadsheet: `offered`/`planted`/
+`planted_turn`, `recall_due`, and turn lists for `in_prose` / `in_state` /
+`in_context` / `in_input`, plus a classification:
+
+| classification | meaning |
+|---|---|
+| `reached_state_and_prose` | fully retained |
+| `offered_but_never_echoed` | in the guide's own turns, never in a reply |
+| `state_retained_narration_ceased` | DSS holds it, writer stopped mentioning it |
+| `write_side_gap` | narrated, never recorded |
+| `never_introduced` | nowhere |
+
+Pass criteria:
+- `notes_total` equals the spreadsheet's note count (94 on shounen_twins)
+- `notes_planted` matches the reconstructed set from `planted_now`
+- Term sets use the note's full `needle` + `needle_syns` — an ad-hoc single-term
+  probe silently reclassifies notes (n88 read as a write-side gap until its
+  declared synonyms were used). This is the probe-vs-declaration trap.
+- `in_input` must be consulted before calling a note "never introduced": a needle
+  present in the guide's turns but absent from replies is a writer omission
+
 ## Temporary Checks
 
 Ephemeral, run-specific checks tied to what a particular run is testing. Unlike the
@@ -375,22 +672,6 @@ The bulk-stamp fix removed a per-turn O(story length) docstore persist storm
 (`summarization done in Xs` in the log) that the DSS phase's non-LLM share is
 back to a small fraction — and that `Updated metadata for N nodes` lines no
 longer number in the dozens per turn.
-
-### Offscreen events (renamed from PastEvents)
-
-The `events.past` field is now `events.offscreen`. Verify:
-
-- **`events.offscreen` key present** in `events.json` (not `events.past`).
-- **Offscreen entries appear** — at least 1 entry by mid-run (backstory
-  events from late-introduced characters, timeskips).
-- **Offscreen nodes in entity graph** — `offscreen:` prefix nodes exist.
-
-### Beat nodes in entity graph
-
-Beats were previously absent from the entity graph. Verify:
-
-- **`beat:` nodes** — at least 1 beat node in `entity_graph.json` by turn 5+.
-- **Beat count correlates** — graph beat nodes ≈ `events.beats` entry count.
 
 ### Polymorphic target_type
 
@@ -590,6 +871,15 @@ between a proposed and an existing name), merged mechanically under the canonica
 - Zero write gaps and zero retrieval-only gaps at every checkpoint; by-type retention 1.00
 - The needle matcher in this scorer is still literal, so the echo number is a lower bound
 
+### Scene-stable prefix and Prefix-C delta (seed 705 A/B)
+
+- `measure_scene_split.py` --label "arm B" reads the real writer requests from the router db
+- 'Start:' in head / not 'Now:' / 'Now:' is the last history pair → 4/4
+- within-scene byte-identical heads: freeze arm 12/19, control 0/19
+- head divergence confined to `### Scene Focus` / `### Current Scene`; never in subject blocks
+- mid-scene entry produces a `CONTEXT FOR THIS TURN` block and never reaches the frozen head
+- `tests/selftest_context_delta.py` 15/15 (hermetic, no run data needed)
+
 ## Lessons Learned
 
 1. **Check the most recent run directory**. Don't assume what you have in memory is the actual latest run - always do a quick check on the actual run directories first. Hashes aren't sorted either.
@@ -614,4 +904,30 @@ between a proposed and an existing name), merged mechanically under the canonica
    the metric the contract names (`missed`) as the verdict.
 10. **Replays are only valid same-session.** The same fixture replayed on a different server
    session moved both A/B arms by ~2 named points, which fabricated a +31% effect. Always re-run
+   the control on the session you are testing in.10. **Replays are only valid same-session.** The same fixture replayed on a different server
+   session moved both A/B arms by ~2 named points, which fabricated a +31% effect. Always re-run
    the control on the session you are testing in.
+11. **Cloud-side A/B at n<=4 is noise; the soak is the instrument.** The same guide-side A/B read
+   0.33/0.67/0.00, then 0.33/0.00/0.00, then 0.00/0.00/0.25 across three passes, with 429s landing
+   mid-arm. Interleave the arms (and reverse the order each round) so a rate-limit burst cannot
+   masquerade as a variant effect — but do not treat a null at that n as proof either. A soak with
+   per-turn `planted_now` settled it in one run.
+12. **Match the judge window before comparing scores.** Two runs of 29 and 32 turns judged every 5
+   have 4 and 6 records, and the later records were the worse ones: the truncated run looked 0.45
+   points "lower" purely from window length. Compare the same turn range, and report the category
+   breakdown (`facts`/`notes`/`beats`/`claims`) — tonight's gap was entirely `claims` (a repeated
+   contradicted claim costing a 1.5 penalty) with `facts` at 1.00.
+
+### Guide-side note planting (s627/s618) — closed as prompt-channel dead end
+
+The one instrument-matched test of delivering the plan's note content to the guide (`_plan_view`
+dropped the `recalled` field the plan prompt asks for). Rendering it shifted *which* notes were
+planted without moving the rate: 4 of 19 in both arms, and the treated run was slower (29 vs 32
+turns in the same wall-clock). Pass criteria below, for the next person who thinks this is a
+wording problem:
+
+- The guide plants ~4 of 19 scheduled notes; the to-plant tier accounts for 1 plant in 32 turns and
+  the outstanding tier for 0 of 32
+- The notes it does plant are the ones its spontaneous prose already contains (setting-derived
+  needles: ember-stone, ash, Basalt Maze); offered-tier-only notes are never planted
+- Turn 0 planted n01/n02/n03 with zero notes offered in any tier

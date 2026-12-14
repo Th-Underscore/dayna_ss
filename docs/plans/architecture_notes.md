@@ -178,22 +178,39 @@ live `{{ value }}` suffix, not the ambient stream.
 (bounded miss, single snapshot, no history-render surgery). Trailing + accumulate is dominated
 (worst cache of the three, no quality advantage) and dropped.
 
+**Stage 1 (scene-stable prefix) — SHIPPED 2026-12-08, validated by A/B on seed 705.** A is the
+rendered head cached per scene key (`freeze_scene_prefix`, default off); `stability: scene|turn`
+decides A vs the `SCENE FOCUS` tail and `placement` decides where it renders (head / tail /
+`inline` as a history pair). Findings worth keeping:
+
+- **The frozen head held, and the divergence is where it belongs.** 12/19 within-scene pairs were
+  byte-identical in the freeze arm (never in the control); the 7 that differed alternated cleanly
+  with scene-boundary rebuilds. Divergence lives entirely in `### Scene Focus` / `### Current
+  Scene` — never inside the subject blocks.
+- **`context.txt` is the wrong instrument.** whole-string comparison counts B/C growth as head
+  churn. The freeze must be measured as the LCP between consecutive *writer requests* in
+  oaiproxy, or against `_get_context_number` in the run.
+- **Scene-stability is not automatic.** the head is frozen, so a mid-scene relevance shift is
+  invisible to the writer until the next scene — which is the whole reason C exists.
+- **Effect size is real but small on this workload:** the head churn the freeze removes is ~8%
+  (85.2%→92.0% LCP), so the win is concentrated on already-cheap non-scene turns. It is
+  objectively nonnegative, so it stays, behind its flag.
+
 1. ~~C semantics: replace vs accumulate~~ — **resolved by decision 0**: accumulate-deltas,
-   interleaved. The delta computation (diff vs the previous checkpoint) is the load-bearing new
-   logic and needs a hermetic test.
-2. **What triggers a C block:** relevance-delta vs state-diff (entry changed since scene start).
-   State-diff is precise; relevance-delta matches what the renderer already computes. Likely both:
-   changed entries ∪ newly-relevant entries, score-graded, capped.
-3. **Writer freshness for `now`:** C carries the updated `now` block each turn; the raw pairs in B
-   carry the live moment. Matches the async doc's option 1 ("last confirmed" + history as
-   current-moment source).
-4. **Template mechanics:** a `stability: scene | turn` flag per `_context_order` entry (data, not
-   code) drives which sections render into A vs C; A's rendered string is cached per scene key
-   (same key as the sticky lock). `format_templates.json` restructuring follows from this flag —
-   no second template set needed. Path-marker contract is per-line and survives the split.
+   interleaved.
+2. ~~What triggers a C block~~ — **shipped as relevance-delta**: `_context_delta` diffs the live
+   relevance set against the checkpoint recorded when the scene's head was frozen
+   (`_SCENE_DELTA_BASE`), one-directional and append-only. State-diff and score-grading remain
+   open as refinements.
+3. **Writer freshness for `now`:** `current_scene` renders `what`+`start` into the frozen head;
+   `current_scene_now` renders `now` with `stability: turn` + `placement: inline`, so it lands as
+   a history pair immediately before the prompt — the highest-attention position, outside the head.
+   (`current_scene2`, which duplicated Start+Now at a second position, was deleted.)
+4. **Template mechanics:** `stability` per `_context_order` entry drives A vs C and `placement`
+   drives where a section renders. Path-marker contract is per-line and survives the split.
 5. **Duplicate visibility:** when an entity appears in A (roster line) and C (detail block), the
-   LLM sees it twice. Mitigation: C blocks carry a "latest" header convention; roster line stays
-   one line. Watch for confusion in the A/B smoke.
+   LLM sees it twice. Mitigation: C blocks carry a "new since the scene's context above" header;
+   roster line stays one line. Watch for confusion in the A/B smoke.
 
 ### 3.6 Validation plan
 
@@ -208,7 +225,13 @@ A/B smoke, same seed, current vs scene-stable:
 ### 3.7 Risks
 
 - **Staleness bugs:** a mid-scene relevance shift must surface in C or the writer misses the new
-  entity. The delta computation is the load-bearing new logic — test it hermetically.
+  entity. The delta computation (`_context_delta`) is covered hermetically by
+  `tests/selftest_context_delta.py` (15 checks, including the integration case that a mid-scene
+  entry renders a C block while the frozen head stays untouched).
+- **Two bugs the delta test caught, recorded because they were silent:** reading `self.last`
+  before the engine populates it records an empty checkpoint (every delta then misses), and
+  disambiguating a retrieval-context object by `isinstance(..., (list, tuple))` misfires on the
+  real class and returns nothing. Prefer one explicit contract over shape-sniffing.
 - **Expansion parity:** A is a cached rendered *string*, so the two-copy expansion invariant is
   untouched — but the C renderer must expand with the same machinery.
 - **KV pressure from variant tails:** writer (A+B+C_w+instr) and DSS streams (A+B+prompt_i) share
@@ -286,3 +309,90 @@ Two retractions, recorded so they are not re-litigated:
 2. **The "writer ignores ~80% of its context" framing was wrong** — see the `context_use` contract
    above. The measured consequence instead is that roster noise is the visible target, which is what
    the minting gate addresses.
+
+## 6. Guide-side planting: the same failure class as writer echo, one level up
+
+The benchmark's low note-adherence and memory_fidelity are *not* memory defects. R0 established the
+read/write sides are clean (retention 1.00 of echoed needles, zero write gaps, zero retrieval gaps),
+so the limit is upstream: how much planted material reaches a reply. §5 covers the writer side.
+This section covers the guide, where the leakage is larger — the guide plants ~4 of 19 scheduled
+notes, and the writer can only echo what the guide wrote.
+
+The mechanism, measured on s627 (control) and s618 (the one instrument-matched test):
+
+- **The guide plants spontaneously, from its own prose, not from the offered tiers.** Turn 0 planted
+  n01/n02/n03 with *zero* notes offered in any tier. The to-plant tier delivered 1 plant in 32 turns;
+  the outstanding tier delivered 0 of 32. The set it plants is determined by which needles its
+  spontaneous prose happens to contain — n01/n03/n48 are setting-derived (the guide writes "ember-
+  stone" and "ash" without being told), and notes reachable only through the offered tiers are the
+  ones that never get planted.
+- **`_plan_view` drops `recalled`** — the plan prompt asks for verbatim outline detail
+  ("concrete details pulled from the outline to work in here") and `build_plan_messages` reads it
+  back, but the view rendered for the guide carries only the action plus bare note ids, so the guide
+  is asked to plant content it was never given. Verified a real defect against every oaiproxy
+  capture; not the bottleneck.
+- **The one instrument-matched test of fixing it (s618) returned null.** Rendering `recalled` inline
+  shifted *which* notes were planted (n04/n21/n48 -> n09/n33/n38) without moving the rate: 4 of 19 in
+  both arms, and s618 was slower in the same wall-clock (29 turns vs 32). So the channel is delivered
+  and unread. Reverted, per the validate-then-commit rule.
+
+`benchmarks/guide_replay.py` replays a captured guide request with plan-view variants
+(`baseline`/`recalled`/`inline`), fixtures under `benchmarks/fixtures/guide_replay/`, guide requests
+visible in the `:5007` oaiproxy db (`/home/theunderscore/model_router.db`). **Cloud-side replay on
+this guide is rate-limit noisy at n<=4** — three passes of the same A/B read 0.33/0.67/0.00,
+0.33/0.00/0.00, and 0.00/0.00/0.25. Soaks with per-turn `planted_now` are the only instrument that
+separated signal from noise this session.
+
+Consequences, in order:
+1. Prompt-channel work on the guide is closed. Wording, tiering, and plan-view delivery were each
+   tested and none moved planting.
+2. Score comparisons between runs of different lengths are invalid. s618's lower mean (2.38 vs 2.83)
+   was a truncated judge window (4 records vs 6, and s627's own tail was its worst), not a
+   regression. Both runs decay on the *claims* axis, not memory: `facts` is 1.00.
+3. The real headroom is the guide's spontaneous prose — same class as writer echo, and the
+   instruction-strength lever from §5 is the only thing that has ever moved it.
+
+## Note lifecycle ledger (Tier 1)
+
+`benchmarks/note_ledger.py` writes `note_ledger.json` per turn: for every
+spreadsheet note, `offered` / `planted` / `planted_turn` / `recall_due` and turn
+lists for `in_prose` / `in_state` / `in_context` / `in_input`, plus a disjoint
+classification (`reached_state_and_prose`, `offered_but_never_echoed`,
+`state_retained_narration_ceased`, `write_side_gap`, `never_introduced`).
+
+Tier 1 is derived only — no LLM call, no prompt change, and no assertion is taken
+from the guide or the judge. `notes_offered` previously lived in memory and died
+with the run, so "was this note ever offered?" could not be answered after the
+fact; the ledger persists it.
+
+Measured on `shounen_adventure__9f35ce03` (86 turns, 22 of 94 notes planted):
+15 `reached_state_and_prose`, 4 `offered_but_never_echoed`, 2
+`state_retained_narration_ceased`, 1 `write_side_gap`. The earlier claim-verification
+pass had read n88 as a write-side gap and called three notes "never introduced";
+the full declared term sets plus `in_input` corrected both.
+
+Tier 1 also settles what Prefix C (Wave 2 Stage 2) is for. Measured on
+`s621`/seed-100 soaks, the C delta fires rarely because entities usually enter the
+relevance set *on* a scene turn, which the head rebuild already covers. That rarity
+is the mechanism working, not a failure — and it is why Stage 2 is validated as
+correctness insurance rather than a recall/speed win. Its real significance is as a
+prerequisite for async DSS: a background state write must be able to reach the
+writer without un-freezing Prefix A, and the C delta is the only path that does
+that. Under synchronous DSS the delta firing at all is unexpected; under async DSS
+it becomes the load-bearing mechanism.
+
+Tier 2 (beat_attribution.py, selftest 40/40) asks the guide which beat each planted
+note landed in, on the same `plan_every` cadence and the same fail-open shape as
+`_maybe_replan`. It is the one place the harness stores a model assertion about
+narrative state, so both guards are structural: invented note/beat ids are dropped
+rather than stored, and the result is written to its own file tagged
+`source: guide_model_assertion` -- never merged into the spreadsheet or the derived
+ledger, so a conflict between what the model said and what the artifacts show stays
+visible instead of being resolved in the model's favour. The candidate beat list is
+windowed to +/-12 turns around the planted notes, which halved the prompt and drops
+beats the run has not reached.
+
+Not yet validated live (no smoke run): the parse path is hermetic, but whether the
+guide's mapping agrees with the derived classification at all is unmeasured.
+
+---

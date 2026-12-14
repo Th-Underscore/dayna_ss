@@ -1,5 +1,6 @@
 __pycache__
 .git
+.pi
 test.py
 user_data/history
 benchmarks/runs

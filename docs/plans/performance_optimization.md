@@ -328,5 +328,24 @@ The override values are rendered first, then merged into the LLM's response (ove
 
 ## 11. Open perf items found in the s610 timing analysis
 
-- **Duplicate retrieval per turn** (~10–15s): `generate_instr_prompt` builds the retrieval context, then `summarize_latest_state` → `prepare_context` builds it again. Cheap to dedupe, but it changes freshness semantics (which context the DSS acts on) — decide before batching into the prefix re-architecture.
+- ~~**Duplicate retrieval per turn**~~ **CLOSED — does not exist.** The re-entrancy guard at `context_engine.py:307` (`if not self.last.history_length is None: return custom_state`) makes the second `prepare_context` return immediately after `get_retrieval_context`, before the retrieve/format pass. Measured on s116: 36 `prepare_context` prints over 18 turns = exactly two per turn, and the second is a no-op. The doc's ~10–15s figure is stale. The only work the second call still does is `get_retrieval_context`'s setup (history-path derivation, schema/config reads) — not measured, but bounded and not a retrieval.
 - **Non-LLM per-turn work stays the percentile to watch**: the s610 attribution showed the DSS phase at ~half non-LLM before the bulk stamping. Whatever remains is the new baseline to re-measure on the next run.
+
+## 12. Append-only chronicle fields (s116) — increments 1-2 shipped, 3 deferred
+
+**Measured (s116, Qwen4, 101 turns).** Three `list[str]` chronicle fields absorb narrative instead of storing stable facts:
+
+| field | turn 10 | turn 100 | growth |
+|---|---|---|---|
+| `Element.events` | 27 items / 4,357 ch | 335 items / 128,629 ch | 29.6x |
+| `Element.traits` | 5,046 ch | 39,705 ch | 7.9x |
+| `relationships[].events` | 7,616 ch | 45,690 ch | 6.0x |
+| `Character.milestones` (control) | 7 / 1,819 ch | 10 / 2,919 ch | 1.6x |
+
+The mechanism is not a missing cap. `_resolve_path_keys` (`parsing.py:245-252`) gives a list exactly two verbs — edit index N, or append at index `len` — so every turn's re-narration becomes a new item, while a keyed field must be addressed by a stable key. The control field proves it: `Character.milestones` is *also* a list (of dataclasses) but is addressed by a coarse semantic unit, so it stays near 10.
+
+The per-entity content is also **redundant with the archive**: a distinctive fragment of the `Ember` entry's event list appears in **16** scene strings. The archive already owns per-message chronology; the element was re-narrating the story one sentence at a time.
+
+**Increment 1+2 (shipped, `fcc7b5ad`):** `traits` and `events` converted from `list[str]` to `dict[str, str]` on Character, Element, CharacterRelationship, CharacterGroupStatus, GroupCharacterInfo and Group (both schema files, `script(chronicle_to_keyed.py)`), plus a `KEYED FIELDS` rule appended to all 10 `branch_update` templates stating that a restated fact must be replaced against its existing key, never minted under a variant key. Non-empty list/dict mismatches are logged and left as-is by `_coerce_value_to_schema_type`, so existing on-disk data survives without a migration — the stale lists persist until the LLM rewrites the field. Render verified against the real fixture: keyed `traits` and keyed `group_status.events` both render, no raw-JSON fallback.
+
+**Increment 3 (deferred — do not build until R10 is settled).** The systemic fix is to stop storing per-entity chronology at all and derive it at retrieval time: the entity keeps a bounded set of stable facts, and "what happened to this entity" is answered by resolving the entity's mentions through the message index into the scenes that already exist. That composes with R10's anchor resolution and the scene-keyed chunk stamping (`9687866c`), and it removes a redundant write path rather than guarding one. It stays behind R10 because deriving chronology requires the archive hops to be trustworthy first.
