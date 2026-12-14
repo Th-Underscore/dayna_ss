@@ -1120,6 +1120,8 @@
         "attributes": "dict[str, Attribute]",
         "properties": "dict[str, str]",
         "relationships": "dict[str, ElementRelationships]",
+        "owned_by": "dict[str, Ownership]",
+        "held_by": "dict[str, Ownership]",
         "events": "dict[str, str]",
         "importance": "Importance"
       },
@@ -1139,6 +1141,23 @@
             "bidirectional": false,
             "relationship_definition": "ElementRelationships"
           },
+          "owned_by": {
+            "target_type": [
+              "character",
+              "group"
+            ],
+            "bidirectional": false,
+            "relationship_definition": "Ownership"
+          },
+          "held_by": {
+            "target_type": [
+              "character",
+              "group",
+              "element"
+            ],
+            "bidirectional": false,
+            "relationship_definition": "Ownership"
+          },
           "events": {
             "target_type": [
               "offscreen",
@@ -1154,7 +1173,9 @@
           "text",
           "relationship"
         ],
-        "aliases_placeholder": "Alternative names or titles for this element (a nickname, designation, or handle referring to this same entity). A genuine alias names THIS entry only. It is NOT the name of a different, separately-tracked entity; if a term names another entry in the roster, do not list it here — it belongs on that entity's own entry."
+        "aliases_placeholder": "Alternative names or titles for this element (a nickname, designation, or handle referring to this same entity). A genuine alias names THIS entry only. It is NOT the name of a different, separately-tracked entity; if a term names another entry in the roster, do not list it here — it belongs on that entity's own entry.",
+        "owned_by_placeholder": "TITLE: who this item BELONGS to, keyed by that party's roster name. Covers property in the asset sense — land, estates, homes, virtual accounts, a sword that is someone's by right — and is independent of who currently holds it. Empty for an unclaimed or abandoned thing. Enter an entry the moment ownership is actually asserted in the story, not by speculation.",
+        "held_by_placeholder": "CUSTODY: who currently HAS this item, keyed by that party's roster name. Use it for carried, wielded, worn, packed, stored, or contained things, and for containers holding contents. This is the volatile field — it changes per scene; owned_by does not. Empty when the item's current whereabouts are unknown."
       },
       "triggers": {
         "on_new_scene": [
@@ -1175,6 +1196,28 @@
       "defaults": {
         "relation_placeholder": "A single term describing the relationship between this element and another element or character (e.g., 'contains', 'located_in', 'wields', 'guarded_by').",
         "status_placeholder": "The current state of this relationship (e.g., 'active', 'broken', 'temporary')."
+      }
+    },
+    "Ownership": {
+      "type": "dataclass",
+      "fields": {
+        "relation": "str",
+        "note": "str",
+        "importance": "Importance"
+      },
+      "defaults": {
+        "relation_placeholder": "The nature of this party's tie to the item. TITLE axis (owned_by): 'owned' (present owner), 'inherited' (came down to this party through family or succession), 'communal' (held by a group collectively rather than a person). CUSTODY axis (held_by): 'held' (simply has it now), 'borrowed' (the party took it with permission), 'lent' (the party's own item that another party currently carries), 'stolen' (taken without permission), 'lost' (the party owned it but no longer has it). Never write the same relation on both fields for the same party unless the tie genuinely changed.",
+        "relation_options": [
+          "owned",
+          "inherited",
+          "communal",
+          "borrowed",
+          "lent",
+          "held",
+          "stolen",
+          "lost"
+        ],
+        "note_placeholder": "Optional one-line provenance that is not captured by the relation — who it was borrowed from, when title passed, what was promised in exchange. Null if the relation is self-explanatory."
       }
     },
     "ElementMap": {
@@ -1210,6 +1253,25 @@
             "target_type": "character",
             "bidirectional": false,
             "relationship_definition": "ElementRelationships",
+            "traversal_direction": "both"
+          },
+          "owned_by": {
+            "target_type": [
+              "character",
+              "group"
+            ],
+            "bidirectional": false,
+            "relationship_definition": "Ownership",
+            "traversal_direction": "both"
+          },
+          "held_by": {
+            "target_type": [
+              "character",
+              "group",
+              "element"
+            ],
+            "bidirectional": false,
+            "relationship_definition": "Ownership",
             "traversal_direction": "both"
           },
           "events": {
