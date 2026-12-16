@@ -1,10 +1,12 @@
 """StoryEvent.setpieces + the cast_map filter rename.
 
-setpieces mirrors participants exactly (dict[str, EventParticipant] targeting
-elements), pre-filled at scene archival from current_scene.now.who.elements so
-the reference is captured while the scene's element cast is known. The
-`participants` Jinja filter was renamed `cast_map` because it is generic over
-the cast slice; the old name is gone by design.
+setpieces targets elements and is pre-filled at scene archival from
+current_scene.now.who.elements so the reference is captured while the scene's
+element cast is known. It uses its own EventSetpiece struct, NOT EventParticipant,
+because `present` asks a question with a real answer for people and groups and none at
+all for props -- a prop is present whenever it is listed. The `participants` Jinja filter
+was renamed `cast_map` because it is generic over the cast slice; the old name is gone by
+design.
 """
 import json
 import sys
@@ -48,13 +50,18 @@ for path in (SCENEAGG, NOSCHEMA):
     d = d.get("definitions", d)
     se = d.get("StoryEvent", {})
     tag = path.name[:22]
-    check(se.get("fields", {}).get("setpieces") == "dict[str, EventParticipant]",
-          f"{tag}: setpieces is dict[str, EventParticipant]")
+    check(se.get("fields", {}).get("setpieces") == "dict[str, EventSetpiece]",
+          f"{tag}: setpieces is dict[str, EventSetpiece]")
+    check(se.get("fields", {}).get("participants") == "dict[str, EventParticipant]",
+          f"{tag}: participants stays dict[str, EventParticipant]")
+    check("present" in d.get("EventParticipant", {}).get("fields", {})
+          and "present" not in d.get("EventSetpiece", {}).get("fields", {}),
+          f"{tag}: present is participants-only")
     rf = se.get("defaults", {}).get("relationship_format", {})
     check(rf.get("setpieces", {}).get("target_type") == "element",
           f"{tag}: setpieces target_type is element")
-    check(rf.get("setpieces", {}).get("relationship_definition") == "EventParticipant",
-          f"{tag}: setpieces reuses EventParticipant")
+    check(rf.get("setpieces", {}).get("relationship_definition") == "EventSetpiece",
+          f"{tag}: setpieces points at EventSetpiece")
     check("participants" in rf and "setpieces" in rf,
           f"{tag}: participants preserved alongside setpieces")
     check(s.count if False else "setpieces_placeholder" in path.read_text(encoding="utf-8"),
@@ -98,7 +105,8 @@ full = {"title": "T", "formal_name": "N/A", "aliases": [],
         "start": {"date": "1", "time": "t", "specific_time": "s", "_message_node": "1"},
         "end": {"date": "1", "time": "t", "specific_time": "s", "_message_node": "2"},
         "summary": "s", "catalyst": "c", "outcome": "o",
-        "participants": {"Kira": {"importance": {"score": 80, "reason": "r", "faction": "positive"}}},
+        "participants": {"Kira": {"importance": {"score": 80, "reason": "r", "faction": "positive"},
+                        "present": True}},
         "importance": {"score": 60, "reason": "r", "faction": "neutral"}, "learned": {}}
 with_sp = dict(full, setpieces={"Slate": {"importance": {"score": 70, "reason": "r", "faction": "neutral"}}})
 check(not sp.validate_data(with_sp, "StoryEvent"), "a StoryEvent with setpieces validates")

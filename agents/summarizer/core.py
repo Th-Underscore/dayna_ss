@@ -279,7 +279,7 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
         self.log_activity("Retrieval Mode", f"Switched to {mode} mode", "info")
         print(f"{_HILITE}Retrieval mode set to: {mode}{_RESET}")
 
-    def save_message_chunks(self, message: str, index: int, current_timestamp: str, path: Path | None = None, do_determine_speakers: bool = True) -> None:
+    def save_message_chunks(self, message: str, index: int, current_timestamp: str, path: Path | None = None, do_determine_speakers: bool = True, exchange: str | None = None) -> None:
         """Save message chunks to the history path with timestamp."""
         print(f"{_BOLD}save_message_chunks{_RESET} Path: {path}, Index: {index}, Timestamp: {current_timestamp}")
         if not path:
@@ -298,18 +298,19 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
                 raise TypeError(f"Expected StoryContextRetriever, got {type(context_retriever)}")
 
             chunker = context_retriever.chunker
-            chunks = chunker.process_message(message, index, current_timestamp, do_determine_speakers=do_determine_speakers)
+            chunks = chunker.process_message(message, index, current_timestamp, do_determine_speakers=do_determine_speakers, exchange=exchange)
             print(f"{_SUCCESS}Stored {len(chunks)} message chunks for index {index}{_RESET}")
         except Exception as e:
             print(f"{_ERROR}Error processing message chunks for index {index}: {str(e)}{_RESET}")
             traceback.print_exc()
 
-    def update_previous_message_speakers(self, current_message_idx: int) -> bool:
+    def update_previous_message_speakers(self, current_message_idx: int, exchange: str | None = None) -> bool:
         """Update speakers for the previous message (current_message_idx - 1) using current state.
 
         Args:
             current_message_idx: The current message index (e.g., from output). The previous message index
                 is calculated as current_message_idx - 1.
+            exchange: The latest exchange rendered by the engine, forwarded to the speaker-ID prompt.
 
         Returns:
             bool: True if update succeeded, False otherwise.
@@ -327,7 +328,7 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
                 raise TypeError(f"Expected StoryContextRetriever, got {type(context_retriever)}")
 
             chunker = context_retriever.chunker
-            success = chunker.update_message_speakers(previous_idx)
+            success = chunker.update_message_speakers(previous_idx, exchange)
             if success:
                 print(f"{_SUCCESS}Updated speakers for previous message index {previous_idx}{_RESET}")
             else:
@@ -766,8 +767,12 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
             output = strip_thinking(output)
 
             custom_state = copy.deepcopy(custom_state_ref)
+            # offset is the number of complete exchanges BEFORE this one, so the rendered
+            # indices match the message indices the chunker stamps -- len(history) counts the
+            # current exchange itself and would stamp two too high.
+            exchange_text = self.format_dialogue(state, [[user_input, output]], len(history) - 1)
             custom_state["history"]["internal"].append(
-                [f"What was the very last exchange?", f"{self.format_dialogue(state, [[user_input, output]], len(history))}"]
+                [f"What was the very last exchange?", exchange_text]
             )
 
             events_data = (
@@ -851,8 +856,8 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
             # deferred for the user message exactly as production does it. Idempotent per
             # message_idx, so the production calls overwrite rather than duplicate.
             self.save_message_chunks(user_input, message_idx - 1, current_timestamp_str, do_determine_speakers=False)
-            self.save_message_chunks(output, message_idx, current_timestamp_str)
-            self.update_previous_message_speakers(message_idx)
+            self.save_message_chunks(output, message_idx, current_timestamp_str, exchange=exchange_text)
+            self.update_previous_message_speakers(message_idx, exchange_text)
 
             self._update_chunk_scene_event_metadata(processed_subjects_data)
 
@@ -972,9 +977,9 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
             if exchange[0]:
                 i += 1
                 if exchange[0] != "<|BEGIN-VISIBLE-CHAT|>":
-                    messages.append(f" {offset * 2 + i} {name1}: {exchange[0]}")
+                    messages.append(f"§{offset * 2 + i}§ {name1}: {exchange[0]}")
             if exchange[1]:
                 i += 1
-                messages.append(f" {offset * 2 + i} {name2}: {exchange[1]}")
+                messages.append(f"§{offset * 2 + i}§ {name2}: {exchange[1]}")
         return "\n\n".join(messages)
 

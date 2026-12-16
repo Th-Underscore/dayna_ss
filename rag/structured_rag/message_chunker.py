@@ -63,6 +63,36 @@ class MessageChunker:
     _spacy_model_downloaded = False
     _initialized = False
     _warning_suppressed = False
+    _nltk_private_ready = False
+
+    @classmethod
+    def _ensure_nltk_data(cls):
+        """Ensure punkt/punkt_tab are installed, or chunking loses every sentence boundary.
+
+        nltk 3.10 refuses to load resources from a directory another account could write to,
+        judging "private" from the filesytem's ownership and mode. This mount reports every
+        file as foreign-owned with mode 0777 and ignores chmod, so no repository directory
+        can satisfy that check and downloading into one is refused outright. nltk's own
+        default search roots are private and already carry the corpora, so nothing here
+        augments the search path -- doing so only produces a refusal warning per lookup.
+        A download is attempted when the default roots lack a package, and its failure is
+        swallowed so chunking degrades to a single chunk rather than raising.
+        """
+        if cls._nltk_private_ready:
+            return
+
+        nltk_mod = nltk if nltk is not None else get_imported_attribute("nltk")
+
+        for package in ("punkt", "punkt_tab"):
+            try:
+                nltk_mod.data.find(f"tokenizers/{package}/english")
+            except LookupError:
+                try:
+                    nltk_mod.download(package, quiet=True)
+                except Exception:
+                    pass
+
+        cls._nltk_private_ready = True
 
     @classmethod
     def _init_shared_resources(cls):
@@ -88,10 +118,7 @@ class MessageChunker:
 
         # Download NLTK data and load model once
         if not cls._nltk_downloaded:
-            nltk_data_path = Path("user_data/nltk_data")
-            nltk.data.path.append(nltk_data_path.resolve())
-            nltk.download("punkt", download_dir=nltk_data_path, quiet=True)
-            nltk.download("punkt_tab", download_dir=nltk_data_path, quiet=True)
+            cls._ensure_nltk_data()
             cls._nltk_downloaded = True
 
         if cls._embed_model is None:
@@ -252,7 +279,8 @@ class MessageChunker:
                 found_entities.add(entity_name)
         return list(found_entities)
 
-    def _determine_speakers(self, paragraph_text: str) -> list[str]:
+    def _determine_speakers(self, paragraph_text: str,
+                            exchange: str | None = None) -> list[str]:
         """Determine speakers from text using LLM (primary) with regex "Name:" as quick pre-filter."""
         speakers = set()
         doc = self.nlp(paragraph_text)
@@ -284,21 +312,30 @@ class MessageChunker:
                         speakers.add(name)
                         break  # Found speaker for this line by "Name:" pattern
 
+        # The caller hands over the latest exchange already rendered by the engine's own
+        # formatter, so it carries speaker names and absolute message indices. Those markers are
+        # the whole fix: the model reads " 3 Soren Hakari:" and knows who is talking, so nothing
+        # about person or slot has to be asserted in the prompt. Empty means the caller had no
+        # rendered exchange to give -- the prompt degrades to analysing the paragraph alone.
+        exchange_block = f"\n\n### Latest exchange\n\n{exchange}\n\n---\n" if exchange else ""
         # Use LLM for speaker extraction if enabled (more accurate than regex/spaCy)
         # TODO: Make configurable via UI toggle
         if self.use_llm_for_speakers and self.summarizer:
             try:
-                prompt = f'''Analyze the following text in context and identify the names of the character(s) who are speaking.
+                prompt = f'''Analyze the following text and identify the names of the character(s) who are speaking.
 
 Respond with a JSON array of character names:
 ["Character1", "Character2", ...]
 
-Text:
+{exchange_block}
+Text to analyze:
 ```
 {paragraph_text}
 ```
 
-Do not include generic terms like "you", "someone", "they". Only include characters that are explicitly or implicitly mentioned as speaking. Do not include characters who are only being addressed but not speaking.'''
+Do not include generic terms like "you", "someone", "they". Only include characters that are explicitly or implicitly mentioned as speaking. Do not include characters who are only being addressed but not speaking.
+
+Return an empty array `[]` if none.'''
                 response_text, _ = self.summarizer.generate_with_sse(prompt, self.summarizer.last.custom_state, "determine_speakers", "speakers_llm", None)
                 if response_text:
                     try:
@@ -458,7 +495,7 @@ Do not include generic terms like "you", "someone", "they". Only include charact
 
         return tagged_text
 
-    def chunk_message(self, message: str, message_idx: int, current_timestamp: str, do_determine_speakers: bool = True) -> list:
+    def chunk_message(self, message: str, message_idx: int, current_timestamp: str, do_determine_speakers: bool = True, exchange: str | None = None) -> list:
         """Split message into chunks at different granularities, enrich with metadata."""
         chunks = []
 
@@ -483,7 +520,7 @@ Do not include generic terms like "you", "someone", "they". Only include charact
             sentences = nltk.sent_tokenize(paragraph)
 
             if do_determine_speakers:
-                paragraph_speakers = self._determine_speakers(paragraph)
+                paragraph_speakers = self._determine_speakers(paragraph, exchange)
             else:
                 paragraph_speakers = []  # Unknown; caller should treat empty as unknown
 
@@ -634,17 +671,17 @@ Do not include generic terms like "you", "someone", "they". Only include charact
             self.index.storage_context.persist(persist_dir=str(persist_dir or self.storage_dir))
         return len(touched)
 
-    def process_message(self, message: str, message_idx: int, current_timestamp: str, do_determine_speakers: bool = True) -> list:
+    def process_message(self, message: str, message_idx: int, current_timestamp: str, do_determine_speakers: bool = True, exchange: str | None = None) -> list:
         """Process and store a new message. Overwrites existing chunks if message_idx exists."""
         # Delete existing chunks for this message if any
         self.delete_message_chunks(message_idx)
 
         # Create and store new chunks
-        chunks = self.chunk_message(message, message_idx, current_timestamp, do_determine_speakers=do_determine_speakers)
+        chunks = self.chunk_message(message, message_idx, current_timestamp, do_determine_speakers=do_determine_speakers, exchange=exchange)
         self.store_chunks(chunks)
         return chunks
 
-    def update_message_speakers(self, message_idx: int) -> bool:
+    def update_message_speakers(self, message_idx: int, exchange: str | None = None) -> bool:
         """Update speakers for existing chunks of a message using current state.
 
         Uses the current stored message text to re-determine speakers via LLM,
@@ -652,6 +689,8 @@ Do not include generic terms like "you", "someone", "they". Only include charact
 
         Args:
             message_idx: The message index to update speakers for.
+            exchange: The latest exchange already rendered by the engine, carrying speaker
+                names and absolute message indices for the speaker-ID prompt.
 
         Returns:
             bool: True if update succeeded, False otherwise.
@@ -696,7 +735,7 @@ Do not include generic terms like "you", "someone", "they". Only include charact
                 para_text = " ".join(para_sentences).strip()
 
                 if para_text:
-                    speakers = self._determine_speakers(para_text)
+                    speakers = self._determine_speakers(para_text, exchange)
 
                     # Update metadata for all chunks in this paragraph
                     for chunk in para_chunks:

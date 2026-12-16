@@ -83,6 +83,161 @@ base_state = {
 }
 
 
+def _start_node(entry: dict):
+    """Message number from an event entry's start TimePoint, or None if unreadable."""
+    start = entry.get("start")
+    if not isinstance(start, dict):
+        return None
+    node = start.get("_message_node")
+    if isinstance(node, int):
+        return node
+    text = str(node or "").strip()
+    if not text or text == "N/A":
+        return None
+    try:
+        return int(text.split("_")[0])
+    except ValueError:
+        return None
+
+
+def sorted_event_keys(container: dict) -> list[str]:
+    """Entry keys of an event container in true chronological order.
+
+    sorted_event_keys orders by the archive-stamped start._message_node rather than
+    dict insertion order, because a full-rewrite update reorders freely and every
+    downstream derivation (last scene, span ranges, cadence gates) would silently
+    invert. Entries missing a readable node sort last, keeping their relative order,
+    so a legacy or un-stamped entry degrades to unknown rather than to first.
+    """
+    if not isinstance(container, dict):
+        return []
+    keys = [k for k in container if not str(k).startswith("_") and isinstance(container.get(k), dict)]
+    stamped = [(k, _start_node(container[k])) for k in keys]
+    known = [t for t in stamped if t[1] is not None]
+    missing = [k for k, _ in (t for t in stamped if t[1] is None)]
+    known.sort(key=lambda t: t[1])
+    return [k for k, _ in known] + missing
+
+
+def compute_last_seen(events: dict, current_scene: dict, tail: int = 3) -> dict:
+    """Derived presence history per entity, computed at render time.
+
+    Two axes, deliberately separate:
+
+    - present_scenes: keys of scenes the entity ACTED in (participants[name].present is
+      True), most recent last, capped at `tail` entries. This is the only honest answer
+      to "where was this character", because EventParticipant records attendance, not
+      location -- a participant listed as absent is not in that scene's location.
+    - last_known: the most recent scene OR offscreen entry carrying any reference to the
+      entity regardless of participation, so an off-stage character who is being talked
+      about is not dropped the way a scenes-only scan drops them.
+
+    `start._message_node` ordering is authoritative (see sorted_event_keys); scenes_since
+    is count-minus-count against current_scene's _scene_number, using the unit ordinal the
+    archive stamps on each entry (node-order position for entries predating the stamp). It is
+    never a subtraction against a message node — that mixes two different scales and yields
+    a negative count on a long run.
+    """
+    events = events if isinstance(events, dict) else {}
+    current_scene = current_scene if isinstance(current_scene, dict) else {}
+    scene_number = current_scene.get("_scene_number")
+    scene_number = scene_number if isinstance(scene_number, int) else None
+
+    present_scenes: dict[str, list[str]] = {}
+    scene_numbers: dict[str, int] = {}
+    scenes = events.get("scenes")
+    if isinstance(scenes, dict):
+        for position, key in enumerate(sorted_event_keys(scenes), start=1):
+            entry = scenes[key]
+            node = _start_node(entry)
+            # The stamped ordinal is authoritative; a legacy entry falls back to its
+            # node-order position, which is the same count unless entries were removed.
+            ordinal = entry.get("_number") if isinstance(entry, dict) else None
+            scene_numbers[key] = ordinal if isinstance(ordinal, int) and ordinal > 0 else position
+            participants = entry.get("participants")
+            if not isinstance(participants, dict):
+                continue
+            for name, part in participants.items():
+                if isinstance(name, str) and isinstance(part, dict) and part.get("present") is True:
+                    present_scenes.setdefault(name, []).append(key)
+
+    # (node, ordinal) in scene order, so "how many scenes ago was this known" can be
+    # answered for an event that has no ordinal of its own (offscreen entries).
+    scene_order: list[tuple[int, int]] = []
+    for key in sorted_event_keys(scenes if isinstance(scenes, dict) else {}):
+        node = _start_node(scenes[key])
+        ordinal = scene_numbers.get(key)
+        if node is not None and ordinal is not None:
+            scene_order.append((node, ordinal))
+    scene_order.sort()
+
+    def _ordinal_at(node: int | None) -> int | None:
+        """Ordinal of the most recent scene starting at or before `node`."""
+        if node is None:
+            return None
+        found = None
+        for scene_node, ordinal in scene_order:
+            if scene_node <= node:
+                found = ordinal
+            else:
+                break
+        return found
+
+    known: dict[str, tuple[str, str, int]] = {}
+    for container_name in ("scenes", "offscreen"):
+        container = events.get(container_name)
+        if not isinstance(container, dict):
+            continue
+        for key in sorted_event_keys(container):
+            entry = container[key]
+            node = _start_node(entry)
+            participants = entry.get("participants")
+            if node is None or not isinstance(participants, dict):
+                continue
+            for name, part in participants.items():
+                if not isinstance(name, str) or not isinstance(part, dict):
+                    continue
+                prev = known.get(name)
+                if prev is None or node > prev[2]:
+                    known[name] = (key, container_name, node)
+
+    result: dict[str, dict] = {}
+    for name, scene_keys in present_scenes.items():
+        if not scene_keys:
+            continue
+        recent = scene_keys[-tail:]
+        ordinal = scene_numbers.get(recent[-1])
+        scenes_since = (
+            scene_number - ordinal
+            if (scene_number is not None and ordinal is not None and ordinal <= scene_number) else None
+        )
+        entry: dict = {"present_scenes": recent, "scenes_since": scenes_since}
+        if name in known:
+            entry["last_known"] = known[name][0]
+            entry["last_known_is"] = known[name][1]
+            entry["known_since"] = (
+                scene_number - ordinal
+                if (scene_number is not None
+                    and (ordinal := _ordinal_at(known[name][2])) is not None
+                    and ordinal <= scene_number) else None
+            )
+        result[name] = entry
+
+    for name, (key, container_name, node) in known.items():
+        if name in result:
+            continue
+        result[name] = {
+            "present_scenes": [],
+            "scenes_since": None,
+            "last_known": key,
+            "last_known_is": container_name,
+            "known_since": (
+                scene_number - node if (scene_number is not None and node is not None) else None
+            ),
+        }
+    return result
+
+
 def compute_stale_entities(
     events_scenes: dict,
     current_scene_who: dict,
@@ -409,6 +564,10 @@ class ContextEngineMixin:
             window=_demote_window,
         )
 
+        last_seen = compute_last_seen(
+            _events_for_stale or {}, retrieval_context.current_scene or {}
+        )
+
         for item in context_order:
             data_type = item.get("type")
             prompt = item.get("prompt", "")
@@ -447,10 +606,11 @@ class ContextEngineMixin:
                 # Speaker labels for the numbered message lines (even = name1,
                 # odd = name2), same mapping as the history and summaries blocks.
                 extra_context = {"scene_names": scene_name_map, "metadata": messages_metadata,
-                                 "name1": _name1, "name2": _name2}
+                                 "_last_seen": last_seen, "name1": _name1, "name2": _name2}
                 formatted = FormattedData(lines_data, data_type, parser=None, context_cache=self.last, extra_context=extra_context).st
             else:
-                extra_context = {"metadata": messages_metadata, "_stale_entities": stale_entities}
+                extra_context = {"metadata": messages_metadata, "_stale_entities": stale_entities,
+                                 "_last_seen": last_seen}
                 formatted = FormattedData(data, data_type, self.last.schema_parser, context_cache=self.last, extra_context=extra_context, schema_type=attr_name).st
 
             # Empty subjects render as a bare "<EMPTY>" placeholder — sending that
@@ -570,8 +730,6 @@ class ContextEngineMixin:
         # before the prompt. Same list, same label-pair shape as the global
         # inline placement above, so a single section can opt out of the frozen prefix
         # without dragging the other subjects with it.
-        if late_parts:
-            custom_history.append(["Current scene state:", "\n\n".join(late_parts)])
 
         # The per-turn C delta: only entries that entered the relevance set since the scene's
         # head was frozen. Dropped at the next scene turn by virtue of the base being keyed
@@ -586,6 +744,17 @@ class ContextEngineMixin:
 
         if not _as_messages and _history_sections:
             custom_state["context"] += "\n\nRECENT CONVERSATION (earlier turns in the story, oldest first):\n\n" + "\n\n".join(_history_sections)
+
+        # Per-entry `placement: inline` sections follow the verbatim conversation into the system
+        # context, for the same reason the conversation does: the current scene's state is context
+        # to read, not an exchange to answer. Only coherent when the rest of Prefix C already lives
+        # in the system context -- in `messages` placement the sections would sit alone in it with
+        # no conversation around them, so that arm keeps emitting them as a history pair.
+        if late_parts:
+            if not _as_messages:
+                custom_state["context"] += "\n\nCurrent scene state:\n\n" + "\n\n".join(late_parts)
+            else:
+                custom_history.append(["Current scene state:", "\n\n".join(late_parts)])
 
         # Analysis complete marker closes the Q&A framing; only meaningful when
         # both knobs are at their baseline values.
@@ -638,7 +807,7 @@ class ContextEngineMixin:
                         continue
                     _idx = (base + k) * 2 + _pos
                     _who = name1 if _pos == 0 else name2
-                    _line = f" {_idx} {_who}: {_text}" if _who else f" {_idx} {_text}"
+                    _line = f"§{_idx}§ {_who}: {_text}" if _who else f"§{_idx}§ {_text}"
                     sections.append(_line)
         if not sections and not pairs and last_x_messages:
             _q = f"What were the last {formatted_last_x} exchanges (pairs of messages)?"
@@ -995,9 +1164,9 @@ class ContextEngineMixin:
         if not summaries:
             return ""
         try:
-            max_chars = int(self.config.get("rolling_summary_max_chars", 280) or 280)
+            max_chars = int(self.config.get("rolling_summary_max_chars") or 320)
         except Exception:
-            max_chars = 280
+            max_chars = 320
 
         def _cap(text: str) -> str:
             text = " ".join(str(text).split())
@@ -1016,7 +1185,7 @@ class ContextEngineMixin:
         _lines = []
         for idx, text in summaries:
             _who = name1 if idx % 2 == 0 else name2
-            _lines.append(f"§{idx} {_who}: {_cap(text)}" if _who else f"§{idx} {_cap(text)}")
+            _lines.append(f"§{idx}§ {_who}: {_cap(text)}" if _who else f"§{idx}§ {_cap(text)}")
 
         return "\n".join(_lines)
 

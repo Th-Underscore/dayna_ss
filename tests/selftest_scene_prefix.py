@@ -204,13 +204,15 @@ def main():
     # turn-volatile and belongs in the inline history pair.
     check("the frozen head carries the scene-stable `start` render",
           "### Current Scene" in head_txt and "Start:" in head_txt, "start missing from head")
-    check("the frozen head does NOT carry the volatile `now` render",
-          "Now:" not in head_txt, "Now: leaked into custom_state['context']")
+    check("the frozen prefix does NOT carry the volatile `now` render",
+          not any("Now:" in v for v in ce._SCENE_PREFIX_CACHE.values()), "Now: leaked into the cached head")
     pairs = history_pairs(out_full)
-    check("the inline section is present in the history instead",
-          any("Now:" in str(v) for _, v in pairs), f"{len(pairs)} history pairs")
-    check("the inline pair lands last (highest-attention position, after the raw pairs)",
-          pairs and "Now:" in str(pairs[-1][1]), str(pairs[-1][0])[:60])
+    check("the scene state renders as a section of the system context, not a history pair",
+          "Current scene state:" in head_txt and not any("Now:" in str(v) for _, v in pairs),
+          f"{len(pairs)} history pairs")
+    check("the scene state section lands after the verbatim conversation",
+          head_txt.index("Current scene state:") > head_txt.index("RECENT CONVERSATION"),
+          "scene state precedes the conversation block")
 
     # 4. no turn-stable section renders into a tail buffer any more (`now` moved inline),
     # so the tail is absent -- and the head must still be cached without it.
@@ -223,10 +225,10 @@ def main():
                                    when={"date": "N/A", "time": "Dusk", "specific_time": "Sunset"}))
     after_full = run_turn_full(engine, moved, subjects)
     after = after_full.get("context", "")
-    check("a `now` change does not touch the frozen head",
-          "Sunset" not in after.split("SCENE FOCUS")[0], "head is scene-stable")
-    check("a `now` change is visible in the inline history pair",
-          any("Sunset" in str(v) for _, v in history_pairs(after_full)), "Sunset not surfaced")
+    check("a `now` change does not touch the frozen prefix",
+          not any("Sunset" in v for v in ce._SCENE_PREFIX_CACHE.values()), "head is not scene-stable")
+    check("a `now` change is visible in the scene state section",
+          "Sunset" in after.split("Current scene state:")[-1], "Sunset not surfaced")
 
     # 6. history_placement: the same content reaches the model in both shapes, but only
     # "system" keeps the story out of the speaker frame -- and only "system" changes the

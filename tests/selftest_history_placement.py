@@ -54,7 +54,7 @@ check("system emits no role pairs", pairs == [], f"got {len(pairs)}")
 check("the exchange's two messages both render",
       STORY[0][0] in sec[0] and STORY[0][1] in sec[1])
 check("each line carries its absolute index and speaker",
-      sec[0].startswith(" 0 Kira Hakari: ") and sec[1].startswith(" 1 Soren Hakari: "),
+      sec[0].startswith("§0§ Kira Hakari: ") and sec[1].startswith("§1§ Soren Hakari: "),
       repr(sec[0][:40]))
 
 sec_m, pairs_m = _recent(STORY, 2, "", "2", as_messages=True)
@@ -93,7 +93,7 @@ check("empty-string exchange kept (empty assistant is valid)",
 check("question prefix stable across placements",
       pairs_e2[0][0].split("?")[0] in sec_e[0])
 
-# --- unified message label (§N) ----------------------------------------------
+# --- unified message label (§N§) ----------------------------------------------
 # Both producers (rolling summaries, anti-repetition own-replies) rendered
 # "[message N]" / "- [message N]" while the third consumer of the message index
 # used a different shape entirely. One label for every message reference keeps the
@@ -124,7 +124,7 @@ def _render_summaries(cfg: dict, rows):
 out = _render_summaries({"rolling_summary_max_chars": 280},
                         [(7, "Kira and Soren brace themselves in the cold dawn."),
                          (8, "The applicants file toward the gate.")])
-check("summaries render with the unified \u00a7N label", out.startswith("\u00a77 "), repr(out[:40]))
+check("summaries render with the unified \u00a7N\u00a7 label", out.startswith("\u00a77\u00a7 "), repr(out[:40]))
 check("the old [message N] form is gone from summaries", "[message" not in out)
 check("one entry per message, oldest first", len(out.split("\n")) == 2)
 
@@ -170,7 +170,7 @@ _REAL = [
 _items = [(2 * p + 1, r[1]) for p, r in enumerate(_REAL) if len(r[1]) >= 80]
 _out = _ib2._own_replies_block(_items)
 check("own_replies numbers by real assistant message index",
-      "\u00a73 " in _out and "\u00a75 " in _out, repr(_out[:120]))
+      "\u00a73\u00a7 " in _out and "\u00a75\u00a7 " in _out, repr(_out[:120]))
 check("own_replies carries the old label no more", "[message" not in _out)
 
 # The failure mode the fix removes: numbering the ARTIFICIAL internal list instead.
@@ -202,7 +202,7 @@ check("the greeting's synthetic reply is dropped, not quoted",
 check("real prose still renders after the filtered pair",
       len(_sec_m) == 2 and "latch" in _sec_m[1], f"{len(_sec_m)}: {_sec_m[:1]}")
 check("a filtered greeting pair does not shift the absolute numbering",
-      _sec_m[0].startswith(" 2 "), repr(_sec_m[0][:24]))
+      _sec_m[0].startswith("§2§ "), repr(_sec_m[0][:24]))
 _sec_m2, _p2 = _recent(MARKED, 2, "", "2", as_messages=True)
 check("the marker is filtered on the messages path too",
       all("<|BEGIN-VISIBLE-CHAT|>" not in str(x) for p in _p2 for x in p))

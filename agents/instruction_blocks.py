@@ -273,7 +273,7 @@ def _own_replies_block(replies: list) -> str:
     for item in replies:
         if isinstance(item, tuple):
             idx, text = item
-            quoted_parts.append(f"§{idx} \"\"\"{text[:1200]}\"\"\"")
+            quoted_parts.append(f"§{idx}§ \"\"\"{text[:1200]}\"\"\"")
         else:
             quoted_parts.append(f"\"\"\"{item[:1200]}\"\"\"")
     quoted = "\n".join(quoted_parts)

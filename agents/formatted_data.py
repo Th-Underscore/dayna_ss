@@ -65,7 +65,7 @@ class MessageSummarizer:
             current_message_idx = message_idxs[i]
             prompt = f'''Analyze the provided message and generate a concise summary of the key events, interactions, and developments.
 
-REMEMBER: Do not add anything else to the response. Only respond with the summary.
+REMEMBER: Do not add anything else to the response, including any variation of a "**Summary**" or "## Summary" marker. Only respond with the raw summary text.
 
 Here is the message: """\n{message_content.strip()}\n"""'''
             try:

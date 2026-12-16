@@ -208,8 +208,14 @@ def handle_output(output: str, state: dict, history: Histories):
                 shared.stop_everything = False
                 return ""
             if timestamp_str:
-                summarizer.update_previous_message_speakers(index)
-                summarizer.save_message_chunks(output, index, timestamp_str)
+                summarizer.update_previous_message_speakers(
+                    index,
+                    summarizer.format_dialogue(state, [[history["internal"][-1][0], output]], len(history["internal"]) - 1),
+                )
+                summarizer.save_message_chunks(
+                    output, index, timestamp_str,
+                    exchange=summarizer.format_dialogue(state, [[history["internal"][-1][0], output]], len(history["internal"]) - 1),
+                )
 
         except Exception as e:
             print(f"{_ERROR}Error during summarization:{_RESET} {str(e)}")
