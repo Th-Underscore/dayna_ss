@@ -21,6 +21,13 @@ def strip_json_response(output: str) -> str:
     return output
 
 
+# A model occasionally emits its analysis inside a <details> block instead of using its native reasoning channel
+_DETAILS_THINKING = re.compile(
+    r"<details\s*>\s*(?:<type\s*>\s*thinking\s*</type\s*>\s*)?<content\s*>.*?</content\s*>\s*</details\s*>",
+    flags=(re.MULTILINE + re.DOTALL),
+)
+
+
 def strip_thinking(output: str) -> str:
     """
     Exclude the "\\<think> ... \\</think>" tags and their content from a response.
@@ -29,6 +36,7 @@ def strip_thinking(output: str) -> str:
 
     Compatible with Seed-OSS <seed:think> tags.
     """
+    output = _DETAILS_THINKING.sub("", output)
     # <think> = 1, seed: = 2, </think> = 3
     open_tag, tag_prefix, close_tag = "", "", ""
     start = re.search(r"<((?:.+?:)?)think>", output, flags=(re.MULTILINE + re.DOTALL))
