@@ -518,6 +518,38 @@ class DSUpdatesMixin:
             pass
         return value
 
+    def _path_targets_entry(self, keyList: list, schema_class) -> bool:
+        """True when `keyList` addresses a whole dataclass entry, not a field inside one.
+
+        `goals.pass_the_ashen_gate` is such a path: its parent is a dict whose value type is a
+        ParsedSchemaClass, and the final key names that entry. `goals.a.hiding` addresses a
+        field of an entry and is free to be null -- the not-applicable convention is legal for
+        fields. Writing null to an entry instead produces a slot both write paths refuse, so no
+        later update can revive it.
+        """
+        if schema_class is None or not keyList:
+            return False
+        node = schema_class
+        for i, key in enumerate(keyList):
+            fields = getattr(node, "_fields", None)
+            if not isinstance(fields, dict) or key not in fields:
+                return False
+            ftype = fields[key].type
+            if getattr(ftype, "__origin__", None) is dict:
+                args = getattr(ftype, "__args__", None)
+                if args and isinstance(args[1], ParsedSchemaClass):
+                    # the container is the last thing consumed, so the NEXT key is an entry,
+                    # and the key after that would be a field inside it.
+                    return i == len(keyList) - 2 or i == len(keyList) - 1
+                node = args[1] if args else None
+                if node is None:
+                    return False
+                continue
+            if getattr(ftype, "_fields", None) is None:
+                return i == len(keyList) - 1 and False
+            node = ftype
+        return False
+
     def _validate_branch_updates(
         self,
         branch_name: str,
@@ -604,6 +636,17 @@ class DSUpdatesMixin:
 
             # Layer 4: coerce empty container type mismatch (LLM emits [] where dict expected)
             value = self._coerce_value_to_schema_type(value, schema_class, keyList)
+
+            # Layer 5: a null that addresses a whole dataclass entry is not a "no value", it
+            # is a dead slot. Both write paths refuse a None parent, so nothing downstream can
+            # revive the key and the literal None reaches the writer's context. Null stays
+            # legal for a field (Goal.hiding is legitimately null for "not applicable").
+            if value is None and self._path_targets_entry(keyList, schema_class):
+                errors.append(
+                    f"path '{path_str}': null is not a valid value for an entry -- omit the "
+                    f"path or supply the entry's fields"
+                )
+                continue
 
             valid_updates.append({"path": path_str, "value": value, "keyList": keyList})
 

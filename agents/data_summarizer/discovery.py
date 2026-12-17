@@ -469,6 +469,14 @@ class DSDiscoveryMixin:
                 start_node = self._resolve_boundary_start_node(data, current_scene)
                 refined["start"]["_message_node"] = start_node or current_message_node
 
+        # Ordinal of this unit within its own branch. The entries carry no number of
+        # their own, so a consumer reading one cannot tell how many units precede it
+        # (which is what made scenes_since subtract a None). Entry count + 1 is
+        # unit-agnostic and archival entries are append-only, so the position is stable.
+        number_field = _defaults.get("unit_number_field")
+        if number_field:
+            refined[number_field] = len([k for k in data if not str(k).startswith("_")]) + 1
+
         # Restore structural fields from the programmatic template (LLM may null or corrupt them)
         for key in temp_data:
             if key.startswith("_") and temp_data[key] is not None:
