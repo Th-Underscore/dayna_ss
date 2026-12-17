@@ -7,6 +7,7 @@ negative-verdict detection, new-entry name extraction/filtering.
 from __future__ import annotations
 
 import json
+import math
 import re
 from typing import Any
 
@@ -399,6 +400,71 @@ def _reidentify_candidates(existing_dict: dict, entry_name: str) -> list[str]:
     return candidates[:2]
 
 
+def _description_candidates(existing_dict: dict, entry_name: str, identity_fields: list[str],
+                            max_candidates: int = 1) -> list[tuple[str, float]]:
+    """Existing keys whose *content* overlaps a proposed entry's, ranked.
+
+    The token-subset gate needs shared name tokens, so it misses "Old Ash" against
+    "Master Orrel Vance" entirely. Descriptions carry the bridge ("an elderly man ... red
+    thread at the cuff ... speaks in grunts") even when the names share nothing, which is
+    what makes this the candidate source the subset gate cannot produce.
+
+    Ranked by IDF-weighted cosine over the roster's own identity texts, because a bare
+    Jaccard reverses the ranking and a fixed threshold does not transfer between rosters
+    (measured: the twins score 0.476 on a four-entry roster and 0.544 on a twenty-three).
+    Sibling pairs are dropped by `_reciprocal_name_mention`.
+
+    One candidate by default. Every candidate beyond the first costs a gate LLM call, and the
+    measured gap between the duplicate and the runner-up is wide (0.60 vs 0.38 on s122, 0.55 vs
+    0.24 on s114, stopword-free), so the second slot buys nothing but latency.
+
+    Returns (key, score) pairs. Proposals only — the gate still arbitrates identity.
+    """
+    if not isinstance(existing_dict, dict):
+        return []
+    live = {k: v for k, v in existing_dict.items()
+            if isinstance(k, str) and not k.startswith("_") and isinstance(v, dict)}
+    if len(live) < 2 or entry_name not in live:
+        return []
+
+    texts = {k: _identity_text(v, identity_fields) for k, v in live.items()}
+    if not any(texts.values()):
+        return []
+    doc_freq: dict[str, int] = {}
+    for text in texts.values():
+        for token in set(_identity_tokens(text)):
+            doc_freq[token] = doc_freq.get(token, 0) + 1
+    n = float(len(live))
+    idf = {t: math.log(n / (1 + c)) + 1.0 for t, c in doc_freq.items()}
+
+    def _cosine(a: str, b: str) -> float:
+        wa, wb = {}, {}
+        for t in _identity_tokens(a):
+            wa[t] = wa.get(t, 0) + 1
+        for t in _identity_tokens(b):
+            wb[t] = wb.get(t, 0) + 1
+        if not wa or not wb:
+            return 0.0
+        w = idf.get
+        dot = sum(c * wb.get(t, 0) * w(t, 0.0) ** 2 for t, c in wa.items())
+        na = math.sqrt(sum((c * w(t, 0.0)) ** 2 for t, c in wa.items()))
+        nb = math.sqrt(sum((c * w(t, 0.0)) ** 2 for t, c in wb.items()))
+        return dot / (na * nb) if na and nb else 0.0
+
+    mine = texts[entry_name]
+    scored = []
+    for key, text in texts.items():
+        if key == entry_name or not text:
+            continue
+        if _reciprocal_name_mention(entry_name, mine, key, text):
+            continue
+        score = _cosine(mine, text)
+        if score > 0.0:
+            scored.append((score, key))
+    scored.sort(reverse=True)
+    return [(key, round(score, 4)) for score, key in scored[:max_candidates]]
+
+
 def _rewrite_entity_references(node: Any, old_name: str, new_name: str) -> int:
     """Rewrite in place every reference to an entity whose key changed, in any subject.
 
@@ -493,3 +559,48 @@ defaults_to_inherit = [
     "branch_update_prompt_template",
     "update_prompt_template",
 ]
+
+
+# Words a descriptive clause is built from, so a clause key carries no name signal. Distinct
+# from the token-subset gate above: a clause ("the hooded figure") has no stable name to subset.
+_CLAUSE_FILLER = frozenset({
+    "the", "a", "an", "of", "in", "at", "with", "who", "figure", "man", "woman", "boy",
+    "girl", "person", "presence", "bulk", "hooded", "old", "new", "first", "second", "third",
+    "silhouette", "shape", "someone", "thing",
+})
+
+
+
+def _identity_text(entry: dict, fields: list[str]) -> str:
+    """Concatenate an entry's identity fields; dict/list fields contribute their values."""
+    if not isinstance(entry, dict):
+        return ""
+    parts = []
+    for field in fields:
+        value = entry.get(field)
+        if isinstance(value, str):
+            parts.append(value)
+        elif isinstance(value, dict):
+            parts.extend(str(v) for v in value.values() if isinstance(v, str))
+        elif isinstance(value, list):
+            parts.extend(str(v) for v in value if isinstance(v, str))
+    return " ".join(p for p in parts if p)
+
+
+def _identity_tokens(text: str) -> list[str]:
+    return re.findall(r"[a-z][a-z\-']+", str(text).lower())
+
+
+def _reciprocal_name_mention(a_key: str, a_text: str, b_key: str, b_text: str) -> bool:
+    """True when each entry's identity text names the other — the sibling signature.
+
+    Two distinct people who are closely related name each other in their descriptions,
+    because that is what a description of a related person does. Two entries that are one
+    being do not: the duplicate's description never invents the other key. Measured on the
+    Hakari twins (fires) against Old Ash / Master Orrel Vance (does not), 7 of 7 runs.
+    """
+    a_names = _name_tokens(a_key) - _CLAUSE_FILLER
+    b_names = _name_tokens(b_key) - _CLAUSE_FILLER
+    if not a_names or not b_names:
+        return False
+    return b_names <= set(_identity_tokens(a_text)) and a_names <= set(_identity_tokens(b_text))

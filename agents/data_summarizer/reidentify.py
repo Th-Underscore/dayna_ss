@@ -26,6 +26,7 @@ from ...runtime import runtime
 from ...utils.schema_parser import ParsedSchemaClass
 
 from .parsing import (
+    _description_candidates,
     _is_negative_verdict,
     _reidentify_candidates,
     _rewrite_entity_references,
@@ -33,6 +34,7 @@ from .parsing import (
 
 BRIEF_ENTRY_CHARS = 400
 CANONICAL_NAME_MAX_CHARS = 64
+DESCRIPTION_SCAN_DEFAULT_FIELDS = ("description",)
 
 
 def _canonical_name_from(response: str) -> str:
@@ -72,6 +74,37 @@ class DSReidentifyMixin:
         view = "; ".join(parts)
         return view[:BRIEF_ENTRY_CHARS]
 
+    def _reidentify_candidate_set(
+        self,
+        data: dict,
+        branch_schema_class: ParsedSchemaClass,
+        entry_name: str,
+    ) -> tuple[list[str], dict[str, float]]:
+        """Name-subset candidates plus, when enabled, content-overlap candidates.
+
+        The description scan is opt-in (`reidentify_description_scan`, default off) because
+        its only claim is candidate *proposal*: the probe that justified it could not separate
+        a real duplicate from a sibling on score alone, so the gate still arbitrates. The
+        identity fields are schema-declared (`identity_fields`, defaulting to description),
+        so the same code serves characters, groups and elements.
+        """
+        names = _reidentify_candidates(data, entry_name)
+        content: dict[str, float] = {}
+        config = getattr(self.summarizer, "config", None) or {}
+        if not config.get("reidentify_description_scan", False):
+            return names, content
+
+        fields = self._get_effective_setting(
+            data, branch_schema_class, "identity_fields"
+        ) or list(DESCRIPTION_SCAN_DEFAULT_FIELDS)
+        if isinstance(fields, str):
+            fields = [fields]
+        for key, score in _description_candidates(data, entry_name, fields):
+            if key not in names:
+                names.append(key)
+            content[key] = score
+        return names, content
+
     def _reidentify_check(
         self,
         branch_name: str,
@@ -88,7 +121,9 @@ class DSReidentifyMixin:
         normally — no candidate, a negative verdict, or a configuration that
         cannot carry the cross-subject pointer rewrite.
         """
-        candidates = _reidentify_candidates(data, entry_name)
+        candidates, content_scores = self._reidentify_candidate_set(
+            data, branch_schema_class, entry_name
+        )
         if not candidates:
             return None
 
@@ -109,6 +144,12 @@ class DSReidentifyMixin:
 
         for candidate in candidates:
             candidate_entry = data.get(candidate, {})
+            gate_note = content_scores.get(candidate)
+            if gate_note is not None:
+                print(
+                    f"{_GRAY}reidentify: '{entry_name}' content-overlaps '{candidate}' "
+                    f"(score {gate_note:.3f}, description scan){_RESET}"
+                )
             prompt = self._create_update_prompt(
                 item_name=branch_name,
                 field_name="",
