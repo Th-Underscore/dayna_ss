@@ -402,12 +402,15 @@ def summarize(turn_dir: Path, r: dict, st: os.stat_result) -> dict:
     wall = hms(r.get("wall_ts") or "") or dt.datetime.fromtimestamp(st.st_mtime).strftime("%H:%M:%S")
     dt_s = float(r.get("dt_s") or 0)
     cloud_s = float(r.get("cloud_s") or 0)
+    # result.json carries the measured local call time when the run wrote it;
+    # older runs only have the dt-minus-cloud residual.
+    local_s = float(r["local_s"]) if r.get("local_s") is not None else max(0.0, dt_s - cloud_s)
     return {
         "dir": turn_dir.name,
         "v": st.st_mtime_ns // 1000,
         "dt_s": dt_s,
         "cloud_s": cloud_s,
-        "local_s": max(0.0, dt_s - cloud_s),
+        "local_s": local_s,
         "wall": wall,
         "judge": judge,
         "present": frozenset(k for k, p in (r.get("probes") or {}).items()

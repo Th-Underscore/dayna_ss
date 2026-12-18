@@ -434,6 +434,7 @@ class LocalModel:
         self.history_placement = history_placement
         self.max_update_history_exchanges = max_update_history_exchanges
         self.call_count = 0
+        self.local_time_s = 0.0
         self.prompt_tokens = 0
         self.completion_tokens = 0
         self.max_prompt_tokens = 0
@@ -568,12 +569,14 @@ class LocalModel:
             self.max_prompt_tokens = max(self.max_prompt_tokens, pt)
             if content or reasoning:
                 _soak_log_call(phase_id, step_id, ttft, total, pt, ct, cached_pt)
+                self.local_time_s += total
                 self.last_content = content
                 self.last_reasoning = reasoning
                 return content or reasoning
             if attempt < 2:
                 time.sleep(0.5 * (attempt + 1))
         _soak_log_call(phase_id, step_id, ttft, total, pt, ct, cached_pt)
+        self.local_time_s += total
         return ""
 
     @staticmethod
@@ -676,6 +679,7 @@ class LocalModel:
         self.max_prompt_tokens = 0
         return {
             "calls": self.call_count,
+            "time_s": self.local_time_s,
             "prompt_tokens": self.prompt_tokens,
             "completion_tokens": self.completion_tokens,
             "total_tokens": self.prompt_tokens + self.completion_tokens,
@@ -3001,6 +3005,7 @@ def make_run_id(spreadsheet_id: str, args: argparse.Namespace) -> str:
         "rolling_window": getattr(args, "rolling_window", 6),
         "rolling_summaries": getattr(args, "rolling_summaries", 0),
         "freeze_scene_prefix": bool(getattr(args, "freeze_scene_prefix", False)),
+        "description_scan": bool(getattr(args, "description_scan", False)),
         # Sampling params are part of the run identity: a different temperature/
         # top_p/top_k would otherwise silently auto-resume a completed run with
         # the same seed and produce apples-to-oranges outputs.
@@ -3805,6 +3810,7 @@ class SoakRun:
         self.summarizer.config["rolling_window"] = max(0, self.args.rolling_window)
         self.summarizer.config["rolling_summaries"] = max(0, self.args.rolling_summaries)
         self.summarizer.config["freeze_scene_prefix"] = self.args.freeze_scene_prefix
+        self.summarizer.config["reidentify_description_scan"] = self.args.description_scan
         # Per-entry whole-subject context re-statement gating (see §23).
         self.summarizer.config["restate_map_context"] = self.args.restate_map_context
         self.summarizer.config["restate_map_threshold_chars"] = max(0, self.args.restate_map_threshold)
@@ -4986,7 +4992,9 @@ def main() -> int:
             result["context_use"] = _cu
             _cu_txt = f" · ctx {_cu['used']}/{_cu['available']}" if _cu else ""
             cloud_s = result.get("cloud_s", 0)
-            soak_log(f"  done: turn {turn} in {dt:.1f}s (cloud {cloud_s:.0f}s, local {dt - cloud_s:.0f}s){_cu_txt}")
+            local_s = (local_after.get("time_s", 0) or 0) - (local_before.get("time_s", 0) or 0)
+            result["local_s"] = round(local_s, 1)
+            soak_log(f"  done: turn {turn} in {dt:.1f}s (cloud {cloud_s:.0f}s, local {local_s:.0f}s){_cu_txt}")
             soak_log(f"  user: {result['user_input'][:100]!r}")
             soak_log(f"  reply: {result['reply'][:100]!r}")
             soak_log(f"  local_calls={result['local_usage']['calls']} "
