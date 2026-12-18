@@ -15,6 +15,7 @@ import argparse
 import json
 import re
 from collections import defaultdict
+from run_paths import RUNS_ROOT, resolve_run
 from pathlib import Path
 
 
@@ -72,7 +73,7 @@ def main() -> int:
 
     d = Path(args.run)
     if not d.exists():
-        cand = Path("runs") / args.run
+        cand = resolve_run(args.run)
         d = cand if cand.exists() else d
     g = derive(d)
     if not g:

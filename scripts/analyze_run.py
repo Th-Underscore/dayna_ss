@@ -19,6 +19,7 @@ import re
 import statistics
 import sys
 from collections import Counter, OrderedDict
+from run_paths import RUNS_ROOT, resolve_run
 from pathlib import Path
 
 STATE_FILES = [
@@ -474,7 +475,7 @@ def main():
         print(f"Usage: {sys.argv[0]} <run_dir> [--sections state,prose] [--out PATH] [--sample N] [--outlier-x F]")
         sys.exit(1)
 
-    run_dir = Path(sys.argv[1])
+    run_dir = resolve_run(sys.argv[1])
     if not run_dir.is_dir():
         print(f"Not a directory: {run_dir}")
         sys.exit(1)

@@ -12,6 +12,7 @@ import difflib
 import json
 import math
 import re
+from run_paths import RUNS_ROOT, resolve_run
 from pathlib import Path
 
 # Generic role words that any two characters in the same scene may share. Deliberately not a
@@ -187,7 +188,7 @@ def main():
     if not args.run and not args.synth:
         ap.error("give --run and/or --synth")
 
-    for run in args.run:
+    for run in (resolve_run(r) for r in args.run):
         try:
             entries, src = load_entries(run, args.subject, args.turn)
         except SystemExit as e:

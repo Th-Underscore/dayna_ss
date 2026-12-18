@@ -20,6 +20,7 @@ import json
 import re
 import sys
 from collections import Counter
+from run_paths import RUNS_ROOT, resolve_run
 from pathlib import Path
 
 STOP = set("""the a an and or of to in on at by for with from as is are was were be been being it its
@@ -50,7 +51,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--run", required=True)
     args = ap.parse_args()
-    run = Path(args.run)
+    run = resolve_run(args.run)
 
     rows = []
     for rd in sorted(run.glob("turn_*/result.json"), key=lambda p: int(p.parent.name.split("_")[1])):

@@ -1,4 +1,4 @@
-"""Hermetic checks for benchmarks/dedup_probe.py.
+"""Hermetic checks for scripts/dedup_probe.py.
 
 The load-bearing assertions are the negative ones: the duplicate pair and the twin pair are
 NOT separable by a similarity threshold, which is why the engine implementation must generate
@@ -10,7 +10,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location("dedup_probe", ROOT / "benchmarks" / "dedup_probe.py")
+sys.path.insert(0, str(ROOT / "scripts"))
+spec = importlib.util.spec_from_file_location("dedup_probe", ROOT / "scripts" / "dedup_probe.py")
 dp = importlib.util.module_from_spec(spec)
 sys.modules["dedup_probe"] = dp
 spec.loader.exec_module(dp)

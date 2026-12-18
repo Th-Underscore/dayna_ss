@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+from run_paths import RUNS_ROOT, resolve_run
 from pathlib import Path
 
 
@@ -105,7 +106,7 @@ def scan(run_dir: Path) -> dict:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--runs-dir", default="runs")
+    ap.add_argument("--runs-dir", default=str(RUNS_ROOT))
     ap.add_argument("--glob", default="shounen_adventure__*")
     args = ap.parse_args()
 

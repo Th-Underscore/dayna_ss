@@ -17,13 +17,14 @@ v1 is offline scoring. The live-replay mode (retrieve_context per checkpoint:
 false-seed rate, stale re-serve, knowledge stance render) is phase 2.
 
 Usage:
-  python3 retrieval_eval.py --run runs/shounen_adventure__XXX [--every 5] [--out docs/x.md]
+  python3 scripts/retrieval_eval.py --run shounen_adventure__XXX [--every 5] [--out docs/x.md]
 """
 import argparse
 import json
 import re
 import sys
 import unicodedata
+from run_paths import RUNS_ROOT, resolve_run
 from pathlib import Path
 
 
@@ -94,7 +95,7 @@ def judge_memory(result_path: Path):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--run", required=True, help="run directory (benchmarks/runs/<name>)")
+    ap.add_argument("--run", required=True, help="run directory: a path or a bare run name")
     ap.add_argument("--spreadsheet", default=None, help="defaults to the run's manifest sheet")
     ap.add_argument("--every", type=int, default=5, help="checkpoint interval in turns")
     ap.add_argument("--out", default=None, help="markdown output path")

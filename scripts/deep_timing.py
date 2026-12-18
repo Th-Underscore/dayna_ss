@@ -14,6 +14,7 @@ import json
 import re
 import sys
 from collections import defaultdict
+from run_paths import RUNS_ROOT, resolve_run
 from pathlib import Path
 
 # Subjects that are NOT DSS (writer / setup)
@@ -179,7 +180,7 @@ def main():
         print(f"Usage: {sys.argv[0]} <run_dir_or_log_path> [--turns START,END] [--slices N]")
         sys.exit(1)
 
-    path = Path(sys.argv[1])
+    path = resolve_run(sys.argv[1])
     turn_start, turn_end = None, None
     n_slices = 0
     for i, arg in enumerate(sys.argv[1:], 1):
