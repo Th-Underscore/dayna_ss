@@ -12,6 +12,7 @@ the same division of labour as `check_archive`.
 from __future__ import annotations
 
 from ...utils.helpers import (
+    recursive_get,
     _ERROR,
     _GRAY,
     _HILITE,
@@ -35,6 +36,10 @@ from .parsing import (
 BRIEF_ENTRY_CHARS = 400
 CANONICAL_NAME_MAX_CHARS = 64
 DESCRIPTION_SCAN_DEFAULT_FIELDS = ("description",)
+# Measured: the true duplicate scores 0.61/0.53 post-mint and the runner-up 0.18/0.24,
+# while the naming-sibling pair the veto drops scores 0.86+. 0.30 sits below every
+# measured duplicate and above the noise floor (0.11-0.14) a scene narration scores.
+POST_MINT_SCAN_FLOOR = 0.30
 
 
 def _canonical_name_from(response: str) -> str:
@@ -249,3 +254,98 @@ class DSReidentifyMixin:
                     aliases.append(name)
             aliases[:] = [a for a in aliases if a != canonical]
         print(f"{_HILITE}reidentify: aliases now {entry.get(alias_field)}{_RESET}")
+
+    def _post_mint_identity_merge(
+        self,
+        branch_name: str,
+        data: dict,
+        branch_schema_class: ParsedSchemaClass,
+        formatted_data,
+        keys: list,
+        entry_name: str,
+        new_entry_data: dict,
+    ) -> str | None:
+        """Content gate over a freshly minted entry; returns the surviving key.
+
+        The subset gate runs before generation because name tokens are all that
+        exist then. A description exists only afterwards, and it is the only thing
+        that bridges two names sharing no tokens ("Old Ash" / "Orrel"): measured,
+        the scene narration scores the true pair 0.14 while a sibling pair tops at
+        0.36, but the generated descriptions score the true pair rank 1 at 0.61
+        with the sibling veto silent. So the content gate belongs here, after the
+        write, not in front of it.
+
+        Only the alias-fold direction is accepted. A re-key would invalidate
+        pointers other subjects and the frozen prefix already hold, so the merge
+        that survives is the new name folding into the established entry.
+        """
+        config = getattr(self.summarizer, "config", None) or {}
+        if not config.get("reidentify_description_scan", False):
+            return None
+        if not isinstance(data, dict):
+            return None
+
+        names, content_scores = self._reidentify_candidate_set(data, branch_schema_class, entry_name)
+        candidates = [c for c in names if content_scores.get(c, 0.0) >= POST_MINT_SCAN_FLOOR]
+        if not candidates:
+            if names and content_scores:
+                print(
+                    f"{_GRAY}content gate: '{entry_name}' scored "
+                    f"{max(content_scores.values()):.3f} (< {POST_MINT_SCAN_FLOOR}); minting.{_RESET}"
+                )
+            return None
+
+        query_template = self._get_effective_setting(data, branch_schema_class, "reidentify_query_prompt_template")
+        if not query_template:
+            return None
+
+        candidate = candidates[0]
+        prompt = self._create_update_prompt(
+            item_name=branch_name,
+            field_name="",
+            formatted_data=formatted_data,
+            prompt_template_str=query_template,
+            target_schema_or_type=branch_schema_class,
+            entry_name=entry_name,
+            candidate=candidate,
+            candidate_data=self._brief_entry_view(data.get(candidate, {})),
+            keys=keys,
+        )
+        response, _stop = self.summarizer.generate_using_tgwui(
+            prompt=prompt,
+            state=self.custom_state or {},
+            history_path=self.history_path,
+            stopping_strings=["NO"],
+            match_prefix_only=True,
+            phase_id=str(branch_name).lower().replace(" ", "_"),
+            step_id="post_mint_identity",
+        )
+        if runtime.stop_everything:
+            return None
+        canonical = _canonical_name_from(strip_response(response))
+        if not canonical or _is_negative_verdict(canonical):
+            print(
+                f"{_GRAY}content gate: '{entry_name}' is not '{candidate}' "
+                f"(score {content_scores[candidate]:.3f}); minting.{_RESET}"
+            )
+            return None
+        if canonical != candidate:
+            # The model named the new entry as canonical: a re-key of the
+            # established entry, which is 3.5's decision, not this gate's.
+            print(
+                f"{_WARNING}content gate: '{entry_name}' proposed as canonical over '{candidate}'; "
+                f"keeping the mint (re-key is handled by the rename path).{_RESET}"
+            )
+            return None
+
+        self._apply_reidentify(branch_name, data, branch_schema_class, formatted_data, keys, candidate, candidate, entry_name)
+        expanded = recursive_get(formatted_data.data, keys, default=None) if getattr(formatted_data, "data", None) is not None else None
+        for store in (data, expanded):
+            if isinstance(store, dict):
+                store.pop(entry_name, None)
+        self._new_entry_names.get(branch_name, set()).discard(entry_name)
+        print(
+            f"{_SUCCESS}content gate: '{entry_name}' merged into '{candidate}' in '{branch_name}' "
+            f"(score {content_scores[candidate]:.3f}); the mint was dropped.{_RESET}"
+        )
+        return candidate

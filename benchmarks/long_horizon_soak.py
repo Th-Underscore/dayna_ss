@@ -234,6 +234,10 @@ def _arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--freeze-scene-prefix", action="store_true",
                    help="freeze the scene-stable system-context head for the whole scene, rendering only the "
                         "SCENE FOCUS tail per turn (Wave 2 Stage 1; the STAGE 2 C-deltas are still unbuilt)")
+    p.add_argument("--description-scan", action="store_true",
+                    help="enable the description-scan identity gate: after an entry is generated, its content is "
+                         "scored against the roster and a gate call arbitrates the same-being-under-another-name "
+                         "case the name-based dedupe cannot see")
     p.add_argument("--synthetic-chat", action="store_true",
                    help="ISOLATION MODE: the cloud model writes BOTH sides of the conversation; "
                         "DSS runs only the DataSummarizer (no local reply generation). Isolates "

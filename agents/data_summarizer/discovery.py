@@ -58,6 +58,7 @@ from .parsing import (
     _is_schema_echo,
     _filter_new_entry_names,
     _extract_entry_names,
+    _extract_entry_records,
 )
 
 if False:  # forward refs only
@@ -87,6 +88,79 @@ class DSDiscoveryMixin:
             return self.summarizer.format_dialogue(self.custom_state, [list(h) for h in span], start_idx)
         except Exception:
             return ""
+
+    def _resolve_reidentify_value(
+        self,
+        data: dict,
+        branch_schema_class: ParsedSchemaClass,
+        value: str,
+    ) -> str | None:
+        """Resolve a record value to a roster key, by key or by the entry's own alias.
+
+        A resolved identity is often re-proposed in the wording the story uses
+        rather than the canonical key ("the Examiner" for an entry already
+        re-keyed to "Hesper Lowe"), so exact-key lookup alone would miss it and
+        mint a second entry for the same being.
+        """
+        if value in data:
+            return value
+        alias_field = self._get_effective_setting(data, branch_schema_class, "alias_field") or "aliases"
+        wanted = _normalize_entry_name(value)
+        if not wanted:
+            return None
+        for key, entry in data.items():
+            if not isinstance(entry, dict):
+                continue
+            aliases = entry.get(alias_field)
+            if not isinstance(aliases, list):
+                continue
+            if any(_normalize_entry_name(a) == wanted for a in aliases if isinstance(a, str)):
+                return key
+        return None
+
+    def _execute_mint_reidentify(
+        self,
+        branch_name: str,
+        data: dict,
+        branch_schema_class: ParsedSchemaClass,
+        formatted_data,
+        keys: list,
+        new_name: str,
+        old_key: str,
+    ) -> bool:
+        """Resolve a reidentify record from the new-entry query against the roster.
+
+        The record states that the name the story just used (new_name) is a being
+        the roster already tracks (old_key). The established entry is re-keyed to
+        the name the story now uses and the old key rotates into its aliases;
+        nothing is generated, because the entry already exists. Returns False only
+        when the record cannot be applied (its value names no existing entry), so
+        the caller falls back to minting the name.
+        """
+        resolved = self._resolve_reidentify_value(data, branch_schema_class, old_key)
+        if resolved is None:
+            print(f"{_WARNING}mint reidentify: value '{old_key}' is not an entry of '{branch_name}'; '{new_name}' will be minted.{_RESET}")
+            return False
+        if resolved != old_key:
+            print(f"{_GRAY}mint reidentify: value '{old_key}' resolves to '{resolved}' in '{branch_name}'.{_RESET}")
+        old_key = resolved
+        if _normalize_entry_name(old_key) == _normalize_entry_name(new_name):
+            print(f"{_GRAY}mint reidentify: '{new_name}' resolves to itself in '{branch_name}'; nothing to merge.{_RESET}")
+            return True
+        if new_name in data:
+            # Both names are already entries, so the query caught a duplicate pair
+            # after the fact. Keep the established entry and absorb the other name
+            # as an alias rather than re-keying onto a taken key.
+            self._apply_reidentify(
+                branch_name, data, branch_schema_class, formatted_data, keys,
+                old_key=old_key, canonical=old_key, proposed=new_name,
+            )
+            return True
+        self._apply_reidentify(
+            branch_name, data, branch_schema_class, formatted_data, keys,
+            old_key=old_key, canonical=new_name, proposed=new_name,
+        )
+        return True
 
     def _detect_and_add_new_entries_to_branch(
         self,
@@ -157,7 +231,7 @@ class DSDiscoveryMixin:
         else:
             query_prompt = f"{routing_guide}\n\n{query_prompt}"
 
-        query_stopping_strings = ["NO", "[]"]
+        query_stopping_strings = ["NO", "[]", "{}"]
         llm_query_response, stop_reason = self.summarizer.generate_using_tgwui(
             prompt=query_prompt,
             state=self.custom_state or {},
@@ -175,17 +249,39 @@ class DSDiscoveryMixin:
             print(f"{_GRAY}LLM indicates no new entries for '{branch_name}'.{_RESET}")
             return
 
-        new_entry_names = _extract_entry_names(stripped_response)
-        if not new_entry_names:
-            print(
-                f"{_ERROR}Failed to extract new entry names for '{branch_name}' from LLM response "
-                f"(expected a JSON array of names): {llm_query_response}{_RESET}"
-            )
+        # Entity maps answer with one typed record per name (identity revealed /
+        # merge vs genuinely new); every other branch still answers with a flat
+        # array, and one parser covers both shapes.
+        reidentify_map, new_entry_names, structured = _extract_entry_records(llm_query_response)
+        if not new_entry_names and not reidentify_map:
+            if structured:
+                print(f"{_GRAY}LLM indicates no new entries for '{branch_name}'.{_RESET}")
+            else:
+                print(
+                    f"{_ERROR}Failed to extract new entry names for '{branch_name}' from LLM response "
+                    f"(expected a JSON array of names): {llm_query_response}{_RESET}"
+                )
             return
-        print(f"{_SUCCESS}Identified potential new entries for '{branch_name}': {new_entry_names}{_RESET}")
+
+        if reidentify_map:
+            merged = {}
+            for new_name, old_key in reidentify_map.items():
+                if runtime.stop_everything:
+                    return
+                if self._execute_mint_reidentify(
+                    branch_name, data, branch_schema_class, formatted_data, keys, new_name, old_key
+                ):
+                    merged[new_name] = old_key
+                else:
+                    # The record names no existing entry, so the name itself may
+                    # still be new: mint it through the guarded path below.
+                    new_entry_names.append(new_name)
+            if merged:
+                print(f"{_SUCCESS}Identity resolved in '{branch_name}': {merged}{_RESET}")
 
         if not new_entry_names:
             return
+        print(f"{_SUCCESS}Identified potential new entries for '{branch_name}': {new_entry_names}{_RESET}")
 
         # Deterministic dedupe + growth cap guard against fabricated micro-entries
         if len(data) >= ADD_NEW_MAX_TOTAL_ENTRIES:
@@ -318,6 +414,16 @@ class DSDiscoveryMixin:
                 expanded_data[entry_name] = new_entry_data
             self._new_entry_names.setdefault(branch_name, set()).add(entry_name)
             print(f"\r{_SUCCESS}Successfully added new entry '{entry_name}' to '{branch_name}'.{_RESET}")
+
+            # Content gate: the description that just got generated is the only
+            # bridge between two names sharing no tokens, so the identity check
+            # for that class of duplicate can only run after the write.
+            if not is_list_branch:
+                survivor = self._post_mint_identity_merge(
+                    branch_name, data, branch_schema_class, formatted_data, keys, entry_name, new_entry_data
+                )
+                if survivor is not None:
+                    print(f"{_HILITE}add_new: '{entry_name}' resolved to '{survivor}'; no second entry minted.{_RESET}")
 
         recursive_set(formatted_data.data, keys, data)
         return data

@@ -553,6 +553,63 @@ def _extract_entry_names(response: str) -> list[str]:
         names.append(cleaned)
     return names[:ADD_NEW_MAX_PER_CALL]
 
+
+def _extract_entry_records(response: str) -> tuple[dict[str, str], list[str], bool]:
+    """Parse an add_new query response into reidentify rekeys and new names.
+
+    Three answer shapes, all unambiguous:
+      {"New Name": {"type": "reidentify", "value": "Old Name"}}   typed record
+      {"New Name": "Old Name"}                                    shorthand for it
+      ["Name 1", "Name 2"]                                        legacy flat array
+
+    Returns (reidentify, add_new, structured) where reidentify maps the name the
+    story just used to the existing entry it resolves to, and structured marks
+    the typed-record contract being used at all. A malformed record degrades to
+    add_new: the deterministic filters and the post-mint identity gate still
+    guard that path, while guessing at a broken merge would silently drop a
+    being.
+    """
+    stripped = strip_response(response).strip()
+    if not stripped:
+        return {}, [], False
+
+    try:
+        parsed = _tolerant_json_loads(stripped)
+    except json.JSONDecodeError:
+        parsed = None
+
+    if isinstance(parsed, list):
+        return {}, [n.strip() for n in parsed if isinstance(n, str) and n.strip()], False
+
+    if not isinstance(parsed, dict):
+        # Not JSON: the lenient name extractor covers bare names, lines, quotes.
+        return {}, _extract_entry_names(response), False
+
+    reidentify: dict[str, str] = {}
+    add_new: list[str] = []
+    for key, value in parsed.items():
+        name = key.strip() if isinstance(key, str) else ""
+        if not name:
+            continue
+        if isinstance(value, str):
+            target = value.strip()
+            if target:
+                reidentify[name] = target
+            else:
+                add_new.append(name)
+            continue
+            continue
+        if isinstance(value, dict):
+            kind = str(value.get("type", "")).strip().lower()
+            if kind == "reidentify" and isinstance(value.get("value"), str) and value["value"].strip():
+                reidentify[name] = value["value"].strip()
+                continue
+            if kind == "add_new":
+                add_new.append(name)
+                continue
+        add_new.append(name)
+    return reidentify, add_new, True
+
 defaults_to_inherit = [
     "gate_check_prompt_template",
     "branch_query_prompt_template",
