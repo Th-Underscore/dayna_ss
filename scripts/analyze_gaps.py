@@ -17,6 +17,7 @@ import sys
 from pathlib import Path
 
 TS_RE = re.compile(r'^\[([0-9]{2}):([0-9]{2}):([0-9]{2}\.[0-9]{3})\]')
+DATE_RE = re.compile(r'\[20[0-9]{2}-[0-9]{2}-[0-9]{2} ')
 
 
 def categorise(before: str, after: str) -> str:
@@ -123,8 +124,8 @@ def main():
     print(f"{'Gap':>8}  {'Category':<20} {'Before':<55}  After")
     print(f"{'-'*8}  {'-'*20} {'-'*55}  {'-'*55}")
     for delta, before, after, cat in gaps:
-        b = before.replace("[2026-11-05 ", "").replace("[2026-11-04 ", "")
-        a = after.replace("[2026-11-05 ", "").replace("[2026-11-04 ", "")
+        b = DATE_RE.sub("", before)
+        a = DATE_RE.sub("", after)
         if len(b) > 53:
             b = "..." + b[-50:]
         if len(a) > 53:
