@@ -5,11 +5,30 @@
       "characters": [
         {
           "name": "Dex",
-          "location": "Vault interior, eastern quadrant"
+          "state": {
+            "location": "Vault interior, eastern quadrant",
+            "wearing": [
+              "dark coveralls",
+              "tool harness"
+            ],
+            "carrying": [
+              "black-box drive"
+            ],
+            "mood": "wary"
+          }
         },
         {
           "name": "Sable",
-          "location": "maintenance crawlspace, three tiers below duct junction"
+          "state": {
+            "location": "maintenance crawlspace, three tiers below duct junction",
+            "wearing": [
+              "utility jacket"
+            ],
+            "carrying": [
+              "comm-link"
+            ],
+            "mood": "tense"
+          }
         }
       ],
       "groups": [],
@@ -34,11 +53,30 @@
       "characters": [
         {
           "name": "Dex",
-          "location": "Vault interior, eastern quadrant"
+          "state": {
+            "location": "Vault interior, eastern quadrant",
+            "wearing": [
+              "dark coveralls",
+              "tool harness"
+            ],
+            "carrying": [
+              "black-box drive"
+            ],
+            "mood": "wary"
+          }
         },
         {
           "name": "Sable",
-          "location": "maintenance hatch, three tiers below duct junction"
+          "state": {
+            "location": "maintenance hatch, three tiers below duct junction",
+            "wearing": [
+              "utility jacket"
+            ],
+            "carrying": [
+              "comm-link"
+            ],
+            "mood": "tense"
+          }
         }
       ],
       "groups": [],

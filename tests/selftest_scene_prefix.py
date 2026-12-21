@@ -131,22 +131,25 @@ def main():
     # 1. the data flag exists and marks exactly the volatile sections
     order = FormattedData.get_context_order()
     tail = [e["type"] for e in order if e.get("stability") == "turn"]
-    check("only current_scene_now is turn-stable (the scene is split)",
-          tail == ["current_scene_now"], str(tail))
+    check("the turn-stable tail is current_scene_now + the three entity_current_state blocks",
+          tail == ["current_scene_now"] + ["entity_current_state"] * 3, str(tail))
+    check("entity_current_state covers characters, groups and elements in that order",
+          [e.get("attr") for e in order if e["type"] == "entity_current_state"]
+          == ["characters", "groups", "elements"], str(order[-3:]))
     check("current_scene is scene-stable: its `start`/`what` render into the frozen head",
           next(e.get("stability") for e in order if e["type"] == "current_scene") is None)
-    check("the volatile entry is last (a changed tail cannot invalidate the head)",
-          order[-1]["type"] == "current_scene_now", str(order[-1]["type"]))
+    check("the volatile entries are last (a changed tail cannot invalidate the head)",
+          [e["type"] for e in order[-4:]] == tail, str([e["type"] for e in order[-4:]]))
     check("current_scene2 is gone (its job is current_scene_now's)",
           all(e.get("type") != "current_scene2" for e in order))
 
     # 1a. per-entry placement override: `stability` says how often a section changes,
     # `placement` says where it renders. An inline section must never reach the head.
     inline = [e["type"] for e in order if e.get("placement") == "inline"]
-    check("exactly one entry declares placement: inline",
-          inline == ["current_scene_now"], str(inline))
-    check("the inline entry is also turn-stable (volatile by nature)",
-          next(e.get("stability") for e in order if e.get("placement") == "inline") == "turn")
+    check("exactly the turn-stable entries declare placement: inline",
+          inline == tail, str(inline))
+    check("every inline entry is also turn-stable (volatile by nature)",
+          all(e.get("stability") == "turn" for e in order if e.get("placement") == "inline"))
 
     # 2. the loop renders the tail into the shared prefix after the subject blocks
     scenes = snap_turns()
