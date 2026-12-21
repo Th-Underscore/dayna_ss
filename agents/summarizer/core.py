@@ -25,6 +25,7 @@ from ...rag.structured_rag.context_retriever import (
     StoryContextRetriever,
 )
 
+from ...utils.history_delta import commit, prune, unseal
 from ...utils.helpers import (
     _ERROR,
     _SUCCESS,
@@ -260,6 +261,7 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
             "max_scene_part_messages": 12,
             "min_scene_part_messages": 4,
             "persist_message_index_copies": True,
+            "checkpoint_interval": 30,
         }
         for key, value in defaults.items():
             if key not in config:
@@ -565,6 +567,7 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
             else:
                 preserved_scene_meta = {}
 
+            former_parent = unseal(last_history_path)
             self._populate_from_first_scene(user_input, output, state, last_history_path)
             try:
                 (last_history_path / first_scene_marker).write_text("")
@@ -591,6 +594,9 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
                     save_json(gi_data, last_history_path / "general_info.json")
                 except Exception as e:
                     print(f"{_WARNING}Could not persist population marker in general_info: {e}{_RESET}")
+
+            if former_parent:
+                commit(last_history_path, former_parent, self.config["checkpoint_interval"])
 
         return all_subjects_data
 
@@ -684,7 +690,7 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
             if runtime.stop_everything:
                 pm.end_turn()
                 pm.end_session(publish=False)
-                return None
+                return processed_subjects_data, True
         else:
             # --- Serial subject processing (original behavior) ---
             for idx, (subject_name, subject_data, schema_class) in enumerate(subjects_to_run, start=1):
@@ -706,7 +712,7 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
                 if runtime.stop_everything:
                     pm.end_turn()
                     pm.end_session(publish=False)
-                    return None
+                    return processed_subjects_data, True
 
         return processed_subjects_data, False
 
@@ -807,6 +813,7 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
             new_history_path = self.retrieve_history_path(state, history)
             if not new_history_path.exists():
                 new_history_path.mkdir(parents=True)
+            unseal(new_history_path)
             self.backtrack_history(history, new_history_path)
 
             from ..data_summarizer import DataSummarizer
@@ -862,11 +869,12 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
             processed_subjects_data, stopped = self._process_all_subjects(
                 data_summarizer, all_subjects_data, custom_state, new_history_path, (user_input, output), history
             )
+            for name, data in all_subjects_data.items():
+                if not save_json(data, new_history_path / f"{name}.json"):
+                    raise OSError(f"Could not save {name}.json to {new_history_path}")
+            commit(new_history_path, last_history_path, self.config["checkpoint_interval"])
             if stopped:
                 return None
-            for name, data in all_subjects_data.items():
-                save_json(data, new_history_path / f"{name}.json")
-
 
             # --- Summarize New Messages ---
             pm.start_phase("message_summary", "Message Summarization")
@@ -908,6 +916,7 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
 
             self._update_chunk_scene_event_metadata(processed_subjects_data)
 
+            prune(new_history_path)
             self.log_activity("Summarization Complete", f"Scene saved at {new_history_path.name}", "success")
             pm.end_session(publish=True)
             return current_timestamp_str

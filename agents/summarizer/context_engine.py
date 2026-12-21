@@ -39,6 +39,7 @@ from ...utils.helpers import (
 )
 
 from ...rag.structured_rag.context_retriever import RetrievalContext, StoryContextRetriever
+from ...utils.history_delta import materialize
 from ...utils.schema_parser import SchemaParser
 from ..formatted_data import FormattedData
 
@@ -850,6 +851,8 @@ class ContextEngineMixin:
             kwargs.setdefault("last_x_max", int(self.config.get("rolling_window", 6) or 6))
 
         history_path = self.retrieve_history_path(state, history)
+        # Unconditional: the cached context below may point at a turn that has since been pruned.
+        materialize(history_path)
         initial_schema_parser = None
         is_new_scene = False
 

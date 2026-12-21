@@ -51,6 +51,7 @@ if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 from utils.helpers import strip_output_wrappers
+from utils.history_delta import materialize
 
 from types import SimpleNamespace
 from typing import Any
@@ -965,7 +966,7 @@ def clean_guide_output(text: str) -> str:
 
 
 def guide_turn_with_retry(guide: "CloudModel", spreadsheet: dict, msgs: list[dict],
-                          max_tokens: int = 32768, max_attempts: int = 5,
+                          max_tokens: int = 65536, max_attempts: int = 5,
                           cooldown: float = 300.0,
                           label: str = "user turn") -> str:
     """Call the cloud guide, clean the output, and validate it (non-empty, no
@@ -3146,6 +3147,8 @@ def _measure_context_use(retrieval_ctx, reply: str, self_parts: frozenset | set 
             continue
         kept.append(n)
     names = kept
+    if not names:
+        return None
     reply_l = reply.lower()
     used, unused = [], []
     # relevance-ranked, so consumers take the most consequential names first
@@ -4674,7 +4677,7 @@ def _backfill_overview(run_dir: Path, scope: str = "final", checkpoint: int | No
                                          measured=_measured_facts(judge_records, history, spreadsheet))
     try:
         result = judge.json_complete(
-            msgs, max_tokens=32768, json_mode=True, reasoning_effort="low",
+            msgs, max_tokens=65536, json_mode=True, reasoning_effort="low",
         )
     except CloudError as e:
         print(f"[soak] {scope} overview call failed: {e}")
@@ -4854,19 +4857,19 @@ def main() -> int:
         except OSError:
             pass
 
-    guide = CloudModel(endpoint=cloud_endpoint, model=args.guide_model, max_tokens=32768,
+    guide = CloudModel(endpoint=cloud_endpoint, model=args.guide_model, max_tokens=65536,
                        reasoning_effort="low", fallback_reasoning=False,
                        max_empty_retries=args.cloud_empty_retries,
                        empty_cooldown=args.cloud_empty_cooldown,
                        request_interval=args.request_interval,
                        status_dir=live_dir, role="guide", provider=args.cloud_provider)
-    judge = CloudModel(endpoint=cloud_endpoint, model=args.judge_model, max_tokens=32768,
+    judge = CloudModel(endpoint=cloud_endpoint, model=args.judge_model, max_tokens=65536,
                        reasoning_effort="low", fallback_reasoning=False, timeout=300,
                        max_empty_retries=args.cloud_empty_retries,
                        empty_cooldown=args.cloud_empty_cooldown,
                        request_interval=args.request_interval,
                        status_dir=live_dir, role="judge", provider=args.cloud_provider)
-    auditor = CloudModel(endpoint=cloud_endpoint, model=args.auditor_model, max_tokens=32768, timeout=300,
+    auditor = CloudModel(endpoint=cloud_endpoint, model=args.auditor_model, max_tokens=65536, timeout=300,
                           max_empty_retries=args.cloud_empty_retries,
                           empty_cooldown=args.cloud_empty_cooldown,
                           request_interval=args.request_interval,
@@ -5017,6 +5020,7 @@ def main() -> int:
                 (tmp / "plan.json").write_text(json.dumps(soak.plan, indent=2), encoding="utf-8")
             cur = soak._current_state_dir()
             if cur and cur.exists():
+                materialize(cur)
                 (tmp / "state_snapshot").mkdir(exist_ok=True)
                 for f in cur.glob("*.json"):
                     shutil.copy2(f, tmp / "state_snapshot" / f.name)

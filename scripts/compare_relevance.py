@@ -131,7 +131,10 @@ def spearman(pairs: list[tuple[float, float]]) -> float:
 def _resolve_history_path() -> Path:
     """Resolve turn TURN's actual history dir via result.json -> history_path."""
     result = json.loads((RUN / f"turn_{TURN}" / "result.json").read_text())
+    from extensions.dayna_ss.utils.history_delta import materialize
+
     hp = Path(result["history_path"])
+    materialize(hp)
     if not (hp / "entity_graph.json").exists():
         raise FileNotFoundError(f"no entity_graph.json at resolved history_path: {hp}")
     return hp

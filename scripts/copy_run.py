@@ -14,6 +14,10 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "utils"))
+from history_delta import DELTA_FILE, materialize  # noqa: E402
+
+
 def find_runs_dir():
     """Locate the runs/ directory, trying cwd-relative then script-relative paths."""
     script_dir = Path(__file__).resolve().parent
@@ -117,7 +121,10 @@ def main():
                     rel = d.relative_to(src)
                     dest_path = dest / rel
                     dest_path.parent.mkdir(parents=True, exist_ok=True)
+                    materialize(d)
                     shutil.copytree(d, dest_path)
+                    # The copy has no ancestors to replay from.
+                    (dest_path / DELTA_FILE).unlink(missing_ok=True)
             else:
                 print("No turn dirs found in sandbox")
         else:
