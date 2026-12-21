@@ -22,7 +22,7 @@ from ...utils.helpers import (
     format_str_or_jinja,
 )
 
-from ...runtime import runtime
+from ...runtime import check_stop, StopRequested
 
 from ...utils.schema_parser import (
     ParsedSchemaClass,
@@ -220,7 +220,9 @@ class DSDiscoveryMixin:
             step_id="add_new_query",
         )
 
-        if runtime.stop_everything:
+        try:
+            check_stop()
+        except StopRequested:
             return
         stripped_response = strip_response(llm_query_response).strip()
         if (stop_reason and stop_reason in query_stopping_strings) or stripped_response in query_stopping_strings:
@@ -244,7 +246,9 @@ class DSDiscoveryMixin:
         if reidentify_map:
             merged = {}
             for new_name, old_key in reidentify_map.items():
-                if runtime.stop_everything:
+                try:
+                    check_stop()
+                except StopRequested:
                     return
                 if self._execute_mint_reidentify(
                     branch_name, data, branch_schema_class, formatted_data, keys, new_name, old_key
@@ -297,7 +301,9 @@ class DSDiscoveryMixin:
         if not is_list_branch:
             merged = []
             for entry_name in new_entry_names:
-                if runtime.stop_everything:
+                try:
+                    check_stop()
+                except StopRequested:
                     return
                 if self._reidentify_check(
                     branch_name, data, branch_schema_class, formatted_data, keys, entry_name
@@ -320,7 +326,9 @@ class DSDiscoveryMixin:
             return
 
         for entry_name in new_entry_names:
-            if runtime.stop_everything:
+            try:
+                check_stop()
+            except StopRequested:
                 return
             log.info(f"{_INPUT}Generating data for new entry '{entry_name}' in '{branch_name}'...{_RESET}")
 
@@ -349,7 +357,9 @@ class DSDiscoveryMixin:
                 phase_id=str(branch_name).lower().replace(" ", "_"),
                 step_id="add_new",
             )
-            if runtime.stop_everything:
+            try:
+                check_stop()
+            except StopRequested:
                 return
             if new_entry_data is None:
                 log.info(
@@ -509,7 +519,9 @@ class DSDiscoveryMixin:
             phase_id=str(branch_name).lower().replace(" ", "_"),
             step_id=f"archive_{branch_key}",
         )
-        if runtime.stop_everything:
+        try:
+            check_stop()
+        except StopRequested:
             # Fail-open: store the programmatic entry
             data[programmatic_name] = temp_data
             recursive_set(formatted_data.data, keys, data)
@@ -809,7 +821,9 @@ class DSDiscoveryMixin:
             step_id="select_entries",
             history_path=self.history_path,
         )
-        if runtime.stop_everything:
+        try:
+            check_stop()
+        except StopRequested:
             self._entry_whitelists[branch_name] = None
             return
 

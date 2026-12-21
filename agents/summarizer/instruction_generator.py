@@ -16,7 +16,7 @@ from datetime import datetime
 from pathlib import Path
 
 from ...rag.structured_rag.context_retriever import RetrievalContext
-from ...runtime import runtime
+from ...runtime import runtime, check_stop, StopRequested
 
 from ...utils.helpers import (
     _ERROR,
@@ -29,6 +29,7 @@ from ...utils.helpers import (
     load_json,
     save_json,
 )
+from ...utils.phase_reporting import phase_step
 
 from ..instruction_blocks import (
     _SENT_SPLIT_RE,
@@ -310,14 +311,16 @@ class InstructionGeneratorMixin:
         pm.start_phase("instr_prompt", "Instruction Generation")
 
         try:
-            pm.start_step("instr_prompt", "context", "Preparing context...")
-            user_input, custom_state_ref = self.prepare_context(user_input, state, history, **kwargs)
-            pm.done_step("instr_prompt", "context", "Context prepared")
+            with phase_step(pm, "instr_prompt", "context", "Preparing context...",
+                            done_message="Context prepared"):
+                user_input, custom_state_ref = self.prepare_context(user_input, state, history, **kwargs)
             custom_state = copy.deepcopy(custom_state_ref)
             last = getattr(self, "last", None)
             history_path = last.history_path if last else None
 
-            if runtime.stop_everything:
+            try:
+                check_stop()
+            except StopRequested:
                 log.info(f"{_HILITE}Stop signal received after prepare_context in generate_instr_prompt.{_RESET}")
                 pm.done_phase("instr_prompt", "Stopped")
                 return user_input, state, history_path, None
@@ -417,7 +420,9 @@ class InstructionGeneratorMixin:
                                         history_path=history_path,
                                         match_prefix_only=False,
                                     )
-                                    if runtime.stop_everything:
+                                    try:
+                                        check_stop()
+                                    except StopRequested:
                                         log.info(f"{_HILITE}Stop signal received after instruction generation.{_RESET}")
                                         pm.done_phase("instr_prompt", "Stopped")
                                         return user_input, state, history_path, None

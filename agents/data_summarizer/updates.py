@@ -24,7 +24,7 @@ from ...utils.helpers import (
     strip_response,
 )
 
-from ...runtime import runtime
+from ...runtime import check_stop, StopRequested
 
 from ...utils.schema_parser import (
     ParsedSchemaClass,
@@ -122,7 +122,9 @@ class DSUpdatesMixin:
             match_prefix_only=True,
         )
 
-        if runtime.stop_everything:
+        try:
+            check_stop()
+        except StopRequested:
             pm.done_step(phase_id, "perform_gate_check", "Stopped")
             return False
 
@@ -175,7 +177,9 @@ class DSUpdatesMixin:
             stopping_strings=stopping_strings,
             match_prefix_only=True,
         )
-        if runtime.stop_everything:
+        try:
+            check_stop()
+        except StopRequested:
             pm.done_step(phase_id, "perform_gate_check", "Stopped")
             return False
         retry_text = strip_thinking(retry_text).strip()
@@ -217,7 +221,9 @@ class DSUpdatesMixin:
             context_marker_path_override=branch_name,
         )
 
-        if runtime.stop_everything:
+        try:
+            check_stop()
+        except StopRequested:
             return False
 
         if (
@@ -313,7 +319,9 @@ class DSUpdatesMixin:
             match_prefix_only=True,
         )
 
-        if runtime.stop_everything:
+        try:
+            check_stop()
+        except StopRequested:
             pm.done_step(phase_id, "query_changes", "Stopped")
             return True
 
@@ -738,7 +746,9 @@ class DSUpdatesMixin:
                 match_prefix_only=True,
             )
 
-            if runtime.stop_everything:
+            try:
+                check_stop()
+            except StopRequested:
                 return True
 
             # Validate
@@ -797,7 +807,9 @@ class DSUpdatesMixin:
                 step_id=step_id,
             )
 
-            if runtime.stop_everything:
+            try:
+                check_stop()
+            except StopRequested:
                 return None, "stopped"
 
             stripped = strip_response(llm_response)
@@ -926,7 +938,9 @@ class DSUpdatesMixin:
                     match_prefix_only=False,
                 )
 
-                if runtime.stop_everything:
+                try:
+                    check_stop()
+                except StopRequested:
                     log.info(
                         f"{_HILITE}Stop signal received during LLM value update generation for '{context_path_for_marker}'.{_RESET}"
                     )

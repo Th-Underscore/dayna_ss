@@ -7,7 +7,7 @@ import re
 import time
 from typing import Any
 
-from ...runtime import runtime
+from ...runtime import check_stop, StopRequested
 
 from ...utils.helpers import (
     _ERROR,
@@ -266,7 +266,9 @@ class DataSummarizer(DSPromptsMixin, DSDiscoveryMixin, DSUpdatesMixin, DSTravers
                   verdict and drilling into this branch's sub-fields would only produce
                   wasted LLM calls (they'd answer NO too).
         """
-        if runtime.stop_everything:
+        try:
+            check_stop()
+        except StopRequested:
             return (True, False, False)
 
         pm = self._phase_manager

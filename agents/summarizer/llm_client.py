@@ -11,7 +11,7 @@ import time
 import traceback
 from typing import Any, Generator
 
-from ...runtime import runtime
+from ...runtime import runtime, check_stop, StopRequested
 
 from ...utils.helpers import (
     _ERROR,
@@ -78,7 +78,9 @@ class LLMClientMixin:
 
         text = ""
         stop = ""
-        if runtime.stop_everything:
+        try:
+            check_stop()
+        except StopRequested:
             return "", ""
 
         internal_history = state.get("history", {}).get("internal", [])
@@ -134,7 +136,9 @@ class LLMClientMixin:
                         "phase": {"id": phase_id},
                         "step": {"id": step_id, "message": f"First token ({eval_time_ms:.0f}ms eval time)"},
                     })
-                if runtime.stop_everything:
+                try:
+                    check_stop()
+                except StopRequested:
                     self._update_queue.publish({
                         "type": "step_done",
                         "phase": {"id": phase_id},
@@ -219,6 +223,7 @@ class LLMClientMixin:
             model = runtime.model
             if model is not None:
                 with runtime.no_grad():
+                    # Low-level stop flag; check_stop() is the raising alternative.
                     if runtime.stop_everything:
                         return
                     instr_prompt = runtime.generate_chat_prompt(prompt, state, **kwargs)

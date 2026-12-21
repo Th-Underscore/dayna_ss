@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-from ...runtime import runtime
+from ...runtime import runtime, check_stop, StopRequested
 
 # from ...utils.memory_management import VRAMManager
 from ...ui import get_update_queue, PhaseManager
@@ -42,6 +42,8 @@ from ...utils.helpers import (
 )
 
 from ...utils.schema_parser import SchemaParser, ParsedSchemaClass, Trigger, Action
+from ...utils.phase_reporting import phase, phase_step
+from ...utils.subject_names import SUBJECTS
 
 from ...tools.definitions.dynamic_tools import create_dss_tool_executors, create_dss_tool_definitions
 from ...tools.tool_registry import Tool, ToolRegistry
@@ -591,7 +593,9 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
         pm = self._phase_manager
         user_input, output = exchange
         def process_subject_update(subject_name: str, data: dict, schema_class: ParsedSchemaClass) -> dict:
-            if runtime.stop_everything:
+            try:
+                check_stop()
+            except StopRequested:
                 log.info(f"{_HILITE}Stop signal received during subject update for {subject_name}.{_RESET}")
                 save_json(data, new_history_path / f"{subject_name}.json")
                 return data
@@ -661,7 +665,9 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
                 n: processed_subjects_data[n] for n, _, _ in subjects_to_run
                 if n in processed_subjects_data
             }
-            if runtime.stop_everything:
+            try:
+                check_stop()
+            except StopRequested:
                 pm.end_turn()
                 pm.end_session(publish=False)
                 return processed_subjects_data, True
@@ -683,7 +689,9 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
 
                 self.log_activity("Subject Updated", subject_name, "success")
 
-                if runtime.stop_everything:
+                try:
+                    check_stop()
+                except StopRequested:
                     pm.end_turn()
                     pm.end_session(publish=False)
                     return processed_subjects_data, True
@@ -693,54 +701,53 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
     def _update_chunk_scene_event_metadata(self, processed_subjects_data: dict) -> None:
         """Update scene_id/event_id metadata on stored message chunks from processed events data."""
         pm = self._phase_manager
-        pm.start_phase("chunking", "Message Chunking")
-        pm.start_step("chunking", "update_metadata", "Updating chunk metadata...")
-        if self.last and self.last.context:
-            context_retriever = self.last.context[1]
-            chunker_instance = context_retriever.chunker
-            persist_dir = getattr(chunker_instance, "storage_dir", None) or (context_retriever.history_path / "message_index")
-            events_data = processed_subjects_data.get("events", {})
-            pending_stamps: dict[int, dict] = {}
+        with phase(pm, "chunking", "Message Chunking"):
+            with phase_step(pm, "chunking", "update_metadata", "Updating chunk metadata...",
+                            done_message="Metadata updated"):
+                if self.last and self.last.context:
+                    context_retriever = self.last.context[1]
+                    chunker_instance = context_retriever.chunker
+                    persist_dir = getattr(chunker_instance, "storage_dir", None) or (context_retriever.history_path / "message_index")
+                    events_data = processed_subjects_data.get(SUBJECTS.events, {})
+                    pending_stamps: dict[int, dict] = {}
 
-            # Stamp chunk metadata from every archival container under events (scenes,
-            # beats, offscreen, chapters). Entry identity is the dict key or the title field —
-            # these entries have no "name" field, so a .get("name") lookup silently matched
-            # nothing and no chunk was ever stamped.
-            for container_name, container in (events_data.items() if isinstance(events_data, dict) else []):
-                if container_name.startswith("_") or not isinstance(container, dict):
-                    continue
-                for entry_key, entry_info in container.items():
-                    if not isinstance(entry_info, dict):
-                        continue
-                    entry_id = entry_info.get("title") or str(entry_key)
-                    start_node = (entry_info.get("start") or {}).get("_message_node", "")
-                    end_node = (entry_info.get("end") or {}).get("_message_node", "")
-                    if not (start_node and end_node):
-                        continue
-                    meta_key = "scene_id" if container_name == "scenes" else "event_id"
-                    try:
-                        start_msg_idx = int(start_node.split("_")[0])
-                        end_msg_idx = int(end_node.split("_")[0])
-                        # Accumulate, then stamp once: the per-index walk persists the
-                        # whole docstore, so re-stamping every archival range on every
-                        # turn costs one full write per message in the story.
-                        for msg_idx_to_update in range(start_msg_idx, end_msg_idx + 1):
-                            pending_stamps.setdefault(msg_idx_to_update, {})[meta_key] = entry_id
-                    except (ValueError, IndexError) as e:
-                        log.info(f"{_ERROR}Could not parse message nodes for '{entry_id}': {e}{_RESET}")
+                    # Stamp chunk metadata from every archival container under events (scenes,
+                    # beats, offscreen, chapters). Entry identity is the dict key or the title field —
+                    # these entries have no "name" field, so a .get("name") lookup silently matched
+                    # nothing and no chunk was ever stamped.
+                    for container_name, container in (events_data.items() if isinstance(events_data, dict) else []):
+                        if container_name.startswith("_") or not isinstance(container, dict):
+                            continue
+                        for entry_key, entry_info in container.items():
+                            if not isinstance(entry_info, dict):
+                                continue
+                            entry_id = entry_info.get("title") or str(entry_key)
+                            start_node = (entry_info.get("start") or {}).get("_message_node", "")
+                            end_node = (entry_info.get("end") or {}).get("_message_node", "")
+                            if not (start_node and end_node):
+                                continue
+                            meta_key = "scene_id" if container_name == "scenes" else "event_id"
+                            try:
+                                start_msg_idx = int(start_node.split("_")[0])
+                                end_msg_idx = int(end_node.split("_")[0])
+                                # Accumulate, then stamp once: the per-index walk persists the
+                                # whole docstore, so re-stamping every archival range on every
+                                # turn costs one full write per message in the story.
+                                for msg_idx_to_update in range(start_msg_idx, end_msg_idx + 1):
+                                    pending_stamps.setdefault(msg_idx_to_update, {})[meta_key] = entry_id
+                            except (ValueError, IndexError) as e:
+                                log.info(f"{_ERROR}Could not parse message nodes for '{entry_id}': {e}{_RESET}")
 
-            if pending_stamps and hasattr(chunker_instance, "update_nodes_metadata_bulk"):
-                updated = chunker_instance.update_nodes_metadata_bulk(pending_stamps, persist_dir=persist_dir)
-                log.info(
-                    f"{_SUCCESS}Stamped chunk scene/event metadata: {updated} chunk nodes across "
-                    f"{len(pending_stamps)} messages{_RESET}"
-                )
+                    if pending_stamps and hasattr(chunker_instance, "update_nodes_metadata_bulk"):
+                        updated = chunker_instance.update_nodes_metadata_bulk(pending_stamps, persist_dir=persist_dir)
+                        log.info(
+                            f"{_SUCCESS}Stamped chunk scene/event metadata: {updated} chunk nodes across "
+                            f"{len(pending_stamps)} messages{_RESET}"
+                        )
 
-        else:
-            log.error(f"{_ERROR}Cannot update scene/event IDs for chunks: Summarizer.last.context not available.{_RESET}")
+                else:
+                    log.error(f"{_ERROR}Cannot update scene/event IDs for chunks: Summarizer.last.context not available.{_RESET}")
 
-        pm.done_step("chunking", "update_metadata", "Metadata updated")
-        pm.done_phase("chunking")
 
     def summarize_latest_state(self, output: str, user_input: str, state: dict, history: History) -> str:  # After output
         """
@@ -770,7 +777,9 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
             pm.start_phase("context", "Context Preparation")
             user_input, custom_state_ref = self.prepare_context(user_input, state, history[:-1])
             history[-1][0] = user_input  # TODO: Persist next_scene state for this history_path
-            if runtime.stop_everything:
+            try:
+                check_stop()
+            except StopRequested:
                 log.info(f"{_HILITE}Stop signal received after retrieve_and_format_context in summarize_latest_state.{_RESET}")
                 pm.done_phase("context", "Stopped")
                 pm.end_turn()
@@ -867,7 +876,9 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
             self.log_activity("Summarize Messages", f"Message index: {message_idx}", "info")
             msg_summarizer = MessageSummarizer(self, new_history_path, current_timestamp_str)
             msg_summarizer.generate((user_input, output), (message_idx - 1, message_idx))
-            if runtime.stop_everything:
+            try:
+                check_stop()
+            except StopRequested:
                 pm.done_step("message_summary", "summarize", "Stopped")
                 pm.done_phase("message_summary", "Stopped")
                 pm.end_turn()
@@ -924,7 +935,9 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
         ``_build_worker_all_subjects``), so its writes land in the shared state for the
         post-loop chapter/arc checks.
         """
-        if runtime.stop_everything:
+        try:
+            check_stop()
+        except StopRequested:
             save_json(data, history_path / f"{subject_name}.json")
             return data
         # Deferred import: data_summarizer imports Summarizer at module level

@@ -14,7 +14,7 @@ from ...utils.helpers import (
     recursive_set,
 )
 
-from ...runtime import runtime
+from ...runtime import check_stop, StopRequested
 
 from ...utils.schema_parser import (
     ParsedSchemaClass,
@@ -55,7 +55,9 @@ class DSTraversalMixin:
             keys: Path keys to the data location.
             trigger_update: If True, allow LLM calls for leaf fields. Defaults to False (opt-in).
         """
-        if runtime.stop_everything:
+        try:
+            check_stop()
+        except StopRequested:
             return data
 
         if not isinstance(target_schema_class, ParsedSchemaClass):

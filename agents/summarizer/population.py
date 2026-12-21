@@ -12,7 +12,7 @@ import traceback
 from pathlib import Path
 from typing import Any
 
-from ...runtime import runtime
+from ...runtime import check_stop, StopRequested
 
 from ...utils.helpers import (
     _ERROR,
@@ -154,7 +154,9 @@ class PopulationMixin:
                     match_prefix_only=False,
                 )
 
-                if runtime.stop_everything:
+                try:
+                    check_stop()
+                except StopRequested:
                     log.info(f"{_HILITE}Stop signal received during '{subject_name}' generation.{_RESET}")
                     save_json({}, target_path)
                     return
@@ -377,7 +379,9 @@ class PopulationMixin:
             match_prefix_only=False,
         )
 
-        if runtime.stop_everything:
+        try:
+            check_stop()
+        except StopRequested:
             log.info(f"{_HILITE}Stop signal received during entity identification.{_RESET}")
             for tf in target_files:
                 save_json({}, initial_world_data_path / tf)
@@ -472,7 +476,9 @@ class PopulationMixin:
                             match_prefix_only=False,
                         )
 
-                        if runtime.stop_everything:
+                        try:
+                            check_stop()
+                        except StopRequested:
                             log.info(f"{_HILITE}Stop signal received during detail extraction for '{entity_name}'.{_RESET}")
                             break
 
@@ -577,7 +583,9 @@ class PopulationMixin:
                     else:
                         log.info(f"{_ERROR}Failed to populate valid details for {entity_type} '{entity_name}' after all retries.{_RESET}")
 
-                if runtime.stop_everything:
+                try:
+                    check_stop()
+                except StopRequested:
                     log.info(f"{_HILITE}Stop signal received after processing for '{entity_name}'. Aborting.{_RESET}")
                     break
             except Exception as e:

@@ -12,7 +12,7 @@ import traceback
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from ..runtime import runtime
+from ..runtime import runtime, check_stop, StopRequested
 
 from ..rag.structured_rag.context_retriever import MessageChunker
 from ..utils.schema_parser import SchemaParser
@@ -67,7 +67,9 @@ Here is the message: """\n{message_content.strip()}\n"""'''
                 summary_text, _ = self.summarizer.generate_with_sse(
                     prompt, self.custom_state, "message_summary", f"summarize_msg_{i}", self.history_path
                 )
-                if runtime.stop_everything:
+                try:
+                    check_stop()
+                except StopRequested:
                     log.info(
                         f"{_HILITE}Stop signal received in MessageSummarizer after generating summary for message_idx {current_message_idx}.{_RESET}"
                     )

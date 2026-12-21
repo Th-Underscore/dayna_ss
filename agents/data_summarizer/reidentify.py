@@ -21,7 +21,7 @@ from ...utils.helpers import (
     strip_response,
 )
 
-from ...runtime import runtime
+from ...runtime import check_stop, StopRequested
 
 from ...utils.schema_parser import ParsedSchemaClass
 
@@ -175,7 +175,9 @@ class DSReidentifyMixin:
                 phase_id=str(branch_name).lower().replace(" ", "_"),
                 step_id="reidentify",
             )
-            if runtime.stop_everything:
+            try:
+                check_stop()
+            except StopRequested:
                 return None
             canonical = _canonical_name_from(strip_response(response))
             if not canonical or _is_negative_verdict(canonical):
@@ -320,7 +322,9 @@ class DSReidentifyMixin:
             phase_id=str(branch_name).lower().replace(" ", "_"),
             step_id="post_mint_identity",
         )
-        if runtime.stop_everything:
+        try:
+            check_stop()
+        except StopRequested:
             return None
         canonical = _canonical_name_from(strip_response(response))
         if not canonical or _is_negative_verdict(canonical):
