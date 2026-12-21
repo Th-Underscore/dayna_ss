@@ -20,12 +20,16 @@ if "instr_mode == 2" not in raw:
     failures.append("no instr_mode == 2 branch in generate_instr_prompt")
 if "CANDIDATE DETAILS" not in raw:
     failures.append("no roster block in the level-2 prompt")
-if raw.count("_instr_focus") < 3:
+if raw.count("instr_focus") < 3:
     failures.append("instr_focus resolution missing")
 if "_tier_clause" not in raw or "_focus_rules" not in raw:
     failures.append("conditional prompt pieces not hoisted (the + operator trap)")
 
 # ---- execute the real composition with stubs -------------------------------
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from dayna_ss.agents.summarizer.instruction_generator import InstructionGeneratorMixin  # noqa: E402
+
+
 class _StubCtx:
     current_scene = {"now": {"when": {"date": "Dawn", "specific_time": "07:08"}}}
     relevant_entities = {
@@ -46,20 +50,12 @@ class _Stub:
 
 
 def render(focus: str) -> str:
-    m = re.search(r'if _instr_mode == 2:\n(.*?)\n(?=                                    else:)', raw, re.S)
-    if not m:
-        sys.exit("could not locate the level-2 block")
-    # keep the f-string prefixes: exec() interpolates them from the namespace
-    body = m.group(1)
-    # execute the hoisted conditionals + prompt assembly in a namespace
-    ns = {
-        "scene_recap_block": "", "roster_block": "CANDIDATE DETAILS:\n  - ember-stone (element, 74.5)\n\n",
-        "recent_props_block": "", "user_input_prompt": "This is the latest user input: x",
-        "name1": "Soren Hakari", "name2": "Kira Hakari",
-        "_instr_focus": focus,
-    }
-    exec("if True:\n" + body, ns)
-    return ns["prompt"]
+    stub = _Stub()
+    stub.last = type("_Last", (), {"context": [_StubCtx()]})()
+    return InstructionGeneratorMixin._build_instr_generation_prompt(
+        stub, _StubCtx(), 2, focus, "", "This is the latest user input: x",
+        "Soren Hakari", "Kira Hakari",
+    )
 
 
 for focus, wants, nots in (
@@ -75,7 +71,7 @@ for focus, wants, nots in (
     except Exception as e:
         failures.append(f"variant {focus} failed to render: {e}")
         continue
-    if "CANDIDATE DETAILS" not in out or "ember-stone (element, 74.5)" not in out:
+    if "CANDIDATE DETAILS" not in out or "ember-stone" not in out:
         failures.append(f"{focus}: roster missing from the composed prompt")
     for w in wants:
         if w not in out:

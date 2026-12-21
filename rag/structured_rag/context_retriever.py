@@ -9,6 +9,7 @@ import traceback
 from os import PathLike
 
 from ...utils.schema_parser import SchemaWrapper
+from ...utils.subject_names import SUBJECTS
 
 
 if TYPE_CHECKING:
@@ -577,12 +578,9 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
                 return [], []
 
 
-    def retrieve_context(self, current_context: str, last_x_messages: list[str]) -> RetrievalContext:
-        """Main method to retrieve all relevant context based on current state."""
-        result = RetrievalContext(subjects={"general_info": self.general_info})
-        current_scene = self.get_current_scene()
-        result.current_scene = current_scene
-
+    def _collect_scene_entities(self, result, current_scene: dict, context_to_search: str) -> tuple[list, list, list]:
+        """Scene cast plus mentions, semantic fallback and the relevance dispatcher.
+        Populates result.scene_entities and returns the three anchor name lists."""
         # Get characters from current scene and context
         scene_characters = []
         if current_scene and "who" in current_scene.get("now", {}):
@@ -595,7 +593,6 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
         result.scene_entities["characters"] = set(scene_characters)
 
         # Add characters mentioned in context and last messages
-        context_to_search = current_context + "\n" + "\n".join(last_x_messages)
         mentioned_characters = self._extract_entity_names(self._entity_patterns.get("Character", {}), self._entity_alias_maps.get("Character", {}), context_to_search)
         for char in mentioned_characters:
             if char not in scene_characters:
@@ -680,52 +677,32 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
                 if _names:
                     print(f"{_DEBUG}relevance dispatcher: {_st_cap} +{len(_names)} {sorted(_names)}{_RESET}")
 
-        try:
-            print(f"{_DEBUG}retrieve_context try block starting. general_info type: {type(result.subjects.get('general_info', {}))}, is empty: {not result.subjects.get('general_info', {})}{_RESET}")
-            print(f"{_DEBUG}scene_characters to look up: {scene_characters}{_RESET}")
-            print(f"{_DEBUG}scene_elements to look up: {scene_elements}{_RESET}")
-            print(f"{_DEBUG}self.characters keys: {list(self.characters.keys()) if self.characters else 'empty'}{_RESET}")
+        return scene_characters, scene_elements, scene_groups
 
-            _r10 = self._r10_anchor_seeds(context_to_search)
-            if _r10:
-                for c in _r10.get("characters", ()):  # seeds join the base set, so the
-                    if c not in scene_characters:      # graph traversal starts from them
-                        scene_characters.append(c)
-                for e in _r10.get("elements", ()):
-                    if e not in scene_elements:
-                        scene_elements.append(e)
-            initial_entities = {"Character": set(scene_characters), "Element": set(scene_elements)}
-            all_data = {
-                "Character": self.characters,
-                "Group": self.groups,
-                "Event": self.events,
-                "Element": self.elements,
-            }
-            decay_config = DecayConfig()
-            unified_result = self._unified_entity_aggregation(
-                initial_entities, all_data,
-                importance_threshold=decay_config.final_threshold,
-                max_depth=decay_config.max_depth,
-                decay_config=decay_config,
-            )
-            result.relevant_entities = unified_result
-            char_key = "character"
-            group_key = "group"
-            event_key = "event"
-            element_key = "element"
-            unified_chars = list(unified_result.get(char_key, {}).keys())
-            unified_groups = list(unified_result.get(group_key, {}).keys())
-            unified_events = list(unified_result.get(event_key, {}).keys())
-            unified_elements = unified_result.get(element_key, {})
-            print(f"{_DEBUG}unified aggregation: {len(unified_chars)} chars, {len(unified_groups)} groups, {len(unified_events)} events, {len(unified_elements)} elements{_RESET}")
+    def _assemble_subjects(
+        self,
+        result,
+        context_to_search: str,
+        current_scene: dict,
+        scene_characters: list,
+        scene_elements: list,
+        scene_groups: list,
+        unified_result: dict,
+    ) -> None:
+        """Build every subject payload on result from the scene anchors and the
+        unified relevance aggregation."""
+        unified_chars = list(unified_result.get("character", {}).keys())
+        unified_groups = list(unified_result.get("group", {}).keys())
+        unified_events = list(unified_result.get("event", {}).keys())
+        unified_elements = unified_result.get("element", {})
 
-            def _safe_subject(label: str, fn):
-                try:
-                    return fn()
-                except Exception as e:
-                    print(f"{_ERROR}retrieve_context: {label} extraction failed ({type(e).__name__}: {e}); continuing with partial subject.{_RESET}")
-                    traceback.print_exc()
-                    return None
+        def _safe_subject(label: str, fn):
+            try:
+                return fn()
+            except Exception as e:
+                print(f"{_ERROR}retrieve_context: {label} extraction failed ({type(e).__name__}: {e}); continuing with partial subject.{_RESET}")
+                traceback.print_exc()
+                return None
 
             # Scene characters are always included; graph adds extras
             base_chars = [c for c in scene_characters if c]
@@ -840,38 +817,82 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
                 print(f"{_ERROR}recent-state annotation failed: {_e}{_RESET}")
                 traceback.print_exc()
 
+    def _collect_messages(
+        self,
+        context_to_search: str,
+        last_x_messages: list[str],
+        current_scene: dict,
+        current_context: str,
+    ) -> tuple[list, list]:
+        """Anchor-based semantic message retrieval, deduplicated in order."""
+        _anchors = self._build_retrieval_anchors(
+            context_to_search, last_x_messages, current_scene, self.rag_anchor_count
+        )
+        semantic_messages, semantic_metadata = self._fanout_query_messages(
+            _anchors, n_results=5, current_context=current_context, last_x_messages=last_x_messages
+        )  # Semantic search (fan-out)
+
+        all_messages = []
+        all_metadata = []
+        for i, msg in enumerate(semantic_messages):
+            if msg not in all_messages:
+                all_messages.append(msg)
+                all_metadata.append(semantic_metadata[i] if i < len(semantic_metadata) else {})
+        return all_messages, all_metadata
+
+    def retrieve_context(self, current_context: str, last_x_messages: list[str]) -> RetrievalContext:
+        """Main method to retrieve all relevant context based on current state."""
+        result = RetrievalContext(subjects={SUBJECTS.general_info: self.general_info})
+        current_scene = self.get_current_scene()
+        result.current_scene = current_scene
+
+        context_to_search = current_context + "\n" + "\n".join(last_x_messages)
+        scene_characters, scene_elements, scene_groups = self._collect_scene_entities(
+            result, current_scene, context_to_search
+        )
+
+        try:
+            print(f"{_DEBUG}retrieve_context try block starting. general_info type: {type(result.subjects.get(SUBJECTS.general_info, {}))}, is empty: {not result.subjects.get(SUBJECTS.general_info, {})}{_RESET}")
+            print(f"{_DEBUG}scene_characters to look up: {scene_characters}{_RESET}")
+            print(f"{_DEBUG}scene_elements to look up: {scene_elements}{_RESET}")
+            print(f"{_DEBUG}self.characters keys: {list(self.characters.keys()) if self.characters else 'empty'}{_RESET}")
+
+            _r10 = self._r10_anchor_seeds(context_to_search)
+            if _r10:
+                for c in _r10.get("characters", ()):  # seeds join the base set, so the
+                    if c not in scene_characters:      # graph traversal starts from them
+                        scene_characters.append(c)
+                for e in _r10.get("elements", ()):
+                    if e not in scene_elements:
+                        scene_elements.append(e)
+            initial_entities = {"Character": set(scene_characters), "Element": set(scene_elements)}
+            all_data = {
+                "Character": self.characters,
+                "Group": self.groups,
+                "Event": self.events,
+                "Element": self.elements,
+            }
+            decay_config = DecayConfig()
+            unified_result = self._unified_entity_aggregation(
+                initial_entities, all_data,
+                importance_threshold=decay_config.final_threshold,
+                max_depth=decay_config.max_depth,
+                decay_config=decay_config,
+            )
+            result.relevant_entities = unified_result
+            self._assemble_subjects(
+                result, context_to_search, current_scene, scene_characters,
+                scene_elements, scene_groups, unified_result,
+            )
             result.character_status, result.character_milestones = self._get_all_relevant_status_and_milestones(
                 scene_characters, self.groups, self.characters, self.events, current_scene
             )
             print(f"{_DEBUG}character_status retrieved: {type(result.character_status)}, count: {len(result.character_status) if result.character_status else 0}{_RESET}")
             print(f"{_DEBUG}character_milestones retrieved: {type(result.character_milestones)}, count: {len(result.character_milestones) if result.character_milestones else 0}{_RESET}")
 
-            # Get messages using both retrieval methods
-            # scene_messages = self._get_message_chunks()  # Index-based retrieval
-            _anchors = self._build_retrieval_anchors(
-                context_to_search, last_x_messages, current_scene, self.rag_anchor_count
+            result.messages, result.messages_metadata = self._collect_messages(
+                context_to_search, last_x_messages, current_scene, current_context
             )
-            semantic_messages, semantic_metadata = self._fanout_query_messages(
-                _anchors, n_results=5, current_context=current_context, last_x_messages=last_x_messages
-            )  # Semantic search (fan-out)
-
-            # Combine and deduplicate messages
-            all_messages = []
-            all_metadata = []
-
-            # # First add scene messages to maintain chronological order
-            # for msg in scene_messages:
-            #     if msg not in all_messages:
-            #         all_messages.append(msg)
-
-            # Then add semantically relevant messages
-            for i, msg in enumerate(semantic_messages):
-                if msg not in all_messages:
-                    all_messages.append(msg)
-                    all_metadata.append(semantic_metadata[i] if i < len(semantic_metadata) else {})
-
-            result.messages = all_messages
-            result.messages_metadata = all_metadata
 
         except Exception as e:
             print(f"{_ERROR}EXCEPTION in retrieve_context: {str(e)}{_RESET}")

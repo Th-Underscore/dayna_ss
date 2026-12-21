@@ -36,6 +36,7 @@ from ...utils.history_delta import materialize
 from ...utils.turn_store import TurnStore
 from ...utils.schema_parser import SchemaParser
 from ..formatted_data import FormattedData
+from ...utils.subject_names import SUBJECTS
 
 if False:  # forward refs only
     pass
@@ -436,6 +437,200 @@ class ContextEngineMixin:
             parts.append(f"{label}: {value_str}")
         return "\n".join(parts)
 
+    def _render_context_order(
+        self,
+        context_order: list[dict],
+        retrieval_context,
+        custom_state: dict,
+        custom_history: list,
+        placement: str,
+        stale_entities,
+        last_seen,
+        name1: str,
+        name2: str,
+    ) -> tuple[list[str], list[str], list[str], bool]:
+        """Render every _context_order entry. Scene-stable head entries are
+        appended to custom_state['context'], prompt_start pairs to custom_history;
+        returns (block_parts, tail_parts, late_parts, gi_template_rendered)."""
+        block_parts: list[str] = []
+        tail_parts: list[str] = []
+        late_parts: list[str] = []
+        gi_template_rendered = False
+
+        for item in context_order:
+            data_type = item.get("type")
+            prompt = item.get("prompt", "")
+            to_context = item.get("to_context", False)
+            no_prompt = item.get("no_prompt", False)
+
+            attr_name = item.get("attr", data_type)
+            data = retrieval_context.subjects.get(attr_name) if attr_name else None
+            if data is None and attr_name:
+                data = getattr(retrieval_context, attr_name, None)
+
+            if no_prompt:
+                formatted = FormattedData(data if data is not None else {}, data_type, parser=None, context_cache=self.last).st
+                if to_context and formatted:
+                    custom_state["context"] += f"\n\n{formatted}"
+                continue
+
+            if not attr_name:
+                continue
+
+            if data is None:
+                continue
+
+            messages_metadata = getattr(retrieval_context, "messages_metadata", [])
+
+            if data_type == "lines":
+                lines_data = {
+                    "messages": data,
+                    "metadata": messages_metadata,
+                }
+                scene_names = getattr(
+                    getattr(retrieval_context, "events_full", None) or retrieval_context.subjects.get(SUBJECTS.events, {}),
+                    "get", lambda k, d={}: d.get(k, "Unknown"),
+                )("scenes", {})
+                scene_name_map = {name.lower(): name for name in scene_names.keys()} if isinstance(scene_names, dict) else {}
+                # Speaker labels for the numbered message lines (even = name1,
+                # odd = name2), same mapping as the history and summaries blocks.
+                extra_context = {"scene_names": scene_name_map, "metadata": messages_metadata,
+                                 "_last_seen": last_seen, "name1": name1, "name2": name2}
+                formatted = FormattedData(lines_data, data_type, parser=None, context_cache=self.last, extra_context=extra_context).st
+            else:
+                extra_context = {"metadata": messages_metadata, "_stale_entities": stale_entities,
+                                 "_last_seen": last_seen}
+                formatted = FormattedData(data, data_type, self.last.schema_parser, context_cache=self.last, extra_context=extra_context, schema_type=attr_name).st
+
+            # Empty subjects render as a bare "<EMPTY>" placeholder — sending that
+            # verbatim into the prompt is noise (and once anchored a 60K-char
+            # misread of the section map). Skip empty renders entirely.
+            if formatted and formatted.strip() == "<EMPTY>":
+                formatted = ""
+
+            if data_type == SUBJECTS.general_info and formatted:
+                gi_template_rendered = True
+
+            if to_context:
+                # Three placements, declared per entry in _context_order:
+                #   default          -> the scene-stable head, frozen for the whole scene
+                #   stability: turn  -> a trailing buffer, so a change only invalidates
+                #                      its own tail (see _SCENE_PREFIX_CACHE)
+                #   placement: inline-> a history pair after Prefix B, the position
+                #                      Prefix C deltas occupy
+                if item.get("placement") == "inline":
+                    if formatted.strip():
+                        late_parts.append(formatted)
+                elif item.get("stability") == "turn":
+                    if formatted.strip():
+                        tail_parts.append(formatted)
+                else:
+                    custom_state["context"] += f"\n\n{formatted}"
+
+            if prompt and formatted:
+                if placement == "prompt_start":
+                    custom_history.append([prompt, formatted])
+                elif not to_context:
+                    block_parts.append(formatted)
+
+        return block_parts, tail_parts, late_parts, gi_template_rendered
+
+    def _assemble_history(
+        self,
+        custom_state: dict,
+        custom_history: list,
+        retrieval_context,
+        context_retriever,
+        history: History,
+        last_x: int,
+        last_x_messages: str,
+        formatted_last_x: str,
+        use_rolling: bool,
+        history_placement: str,
+        placement: str,
+        block_parts: list[str],
+        late_parts: list[str],
+        cache_key: str,
+        name1: str,
+        name2: str,
+    ) -> None:
+        """Emit the recent-dialogue window, inline subject blocks and the per-turn
+        scene delta into the system context and/or the history pairs."""
+        # Recent dialogue: rolling = raw pairs from the same scene-bounded window
+        # that the enumerated block used; enumerated = the numbered re-statement.
+        _as_messages = history_placement == "messages"
+        _history_sections: list[str] = []
+
+        if use_rolling:
+            summary_floor = int(self.config.get("rolling_summaries", 0) or 0)
+            if summary_floor > 0:
+                # Sticky-roll message summaries: messages BEFORE the rolling
+                # window are otherwise dropped entirely. Inject the last N
+                # summaries (N = max(floor, last-ROLLING_SUMMARY_SCENE_ROLL
+                # scenes), sticky-locked until the next scene turn) as a single
+                # pair ahead of the raw recent pairs, oldest first.
+                try:
+                    retriever = self.last.context[1] if (self.last and self.last.context and len(self.last.context) > 1) else context_retriever
+                    summaries = self._load_summary_nodes(getattr(retriever, "chunker", None))
+                    if summaries:
+                        bounds = self._collect_scene_boundaries(retrieval_context)
+                        scene_key = self._current_scene_key(retrieval_context)
+                        start, end = self._rolling_summary_window(len(history), last_x, bounds, summary_floor, scene_key)
+                        if end > start:
+                            in_range = [s for s in summaries if start <= s[0] < end]
+                            if in_range:
+                                _sum_head = f"Summaries of earlier messages ({start}-{end - 1}, before the most recent window):"
+                                _sum_body = self._format_rolling_summaries(in_range, name1, name2)
+                                if _as_messages:
+                                    custom_history.append([_sum_head, _sum_body])
+                                else:
+                                    _history_sections.append(_sum_head + "\n" + _sum_body)
+                except Exception as e:
+                    print(f"{_WARNING}Rolling message summaries unavailable: {e}{_RESET}")
+            _sections, _pairs = self._recent_dialogue_blocks(
+                history, last_x, "", formatted_last_x, _as_messages, name1, name2
+            )
+            _history_sections.extend(_sections)
+            custom_history.extend(_pairs)
+        else:
+            if last_x_messages:
+                _sections, _pairs = self._recent_dialogue_blocks([], last_x, last_x_messages, formatted_last_x, _as_messages)
+                _history_sections.extend(_sections)
+                custom_history.extend(_pairs)
+
+        if placement == "inline" and block_parts:
+            custom_history.append(["CURRENT CONTEXT (retrieved subjects):", "\n\n".join(block_parts)])
+
+        # Per-entry `placement: inline` sections land here: after the raw pairs of Prefix B,
+        # before the prompt. Same list, same label-pair shape as the global
+        # inline placement above, so a single section can opt out of the frozen prefix
+        # without dragging the other subjects with it.
+
+        # The per-turn C delta: only entries that entered the relevance set since the scene's
+        # head was frozen. Dropped at the next scene turn by virtue of the base being keyed
+        # on the scene, so blocks never outlive the scene that saw them created.
+        if cache_key and cache_key in _SCENE_DELTA_BASE:
+            delta = _context_delta(_SCENE_DELTA_BASE[cache_key], retrieval_context)
+            if delta:
+                lines = ["## NEW SINCE THIS SCENE (these entered the story after the context above was rendered):"]
+                for subject, names in sorted(delta.items()):
+                    lines.append(f"- {subject}: " + ", ".join(sorted(names)))
+                custom_history.append(["\n".join(lines), "Noted."])
+
+        if not _as_messages and _history_sections:
+            custom_state["context"] += "\n\nRECENT CONVERSATION (earlier turns in the story, oldest first):\n\n" + "\n\n".join(_history_sections)
+
+        # Per-entry `placement: inline` sections follow the verbatim conversation into the system
+        # context, for the same reason the conversation does: the current scene's state is context
+        # to read, not an exchange to answer. Only coherent when the rest of Prefix C already lives
+        # in the system context -- in `messages` placement the sections would sit alone in it with
+        # no conversation around them, so that arm keeps emitting them as a history pair.
+        if late_parts:
+            if not _as_messages:
+                custom_state["context"] += "\n\nCurrent scene state:\n\n" + "\n\n".join(late_parts)
+            else:
+                custom_history.append(["Current scene state:", "\n\n".join(late_parts)])
+
     def retrieve_and_format_context(self, state: dict, history: History, **kwargs) -> dict:
         """Retrieve and format context for instructing model based on history.
 
@@ -544,11 +739,6 @@ class ContextEngineMixin:
         _name1 = str(((state or {}).get("name1") or "")).strip()
         _name2 = str(((state or {}).get("name2") or "")).strip()
 
-        block_parts: list[str] = []
-        tail_parts: list[str] = []
-        late_parts: list[str] = []
-        gi_template_rendered = False
-
         # Canon Synopsis P0: roster-demotion set, computed once per turn and
         # injected for every subject render (templates consult _stale_entities).
         _demote_window = int(self.config.get("demote_after_scenes", 6) or 6)
@@ -563,81 +753,10 @@ class ContextEngineMixin:
             _events_for_stale or {}, retrieval_context.current_scene or {}
         )
 
-        for item in context_order:
-            data_type = item.get("type")
-            prompt = item.get("prompt", "")
-            to_context = item.get("to_context", False)
-            no_prompt = item.get("no_prompt", False)
-
-            attr_name = item.get("attr", data_type)
-            data = retrieval_context.subjects.get(attr_name) if attr_name else None
-            if data is None and attr_name:
-                data = getattr(retrieval_context, attr_name, None)
-
-            if no_prompt:
-                formatted = FormattedData(data if data is not None else {}, data_type, parser=None, context_cache=self.last).st
-                if to_context and formatted:
-                    custom_state["context"] += f"\n\n{formatted}"
-                continue
-
-            if not attr_name:
-                continue
-
-            if data is None:
-                continue
-
-            messages_metadata = getattr(retrieval_context, "messages_metadata", [])
-
-            if data_type == "lines":
-                lines_data = {
-                    "messages": data,
-                    "metadata": messages_metadata,
-                }
-                scene_names = getattr(
-                    getattr(retrieval_context, "events_full", None) or retrieval_context.subjects.get("events", {}),
-                    "get", lambda k, d={}: d.get(k, "Unknown"),
-                )("scenes", {})
-                scene_name_map = {name.lower(): name for name in scene_names.keys()} if isinstance(scene_names, dict) else {}
-                # Speaker labels for the numbered message lines (even = name1,
-                # odd = name2), same mapping as the history and summaries blocks.
-                extra_context = {"scene_names": scene_name_map, "metadata": messages_metadata,
-                                 "_last_seen": last_seen, "name1": _name1, "name2": _name2}
-                formatted = FormattedData(lines_data, data_type, parser=None, context_cache=self.last, extra_context=extra_context).st
-            else:
-                extra_context = {"metadata": messages_metadata, "_stale_entities": stale_entities,
-                                 "_last_seen": last_seen}
-                formatted = FormattedData(data, data_type, self.last.schema_parser, context_cache=self.last, extra_context=extra_context, schema_type=attr_name).st
-
-            # Empty subjects render as a bare "<EMPTY>" placeholder — sending that
-            # verbatim into the prompt is noise (and once anchored a 60K-char
-            # misread of the section map). Skip empty renders entirely.
-            if formatted and formatted.strip() == "<EMPTY>":
-                formatted = ""
-
-            if data_type == "general_info" and formatted:
-                gi_template_rendered = True
-
-            if to_context:
-                # Three placements, declared per entry in _context_order:
-                #   default          -> the scene-stable head, frozen for the whole scene
-                #   stability: turn  -> a trailing buffer, so a change only invalidates
-                #                      its own tail (see _SCENE_PREFIX_CACHE)
-                #   placement: inline-> a history pair after Prefix B, the position
-                #                      Prefix C deltas occupy
-                if item.get("placement") == "inline":
-                    if formatted.strip():
-                        late_parts.append(formatted)
-                elif item.get("stability") == "turn":
-                    if formatted.strip():
-                        tail_parts.append(formatted)
-                else:
-                    custom_state["context"] += f"\n\n{formatted}"
-
-            if prompt and formatted:
-                if placement == "prompt_start":
-                    custom_history.append([prompt, formatted])
-                elif not to_context:
-                    block_parts.append(formatted)
+        block_parts, tail_parts, late_parts, gi_template_rendered = self._render_context_order(
+            context_order, retrieval_context, custom_state, custom_history, placement,
+            stale_entities, last_seen, _name1, _name2,
+        )
 
         # Static-label fallback: only when the format template produced no
         # general_info render (keeps a single synopsis/premise copy per prompt).
@@ -676,80 +795,12 @@ class ContextEngineMixin:
         if tail_parts:
             custom_state["context"] += "\n\nSCENE FOCUS:\n\n" + "\n\n".join(t for t in tail_parts if t.strip())
 
-        # Recent dialogue: rolling = raw pairs from the same scene-bounded window
-        # that the enumerated block used; enumerated = the numbered re-statement.
-        _as_messages = history_placement == "messages"
-        _history_sections: list[str] = []
-
-        if use_rolling:
-            summary_floor = int(self.config.get("rolling_summaries", 0) or 0)
-            if summary_floor > 0:
-                # Sticky-roll message summaries: messages BEFORE the rolling
-                # window are otherwise dropped entirely. Inject the last N
-                # summaries (N = max(floor, last-ROLLING_SUMMARY_SCENE_ROLL
-                # scenes), sticky-locked until the next scene turn) as a single
-                # pair ahead of the raw recent pairs, oldest first.
-                try:
-                    retriever = self.last.context[1] if (self.last and self.last.context and len(self.last.context) > 1) else context_retriever
-                    summaries = self._load_summary_nodes(getattr(retriever, "chunker", None))
-                    if summaries:
-                        bounds = self._collect_scene_boundaries(retrieval_context)
-                        scene_key = self._current_scene_key(retrieval_context)
-                        start, end = self._rolling_summary_window(len(history), last_x, bounds, summary_floor, scene_key)
-                        if end > start:
-                            in_range = [s for s in summaries if start <= s[0] < end]
-                            if in_range:
-                                _sum_head = f"Summaries of earlier messages ({start}-{end - 1}, before the most recent window):"
-                                _sum_body = self._format_rolling_summaries(in_range, _name1, _name2)
-                                if _as_messages:
-                                    custom_history.append([_sum_head, _sum_body])
-                                else:
-                                    _history_sections.append(_sum_head + "\n" + _sum_body)
-                except Exception as e:
-                    print(f"{_WARNING}Rolling message summaries unavailable: {e}{_RESET}")
-            _sections, _pairs = self._recent_dialogue_blocks(
-                history, last_x, "", formatted_last_x, _as_messages, _name1, _name2
-            )
-            _history_sections.extend(_sections)
-            custom_history.extend(_pairs)
-        else:
-            if last_x_messages:
-                _sections, _pairs = self._recent_dialogue_blocks([], last_x, last_x_messages, formatted_last_x, _as_messages)
-                _history_sections.extend(_sections)
-                custom_history.extend(_pairs)
-
-        if placement == "inline" and block_parts:
-            custom_history.append(["CURRENT CONTEXT (retrieved subjects):", "\n\n".join(block_parts)])
-
-        # Per-entry `placement: inline` sections land here: after the raw pairs of Prefix B,
-        # before the prompt. Same list, same label-pair shape as the global
-        # inline placement above, so a single section can opt out of the frozen prefix
-        # without dragging the other subjects with it.
-
-        # The per-turn C delta: only entries that entered the relevance set since the scene's
-        # head was frozen. Dropped at the next scene turn by virtue of the base being keyed
-        # on the scene, so blocks never outlive the scene that saw them created.
-        if cache_key and cache_key in _SCENE_DELTA_BASE:
-            delta = _context_delta(_SCENE_DELTA_BASE[cache_key], retrieval_context)
-            if delta:
-                lines = ["## NEW SINCE THIS SCENE (these entered the story after the context above was rendered):"]
-                for subject, names in sorted(delta.items()):
-                    lines.append(f"- {subject}: " + ", ".join(sorted(names)))
-                custom_history.append(["\n".join(lines), "Noted."])
-
-        if not _as_messages and _history_sections:
-            custom_state["context"] += "\n\nRECENT CONVERSATION (earlier turns in the story, oldest first):\n\n" + "\n\n".join(_history_sections)
-
-        # Per-entry `placement: inline` sections follow the verbatim conversation into the system
-        # context, for the same reason the conversation does: the current scene's state is context
-        # to read, not an exchange to answer. Only coherent when the rest of Prefix C already lives
-        # in the system context -- in `messages` placement the sections would sit alone in it with
-        # no conversation around them, so that arm keeps emitting them as a history pair.
-        if late_parts:
-            if not _as_messages:
-                custom_state["context"] += "\n\nCurrent scene state:\n\n" + "\n\n".join(late_parts)
-            else:
-                custom_history.append(["Current scene state:", "\n\n".join(late_parts)])
+        self._assemble_history(
+            custom_state, custom_history, retrieval_context, context_retriever,
+            history, last_x, last_x_messages, formatted_last_x, use_rolling,
+            history_placement, placement, block_parts, late_parts, cache_key,
+            _name1, _name2,
+        )
 
         # Analysis complete marker closes the Q&A framing; only meaningful when
         # both knobs are at their baseline values.

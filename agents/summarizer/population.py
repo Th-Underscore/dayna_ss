@@ -227,6 +227,71 @@ class PopulationMixin:
             save_json({}, target_path)
             return None
 
+    def _load_cross_refs(self, schema_parser: SchemaParser, subject_name: str, initial_world_data_path: Path) -> dict:
+        """Cross-reference targets declared by the entity's relationship_format."""
+        # Phase 2: Load cross-reference data from schema's relationship_format
+        individual_schema_name = subject_name.rstrip("s") if subject_name.endswith("s") else subject_name
+        individual_schema = schema_parser.definitions.get(individual_schema_name)
+        cross_refs = {}
+        if individual_schema and isinstance(individual_schema, ParsedSchemaClass):
+            ref_format = individual_schema.defaults.get("relationship_format", {})
+            for field_name, ref_cfg in ref_format.items():
+                raw_target = ref_cfg.get("target_type")
+                if not raw_target:
+                    continue
+                if isinstance(raw_target, list):
+                    target_subjects = [t + "s" for t in raw_target]
+                else:
+                    target_subjects = [raw_target + "s"]
+                ref_data = {}
+                for ts in target_subjects:
+                    ref_path = initial_world_data_path / f"{ts}.json"
+                    if ref_path.exists():
+                        loaded = load_json(ref_path)
+                        entries = loaded.get("entries", loaded)
+                        if isinstance(entries, dict):
+                            ref_data.update(entries)
+                field_type = individual_schema.fields.get(field_name, "str")
+                is_dict = field_type.startswith("dict[")
+                cross_refs[field_name] = {
+                    "target_subject": ", ".join(target_subjects),
+                    "entries": ref_data,
+                    "is_dict": is_dict,
+                }
+        return cross_refs
+
+    def _parse_identified_entities(self, identification_response_text: str, existing_names: dict) -> list:
+        """Parse the identification response and drop names already tracked elsewhere."""
+        identified_entities = []
+        try:
+            cleaned_id_response = strip_response(identification_response_text)
+            parsed_entities = jsonc.loads(cleaned_id_response)
+            if isinstance(parsed_entities, list):
+                identified_entities = [
+                    e for e in parsed_entities if isinstance(e, dict) and "type" in e and "name" in e and "descriptor" in e
+                ]
+            else:
+                print(f"{_ERROR}LLM response for entity identification was not a list.{_RESET}")
+        except json.JSONDecodeError as e:
+            print(f"{_ERROR}Failed to parse LLM response for entity identification as JSON: {e}{_RESET}")
+            print(f"{_ERROR}LLM Raw Response was: {_GRAY}{cleaned_id_response}{_RESET}")
+        except Exception as e:
+            print(f"{_ERROR}An unexpected error occurred during entity identification parsing: {e}{_RESET}")
+            traceback.print_exc()
+
+        # Post-LLM filter: remove entities matching already-populated subjects
+        all_excluded = set()
+        for names in existing_names.values():
+            all_excluded.update(n.lower() for n in names)
+        filtered = [
+            e for e in identified_entities
+            if e.get("name", "").lower() not in all_excluded
+        ]
+        if len(filtered) < len(identified_entities):
+            print(f"{_DEBUG}Filtered out {len(identified_entities) - len(filtered)} entities matching already-populated subjects.{_RESET}")
+        identified_entities = filtered
+        return identified_entities
+
     def _populate_subject_identify(
         self,
         initial_world_data_path: Path,
@@ -319,35 +384,7 @@ class PopulationMixin:
 
         print(f"{_DEBUG}LLM response for entity identification: {identification_response_text[:300]}...{_RESET}")
 
-        identified_entities = []
-        try:
-            cleaned_id_response = strip_response(identification_response_text)
-            parsed_entities = jsonc.loads(cleaned_id_response)
-            if isinstance(parsed_entities, list):
-                identified_entities = [
-                    e for e in parsed_entities if isinstance(e, dict) and "type" in e and "name" in e and "descriptor" in e
-                ]
-            else:
-                print(f"{_ERROR}LLM response for entity identification was not a list.{_RESET}")
-        except json.JSONDecodeError as e:
-            print(f"{_ERROR}Failed to parse LLM response for entity identification as JSON: {e}{_RESET}")
-            print(f"{_ERROR}LLM Raw Response was: {_GRAY}{cleaned_id_response}{_RESET}")
-        except Exception as e:
-            print(f"{_ERROR}An unexpected error occurred during entity identification parsing: {e}{_RESET}")
-            traceback.print_exc()
-
-        # Post-LLM filter: remove entities matching already-populated subjects
-        all_excluded = set()
-        for names in existing_names.values():
-            all_excluded.update(n.lower() for n in names)
-        filtered = [
-            e for e in identified_entities
-            if e.get("name", "").lower() not in all_excluded
-        ]
-        if len(filtered) < len(identified_entities):
-            print(f"{_DEBUG}Filtered out {len(identified_entities) - len(filtered)} entities matching already-populated subjects.{_RESET}")
-        identified_entities = filtered
-
+        identified_entities = self._parse_identified_entities(identification_response_text, existing_names)
         if not identified_entities:
             print(f"{_INPUT}No entities identified by LLM or parsing failed. Saving empty files.{_RESET}")
             for tf in target_files:
@@ -359,36 +396,7 @@ class PopulationMixin:
         # Step 2: Populate each entity
         entity_data = {tf.replace(".json", ""): {} for tf in target_files}
 
-        # Phase 2: Load cross-reference data from schema's relationship_format
-        individual_schema_name = subject_name.rstrip("s") if subject_name.endswith("s") else subject_name
-        individual_schema = schema_parser.definitions.get(individual_schema_name)
-        cross_refs = {}
-        if individual_schema and isinstance(individual_schema, ParsedSchemaClass):
-            ref_format = individual_schema.defaults.get("relationship_format", {})
-            for field_name, ref_cfg in ref_format.items():
-                raw_target = ref_cfg.get("target_type")
-                if not raw_target:
-                    continue
-                if isinstance(raw_target, list):
-                    target_subjects = [t + "s" for t in raw_target]
-                else:
-                    target_subjects = [raw_target + "s"]
-                ref_data = {}
-                for ts in target_subjects:
-                    ref_path = initial_world_data_path / f"{ts}.json"
-                    if ref_path.exists():
-                        loaded = load_json(ref_path)
-                        entries = loaded.get("entries", loaded)
-                        if isinstance(entries, dict):
-                            ref_data.update(entries)
-                field_type = individual_schema.fields.get(field_name, "str")
-                is_dict = field_type.startswith("dict[")
-                cross_refs[field_name] = {
-                    "target_subject": ", ".join(target_subjects),
-                    "entries": ref_data,
-                    "is_dict": is_dict,
-                }
-
+        cross_refs = self._load_cross_refs(schema_parser, subject_name, initial_world_data_path)
         for entity in identified_entities:
             entity_name: str = entity["name"]
             entity_type: str = entity["type"]
