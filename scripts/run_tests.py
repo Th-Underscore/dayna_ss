@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import argparse
 import datetime as _dt
-import json as _json
 import shutil as _shutil
 import subprocess as _subprocess
 import sys

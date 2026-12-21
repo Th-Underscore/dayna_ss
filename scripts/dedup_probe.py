@@ -12,7 +12,7 @@ import difflib
 import json
 import math
 import re
-from run_paths import RUNS_ROOT, resolve_run
+from run_paths import resolve_run
 from pathlib import Path
 
 # Generic role words that any two characters in the same scene may share. Deliberately not a

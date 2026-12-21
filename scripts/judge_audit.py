@@ -19,8 +19,7 @@ import argparse
 import json
 import re
 import sys
-from collections import Counter
-from run_paths import RUNS_ROOT, resolve_run
+from run_paths import resolve_run
 from pathlib import Path
 
 STOP = set("""the a an and or of to in on at by for with from as is are was were be been being it its

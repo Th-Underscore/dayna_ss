@@ -7,16 +7,12 @@ engine halves (summarizer + data_summarizer) and the soak harness.
 from __future__ import annotations
 
 import json
-import jsonc
-import logging
 import re
 import traceback
-from datetime import datetime
-from os import PathLike
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from ..runtime import runtime
+from ..runtime import runtime, check_stop, StopRequested
 
 from ..rag.structured_rag.context_retriever import MessageChunker
 from ..utils.schema_parser import SchemaParser
@@ -30,11 +26,11 @@ from ..utils.helpers import (
     _SUCCESS,
     _WARNING,
     load_json,
-    save_json,
     strip_thinking,
-    format_str_or_jinja,
     _get_jinja_env,
 )
+from ..utils.log import log
+from ..utils.subject_names import struct_for
 
 if TYPE_CHECKING:  # forward refs only (annotations are lazy)
     from .summarizer import Summarizer, SummarizationContextCache  # noqa: F401
@@ -57,7 +53,7 @@ class MessageSummarizer:
         Note: Speakers are extracted per-node in context_retriever.py (chunk_message).
         This generates summaries with subjects_referenced at the summary level.
         """
-        print(f"{_BOLD}Summarizing messages for indices {message_idxs}{_RESET}")
+        log.info(f"{_BOLD}Summarizing messages for indices {message_idxs}{_RESET}")
 
         pm = self.summarizer._phase_manager
 
@@ -72,8 +68,10 @@ Here is the message: """\n{message_content.strip()}\n"""'''
                 summary_text, _ = self.summarizer.generate_with_sse(
                     prompt, self.custom_state, "message_summary", f"summarize_msg_{i}", self.history_path
                 )
-                if runtime.stop_everything:
-                    print(
+                try:
+                    check_stop()
+                except StopRequested:
+                    log.info(
                         f"{_HILITE}Stop signal received in MessageSummarizer after generating summary for message_idx {current_message_idx}.{_RESET}"
                     )
                     pm.done_step("message_summary", f"summarize_msg_{i}", "Stopped")
@@ -113,9 +111,9 @@ Here is the message: """\n{message_content.strip()}\n"""'''
                 }
                 if self.chunker:
                     self.chunker.store_chunks([summary_chunk_data], persist_dir=self.chunker.storage_dir)
-                print(f"{_SUCCESS}Stored summary for message_idx {current_message_idx}{_RESET}")
+                log.info(f"{_SUCCESS}Stored summary for message_idx {current_message_idx}{_RESET}")
             except Exception as e:
-                print(f"{_ERROR}Error generating message summary for message_idx {current_message_idx}: {e}{_RESET}")
+                log.error(f"{_ERROR}Error generating message summary for message_idx {current_message_idx}: {e}{_RESET}")
                 traceback.print_exc()
 
 
@@ -129,6 +127,7 @@ class FormattedData:
         all_subjects_data: dict | None = None,
         extra_context: dict | None = None,
         schema_type: str | None = None,
+        schema_class: str | None = None,
     ):
         """Initialize and process data for LLM formatting.
 
@@ -151,6 +150,7 @@ class FormattedData:
         self.last = self.context_cache
         self.all_subjects_data = all_subjects_data
         self.extra_context = extra_context or {}
+        self.schema_class = schema_class
 
         # Template-driven shape normalization (no key maps): a subject whose
         # template LOOPs the data sequence (`{% for x in data %}`) must receive
@@ -170,37 +170,33 @@ class FormattedData:
                 pass
 
         if self.parser:
-            # TODO: Make dynamic
+            schema_hints = (FormattedData._load_format_templates(
+                session_id=getattr(context_cache, "session_id", "")) or {}).get("_schema_hints") or {}
             # schema_type is the retrieval attribute name (from _context_order
-            # "attr" field); used for schema-hint lookup so that template
-            # variants (e.g. current_scene_now) resolve the same schema class
-            # as their data source (current_scene).
+            # "attr" field); the schema hint comes from the entry's declared
+            # "schema", the subject map, or the template file's _schema_hints.
             st = schema_type or data_type
             actual_data_schema_hint = None
-            if st == "current_scene":
-                actual_data_schema_hint = self.parser.get_subject_class("current_scene")
-            elif st == "character_list" or st == "characters":
-                actual_data_schema_hint = self.parser.get_subject_class("characters")
-            elif st == "groups":
-                actual_data_schema_hint = self.parser.get_subject_class("groups")
-            elif st == "events":
-                actual_data_schema_hint = self.parser.get_subject_class("events")
-            elif st == "scene" or st == "event":
-                actual_data_schema_hint = self.parser.definitions.get("StoryEvent")
-            elif st == "general_info":
-                actual_data_schema_hint = self.parser.get_subject_class("general_info")
-            elif not self.parser.get_subject_class(st):
+            if self.schema_class:
+                actual_data_schema_hint = self.parser.definitions.get(self.schema_class)
+            if actual_data_schema_hint is None:
+                actual_data_schema_hint = self.parser.get_subject_class(st)
+            if actual_data_schema_hint is None:
+                hint_name = (schema_hints or {}).get(st)
+                if hint_name:
+                    actual_data_schema_hint = self.parser.definitions.get(hint_name)
+            if actual_data_schema_hint is None:
                 # Render targets backed by an ALIAS definition (chapters ->
                 # Chapters, arcs -> Arcs): hand the expander the alias class so
                 # the list shape survives (list-iterating templates must see
                 # entries, not stringified {"0": ...} keys).
-                alias_def = self.parser.definitions.get(data_type.capitalize())
+                alias_def = self.parser.definitions.get(struct_for(data_type))
                 if alias_def is not None and getattr(alias_def, "definition_type", "") == "alias":
                     aliased_type = None
                     try:
                         f = alias_def.get_field() if hasattr(alias_def, "get_field") else None
                         aliased_type = f.type if f is not None else None
-                    except Exception:
+                    except (AttributeError, TypeError):
                         aliased_type = None
                     is_list_alias = (
                         hasattr(aliased_type, "__origin__")
@@ -260,10 +256,10 @@ class FormattedData:
         try:
             templates = load_json(template_path) or {}
             # FormattedData._format_templates_caches[cache_key] = templates
-            print(f"{_DEBUG}Loaded {len(templates)} format templates from {cache_key}{_RESET}")
+            log.info(f"{_DEBUG}Loaded {len(templates)} format templates from {cache_key}{_RESET}")
             return templates
         except Exception as e:
-            print(f"{_WARNING}Failed to load format templates: {e}{_RESET}")
+            log.warning(f"{_WARNING}Failed to load format templates: {e}{_RESET}")
             return {}
 
     @staticmethod
@@ -321,16 +317,16 @@ class FormattedData:
             return rendered.strip()
 
         except Exception as e:
-            print(f"{_WARNING}Jinja template rendering failed for {data_type}: {e}{_RESET}")
+            log.warning(f"{_WARNING}Jinja template rendering failed for {data_type}: {e}{_RESET}")
             # Fall back to a raw, compact dump so the subject is never silently
             # dropped from the model's context (e.g. when the LLM wrote a list
             # where a mapping was expected and the template called .items()).
             try:
                 fallback = json.dumps(data, ensure_ascii=False)[:2000]
-            except Exception:
+            except (TypeError, ValueError):
                 fallback = ""
             if fallback:
-                print(f"{_WARNING}Falling back to raw JSON dump for {data_type} ({len(fallback)} chars).{_RESET}")
+                log.warning(f"{_WARNING}Falling back to raw JSON dump for {data_type} ({len(fallback)} chars).{_RESET}")
                 return fallback
             traceback.print_exc()
             return ""
@@ -357,7 +353,7 @@ class FormattedData:
                     user_template, data, data_type, prefix, all_subjects_data, parser, extra_context
                 )
                 if rendered:
-                    print(f"{_DEBUG}Using user template for {data_type}{_RESET}")
+                    log.info(f"{_DEBUG}Using user template for {data_type}{_RESET}")
                     return rendered
 
             session_id = str(context_cache.history_path) if context_cache and context_cache.history_path else ""
@@ -368,15 +364,15 @@ class FormattedData:
                     template_str, data, data_type, prefix, all_subjects_data, parser, extra_context
                 )
                 if rendered:
-                    print(f"{_DEBUG}Using file template for {data_type}{_RESET}")
+                    log.info(f"{_DEBUG}Using file template for {data_type}{_RESET}")
                     return rendered
 
             return "<EMPTY>"  # str(data)
 
         except Exception as e:
-            print(f"{_ERROR}Error formatting data: {e}{_RESET}")
+            log.error(f"{_ERROR}Error formatting data: {e}{_RESET}")
             traceback.print_exc()
-            print(f"{_BOLD}{json.dumps(data)}{_RESET}")
+            log.info(f"{_BOLD}{json.dumps(data)}{_RESET}")
             return "<ERROR>"
 
     @property
@@ -413,7 +409,7 @@ class FormattedData:
         if not paths:
             return self._str
 
-        print(f"{_GRAY}Finding {paths} to mark...{_RESET}")
+        log.info(f"{_GRAY}Finding {paths} to mark...{_RESET}")
 
         def replacer_logic(match_obj: re.Match[str]):
             path_identifiers_blob = match_obj.group(1)
@@ -424,7 +420,7 @@ class FormattedData:
             ]
 
             if individual_identifiers_on_line:
-                print(f"Marking {individual_identifiers_on_line}")
+                log.info(f"Marking {individual_identifiers_on_line}")
                 return f"  <<<<<<<< {individual_identifiers_on_line}"
             else:
                 return ""  # Strip other markers

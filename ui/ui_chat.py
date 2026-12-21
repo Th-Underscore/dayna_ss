@@ -1,4 +1,3 @@
-import json
 from pathlib import Path
 
 import gradio as gr
@@ -11,7 +10,8 @@ from ..agents.summarizer import Summarizer
 from . import utils
 from .utils import gradio
 
-from ..utils.helpers import _HILITE, _INPUT, _RESET, History
+from ..utils.helpers import _INPUT, _RESET, History
+from ..utils.log import log
 
 
 def get_summarizer() -> Summarizer:
@@ -520,7 +520,7 @@ def generate_instr_for_latest_exchange(textbox: dict, state: dict):
     except TypeError as e:
         gr.Error("state is currently not set. Switch back and forth between chats to initialize. Error: " + str(e))
         raise TypeError("state is currently not set. Switch back and forth between chats to initialize. Error: " + str(e))
-    print(f'{_INPUT}{textbox["text"] or history[-1][0]}{_RESET}')
+    log.info(f'{_INPUT}{textbox["text"] or history[-1][0]}{_RESET}')
     user_input = textbox["text"] or history[-1][0]
     get_summarizer().generate_instr_prompt(user_input, state, history)
     return {"visible": state["history"]["visible"], "internal": history}

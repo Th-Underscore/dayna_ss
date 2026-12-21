@@ -13,7 +13,6 @@ from __future__ import annotations
 
 from ...utils.helpers import (
     recursive_get,
-    _ERROR,
     _GRAY,
     _HILITE,
     _RESET,
@@ -22,7 +21,7 @@ from ...utils.helpers import (
     strip_response,
 )
 
-from ...runtime import runtime
+from ...runtime import check_stop, StopRequested
 
 from ...utils.schema_parser import ParsedSchemaClass
 
@@ -32,6 +31,8 @@ from .parsing import (
     _reidentify_candidates,
     _rewrite_entity_references,
 )
+from ...utils.log import log
+from .turn import TurnCollaborator
 
 BRIEF_ENTRY_CHARS = 400
 CANONICAL_NAME_MAX_CHARS = 64
@@ -60,7 +61,14 @@ def _canonical_name_from(response: str) -> str:
     return " ".join(first.split())
 
 
-class DSReidentifyMixin:
+class Reidentify(TurnCollaborator):
+    """Identity re-identification and post-mint merge for newly added entries."""
+
+    def __init__(self, turn, prompts, get_effective_setting):
+        super().__init__(turn)
+        self._prompts = prompts
+        self._get_effective_setting = get_effective_setting
+
     """Rename/merge arbitration for minted entry names (rename and merge are one primitive)."""
 
     def _brief_entry_view(self, entry: dict) -> str:
@@ -137,7 +145,7 @@ class DSReidentifyMixin:
         # so a merge would rekey one entry and silently leave every pointer behind.
         workers = int((getattr(self.summarizer, "config", None) or {}).get("max_subject_workers", 1) or 1)
         if workers > 1:
-            print(
+            log.info(
                 f"{_GRAY}reidentify: '{entry_name}' looks like '{candidates[0]}' but max_subject_workers={workers}; "
                 f"skipping (run serially to merge).{_RESET}"
             )
@@ -151,11 +159,11 @@ class DSReidentifyMixin:
             candidate_entry = data.get(candidate, {})
             gate_note = content_scores.get(candidate)
             if gate_note is not None:
-                print(
+                log.info(
                     f"{_GRAY}reidentify: '{entry_name}' content-overlaps '{candidate}' "
                     f"(score {gate_note:.3f}, description scan){_RESET}"
                 )
-            prompt = self._create_update_prompt(
+            prompt = self._prompts._create_update_prompt(
                 item_name=branch_name,
                 field_name="",
                 formatted_data=formatted_data,
@@ -175,7 +183,9 @@ class DSReidentifyMixin:
                 phase_id=str(branch_name).lower().replace(" ", "_"),
                 step_id="reidentify",
             )
-            if runtime.stop_everything:
+            try:
+                check_stop()
+            except StopRequested:
                 return None
             canonical = _canonical_name_from(strip_response(response))
             if not canonical or _is_negative_verdict(canonical):
@@ -207,7 +217,7 @@ class DSReidentifyMixin:
                 aliases = entry.setdefault(alias_field, [])
                 if isinstance(aliases, list) and proposed not in aliases:
                     aliases.append(proposed)
-            print(
+            log.info(
                 f"{_SUCCESS}reidentify: '{proposed}' merged as an alias of '{old_key}' in '{branch_name}'.{_RESET}"
             )
             return
@@ -222,7 +232,7 @@ class DSReidentifyMixin:
             suffix = 2
             while f"{canonical} ({suffix})" in data:
                 suffix += 1
-            print(
+            log.info(
                 f"{_WARNING}reidentify: '{canonical}' already exists in '{branch_name}'; using '{canonical} ({suffix})'."
                 f"{_RESET}"
             )
@@ -241,7 +251,7 @@ class DSReidentifyMixin:
         if getattr(formatted_data, "data", None) is not None:
             rewritten += _rewrite_entity_references(formatted_data.data, old_key, canonical)
 
-        print(
+        log.info(
             f"{_SUCCESS}reidentify: re-keyed '{old_key}' to '{canonical}' in '{branch_name}' "
             f"({rewritten} reference(s) rewritten; losers kept as aliases).{_RESET}"
         )
@@ -253,7 +263,7 @@ class DSReidentifyMixin:
                 if name not in aliases:
                     aliases.append(name)
             aliases[:] = [a for a in aliases if a != canonical]
-        print(f"{_HILITE}reidentify: aliases now {entry.get(alias_field)}{_RESET}")
+        log.info(f"{_HILITE}reidentify: aliases now {entry.get(alias_field)}{_RESET}")
 
     def _post_mint_identity_merge(
         self,
@@ -289,7 +299,7 @@ class DSReidentifyMixin:
         candidates = [c for c in names if content_scores.get(c, 0.0) >= POST_MINT_SCAN_FLOOR]
         if not candidates:
             if names and content_scores:
-                print(
+                log.info(
                     f"{_GRAY}content gate: '{entry_name}' scored "
                     f"{max(content_scores.values()):.3f} (< {POST_MINT_SCAN_FLOOR}); minting.{_RESET}"
                 )
@@ -300,7 +310,7 @@ class DSReidentifyMixin:
             return None
 
         candidate = candidates[0]
-        prompt = self._create_update_prompt(
+        prompt = self._prompts._create_update_prompt(
             item_name=branch_name,
             field_name="",
             formatted_data=formatted_data,
@@ -320,11 +330,13 @@ class DSReidentifyMixin:
             phase_id=str(branch_name).lower().replace(" ", "_"),
             step_id="post_mint_identity",
         )
-        if runtime.stop_everything:
+        try:
+            check_stop()
+        except StopRequested:
             return None
         canonical = _canonical_name_from(strip_response(response))
         if not canonical or _is_negative_verdict(canonical):
-            print(
+            log.info(
                 f"{_GRAY}content gate: '{entry_name}' is not '{candidate}' "
                 f"(score {content_scores[candidate]:.3f}); minting.{_RESET}"
             )
@@ -332,7 +344,7 @@ class DSReidentifyMixin:
         if canonical != candidate:
             # The model named the new entry as canonical: a re-key of the
             # established entry, which is 3.5's decision, not this gate's.
-            print(
+            log.info(
                 f"{_WARNING}content gate: '{entry_name}' proposed as canonical over '{candidate}'; "
                 f"keeping the mint (re-key is handled by the rename path).{_RESET}"
             )
@@ -344,7 +356,7 @@ class DSReidentifyMixin:
             if isinstance(store, dict):
                 store.pop(entry_name, None)
         self._new_entry_names.get(branch_name, set()).discard(entry_name)
-        print(
+        log.info(
             f"{_SUCCESS}content gate: '{entry_name}' merged into '{candidate}' in '{branch_name}' "
             f"(score {content_scores[candidate]:.3f}); the mint was dropped.{_RESET}"
         )

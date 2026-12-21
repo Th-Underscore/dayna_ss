@@ -35,7 +35,6 @@ import re
 import shutil
 import signal
 import sys
-import tempfile
 
 import threading
 import time
@@ -146,9 +145,7 @@ REPO_ROOT = TEST_DIR.parent.parent.parent
 EXTENSION_DIR = TEST_DIR.parent
 sys.path.insert(0, str(REPO_ROOT))
 
-from cloud_client import (CloudModel, CloudError, normalize_endpoint,  # noqa: E402
-                          resolve_api_key_for_endpoint, resolve_local_api_key,
-                          resolve_model_id)
+from cloud_client import (CloudModel, CloudError, DEFAULT_ENDPOINT)
 import beat_attribution  # noqa: E402
 import note_ledger  # noqa: E402
 try:

@@ -7,17 +7,10 @@ import re
 import time
 from typing import Any
 
-try:
-    import json_repair
-    _HAS_JSON_REPAIR = True
-except ImportError:
-    _HAS_JSON_REPAIR = False
-
-from ...runtime import runtime
+from ...runtime import check_stop, StopRequested
 
 from ...utils.helpers import (
     _ERROR,
-    _SUCCESS,
     _INPUT,
     _GRAY,
     _HILITE,
@@ -28,24 +21,17 @@ from ...utils.helpers import (
     load_json,
     save_json,
     split_keys_to_list,
-    recursive_set,
-    recursive_get,
     stamp_end_message_nodes,
-    to_jsonc,
     coerce_container_types,
-    strip_thinking,
     strip_response,
-    format_str,
-    render_jinja_template,
-    format_str_or_jinja,
 )
 from ...utils.schema_parser import (
     SchemaParser,
     ParsedSchemaClass,
-    ParsedSchemaField,
     Action,
     Trigger,
 )
+from ...utils.subject_names import SUBJECTS
 from ..formatted_data import FormattedData
 from ..summarizer import Summarizer
 from ...ui import PhaseManager
@@ -54,28 +40,21 @@ RESTATE_MAP_THRESHOLD_CHARS = 10000
 ADD_NEW_MAX_TOTAL_ENTRIES = 120
 
 from .parsing import (
-    defaults_to_inherit,
-    _entries_as_list,
-    _safe_int,
-    _normalize_entry_name,
-    _collect_entry_aliases,
     _resolve_dict_key,
-    _resolve_path_keys,
     _is_negative_verdict,
     _tolerant_json_loads,
-    _is_schema_echo,
-    _filter_new_entry_names,
-    _extract_entry_names,
 )
 
-from .prompts import DSPromptsMixin
-from .discovery import DSDiscoveryMixin
-from .updates import DSUpdatesMixin
-from .traversal import DSTraversalMixin
-from .reidentify import DSReidentifyMixin
+from .prompts import Prompts
+from .discovery import Discovery
+from .updates import Updates
+from .traversal import Traversal
+from .reidentify import Reidentify
+from .turn import DataTurn
+from ...utils.log import log
 
 
-class DataSummarizer(DSPromptsMixin, DSDiscoveryMixin, DSUpdatesMixin, DSTraversalMixin, DSReidentifyMixin):
+class DataSummarizer:
     def __init__(
         self,
         summarizer: Summarizer,
@@ -109,7 +88,7 @@ class DataSummarizer(DSPromptsMixin, DSDiscoveryMixin, DSUpdatesMixin, DSTravers
         self.output = exchange[1]
         self.custom_state = custom_state
         self.real_history = real_history
-        print(
+        log.info(
             f"DataSummarizer initialized with history: {_DEBUG} {json.dumps(self.custom_state['history']['internal'], indent=2)}{_RESET}"
         )
         self.history_path = history_path
@@ -126,11 +105,210 @@ class DataSummarizer(DSPromptsMixin, DSDiscoveryMixin, DSUpdatesMixin, DSTravers
         # Snapshot of _{unit}_number fields at turn start, used to detect
         # which units were archived this turn (for dynamic on_{unit}_archived triggers).
         self._turn_start_numbers: dict[str, int] = {}
-        cs = all_subjects_data.get("current_scene", {})
+        self._turn = DataTurn(
+            summarizer=summarizer,
+            exchange=exchange,
+            custom_state=custom_state,
+            history_path=history_path,
+            schema_parser=schema_parser,
+            all_subjects_data=all_subjects_data,
+            phase_manager=phase_manager,
+            real_history=real_history,
+            entry_whitelists=self._entry_whitelists,
+            new_entry_names=self._new_entry_names,
+            turn_start_numbers=self._turn_start_numbers,
+        )
+        self._collabs = None
+        cs = all_subjects_data.get(SUBJECTS.current_scene, {})
         if isinstance(cs, dict):
             for k, v in cs.items():
                 if k.startswith("_") and k.endswith("_number") and isinstance(v, int):
                     self._turn_start_numbers[k] = v
+    def _ensure_collabs(self):
+        """Build the collaborators on first use (also for __new__-built stubs)."""
+        if getattr(self, "_collabs", None) is not None:
+            return self
+        turn = getattr(self, "_turn", None)
+        if turn is None:
+            turn = DataTurn(
+                summarizer=getattr(self, "summarizer", None),
+                exchange=(getattr(self, "user_input", ""), getattr(self, "output", "")),
+                custom_state=getattr(self, "custom_state", {}),
+                history_path=getattr(self, "history_path", None),
+                schema_parser=getattr(self, "schema_parser", None),
+                all_subjects_data=getattr(self, "all_subjects_data", {}),
+                phase_manager=getattr(self, "_phase_manager", None),
+                real_history=getattr(self, "real_history", None),
+                entry_whitelists=getattr(self, "_entry_whitelists", {}),
+                new_entry_names=getattr(self, "_new_entry_names", {}),
+                turn_start_numbers=getattr(self, "_turn_start_numbers", {}),
+            )
+            self._turn = turn
+        self._prompts = Prompts(
+            turn,
+            inherit_defaults_from_parent=self._inherit_defaults_from_parent,
+            resolve_cross_branch_reference=self._resolve_cross_branch_reference,
+        )
+        self._reidentify = Reidentify(turn, self._prompts, self._get_effective_setting)
+        self._updates = Updates(
+            turn, self._prompts, self._get_effective_setting, self._parse_llm_field_updates
+        )
+        self._discovery = Discovery(
+            turn, self._prompts, self._updates, self._reidentify, self._get_effective_setting
+        )
+        self._traversal = Traversal(
+            turn, self._updates, self._execute_action, self._get_current_event_triggers,
+            self._inherit_defaults_from_parent,
+        )
+        self._collabs = True
+        return self
+
+    # --- Collaborator delegation (prompts, updates, discovery, traversal, reidentify) ---
+
+    def _get_relevance_names(self, *args, **kwargs):
+        return self._ensure_collabs()._prompts._get_relevance_names(*args, **kwargs)
+
+    def _other_subject_entries(self, *args, **kwargs):
+        return self._ensure_collabs()._prompts._other_subject_entries(*args, **kwargs)
+
+    def _branch_has_relevance_presence(self, *args, **kwargs):
+        return self._ensure_collabs()._prompts._branch_has_relevance_presence(*args, **kwargs)
+
+    def _scene_present_names(self, *args, **kwargs):
+        return self._ensure_collabs()._prompts._scene_present_names(*args, **kwargs)
+
+    def _build_subject_routing_guide(self, *args, **kwargs):
+        return self._ensure_collabs()._prompts._build_subject_routing_guide(*args, **kwargs)
+
+    def _context_restatement(self, *args, **kwargs):
+        return self._ensure_collabs()._prompts._context_restatement(*args, **kwargs)
+
+    def _retrieve_nested_field(self, *args, **kwargs):
+        return self._ensure_collabs()._prompts._retrieve_nested_field(*args, **kwargs)
+
+    def _retrieve_nested_dataclass(self, *args, **kwargs):
+        return self._ensure_collabs()._prompts._retrieve_nested_dataclass(*args, **kwargs)
+
+    def _format_for_llm(self, *args, **kwargs):
+        return self._ensure_collabs()._prompts._format_for_llm(*args, **kwargs)
+
+    def _extract_cross_branch_references(self, *args, **kwargs):
+        return self._ensure_collabs()._prompts._extract_cross_branch_references(*args, **kwargs)
+
+    def _resolve_current_message_node(self, *args, **kwargs):
+        return self._ensure_collabs()._prompts._resolve_current_message_node(*args, **kwargs)
+
+    def _scene_recap_text(self, *args, **kwargs):
+        return self._ensure_collabs()._prompts._scene_recap_text(*args, **kwargs)
+
+    def _scene_events_text(self, *args, **kwargs):
+        return self._ensure_collabs()._prompts._scene_events_text(*args, **kwargs)
+
+    def _create_update_prompt(self, *args, **kwargs):
+        return self._ensure_collabs()._prompts._create_update_prompt(*args, **kwargs)
+
+    def _record_history(self, *args, **kwargs):
+        return self._ensure_collabs()._updates._record_history(*args, **kwargs)
+
+    def _perform_gate_check(self, *args, **kwargs):
+        return self._ensure_collabs()._updates._perform_gate_check(*args, **kwargs)
+
+    def _perform_full_branch_update(self, *args, **kwargs):
+        return self._ensure_collabs()._updates._perform_full_branch_update(*args, **kwargs)
+
+    def _perform_branch_query(self, *args, **kwargs):
+        return self._ensure_collabs()._updates._perform_branch_query(*args, **kwargs)
+
+    def _branch_update_only(self, *args, **kwargs):
+        return self._ensure_collabs()._updates._branch_update_only(*args, **kwargs)
+
+    def _path_terminal_default(self, *args, **kwargs):
+        return self._ensure_collabs()._updates._path_terminal_default(*args, **kwargs)
+
+    def _get_valid_schema_fields(self, *args, **kwargs):
+        return self._ensure_collabs()._updates._get_valid_schema_fields(*args, **kwargs)
+
+    def _coerce_value_to_schema_type(self, *args, **kwargs):
+        return self._ensure_collabs()._updates._coerce_value_to_schema_type(*args, **kwargs)
+
+    def _path_targets_entry(self, *args, **kwargs):
+        return self._ensure_collabs()._updates._path_targets_entry(*args, **kwargs)
+
+    def _validate_branch_updates(self, *args, **kwargs):
+        return self._ensure_collabs()._updates._validate_branch_updates(*args, **kwargs)
+
+    def _apply_validated_updates(self, *args, **kwargs):
+        return self._ensure_collabs()._updates._apply_validated_updates(*args, **kwargs)
+
+    def _generate_branch_updates_with_retry(self, *args, **kwargs):
+        return self._ensure_collabs()._updates._generate_branch_updates_with_retry(*args, **kwargs)
+
+    def _generate_validated_entry(self, *args, **kwargs):
+        return self._ensure_collabs()._updates._generate_validated_entry(*args, **kwargs)
+
+    def _generate_field_update(self, *args, **kwargs):
+        return self._ensure_collabs()._updates._generate_field_update(*args, **kwargs)
+
+    def _update_field(self, *args, **kwargs):
+        return self._ensure_collabs()._updates._update_field(*args, **kwargs)
+
+    def _scene_exchange_text(self, *args, **kwargs):
+        return self._ensure_collabs()._discovery._scene_exchange_text(*args, **kwargs)
+
+    def _resolve_reidentify_value(self, *args, **kwargs):
+        return self._ensure_collabs()._discovery._resolve_reidentify_value(*args, **kwargs)
+
+    def _execute_mint_reidentify(self, *args, **kwargs):
+        return self._ensure_collabs()._discovery._execute_mint_reidentify(*args, **kwargs)
+
+    def _detect_and_add_new_entries_to_branch(self, *args, **kwargs):
+        return self._ensure_collabs()._discovery._detect_and_add_new_entries_to_branch(*args, **kwargs)
+
+    def _archive_boundary_entry(self, *args, **kwargs):
+        return self._ensure_collabs()._discovery._archive_boundary_entry(*args, **kwargs)
+
+    def _resolve_boundary_start_node(self, *args, **kwargs):
+        return self._ensure_collabs()._discovery._resolve_boundary_start_node(*args, **kwargs)
+
+    def _handle_check_archive(self, *args, **kwargs):
+        return self._ensure_collabs()._discovery._handle_check_archive(*args, **kwargs)
+
+    def _check_force_override(self, *args, **kwargs):
+        return self._ensure_collabs()._discovery._check_force_override(*args, **kwargs)
+
+    def _select_entries_to_update(self, *args, **kwargs):
+        return self._ensure_collabs()._discovery._select_entries_to_update(*args, **kwargs)
+
+    def _update_recursive(self, *args, **kwargs):
+        return self._ensure_collabs()._traversal._update_recursive(*args, **kwargs)
+
+    def _traverse_structure(self, *args, **kwargs):
+        return self._ensure_collabs()._traversal._traverse_structure(*args, **kwargs)
+
+    def _normalize_schema_instance(self, *args, **kwargs):
+        return self._ensure_collabs()._traversal._normalize_schema_instance(*args, **kwargs)
+
+    def _process_field(self, *args, **kwargs):
+        return self._ensure_collabs()._traversal._process_field(*args, **kwargs)
+
+    def _initialize_field(self, *args, **kwargs):
+        return self._ensure_collabs()._traversal._initialize_field(*args, **kwargs)
+
+    def _brief_entry_view(self, *args, **kwargs):
+        return self._ensure_collabs()._reidentify._brief_entry_view(*args, **kwargs)
+
+    def _reidentify_candidate_set(self, *args, **kwargs):
+        return self._ensure_collabs()._reidentify._reidentify_candidate_set(*args, **kwargs)
+
+    def _reidentify_check(self, *args, **kwargs):
+        return self._ensure_collabs()._reidentify._reidentify_check(*args, **kwargs)
+
+    def _apply_reidentify(self, *args, **kwargs):
+        return self._ensure_collabs()._reidentify._apply_reidentify(*args, **kwargs)
+
+    def _post_mint_identity_merge(self, *args, **kwargs):
+        return self._ensure_collabs()._reidentify._post_mint_identity_merge(*args, **kwargs)
+
 
     def _get_effective_setting(
         self,
@@ -216,7 +394,7 @@ class DataSummarizer(DSPromptsMixin, DSDiscoveryMixin, DSUpdatesMixin, DSTravers
 
         # Dynamic on_{unit}_archived triggers: fire when a unit's number field
         # was incremented this turn (i.e., that unit was archived).
-        cs = self.all_subjects_data.get("current_scene", {})
+        cs = self.all_subjects_data.get(SUBJECTS.current_scene, {})
         if isinstance(cs, dict):
             for num_field, start_val in self._turn_start_numbers.items():
                 current_val = cs.get(num_field)
@@ -289,7 +467,9 @@ class DataSummarizer(DSPromptsMixin, DSDiscoveryMixin, DSUpdatesMixin, DSTravers
                   verdict and drilling into this branch's sub-fields would only produce
                   wasted LLM calls (they'd answer NO too).
         """
-        if runtime.stop_everything:
+        try:
+            check_stop()
+        except StopRequested:
             return (True, False, False)
 
         pm = self._phase_manager
@@ -385,7 +565,7 @@ class DataSummarizer(DSPromptsMixin, DSDiscoveryMixin, DSUpdatesMixin, DSTravers
                 )
             except Exception as e:
                 # Fail-open: never let a selection error skip per-entry updates.
-                print(f"{_ERROR}select_entries_to_update failed ({e}); running all entries.{_RESET}")
+                log.error(f"{_ERROR}select_entries_to_update failed ({e}); running all entries.{_RESET}")
                 self._entry_whitelists[branch_name] = None
             pm.done_step(phase_id, action_name)
 
@@ -412,18 +592,18 @@ class DataSummarizer(DSPromptsMixin, DSDiscoveryMixin, DSUpdatesMixin, DSTravers
             out (dict): Updated data with summaries, modified in place.
         """
         try:
-            print(f"{_BOLD}Summarizing {data_type}{_RESET}")
+            log.info(f"{_BOLD}Summarizing {data_type}{_RESET}")
             start = time.time()
 
             if not (data or isinstance(data, dict)):
-                print(f"{_ERROR}No {data_type} data to summarize{_RESET}")
+                log.error(f"{_ERROR}No {data_type} data to summarize{_RESET}")
                 return data
 
             self._entry_whitelists.clear()
             self._new_entry_names.clear()
 
             subject_type = self.schema_parser.subjects.get(data_type)
-            print(f"{_HILITE}Subject type for '{data_type}':{_RESET} {subject_type}")
+            log.info(f"{_HILITE}Subject type for '{data_type}':{_RESET} {subject_type}")
 
             # Repair LLM-written container shapes against the schema BEFORE any
             # update resolution runs. A model writing an empty list where the
@@ -451,7 +631,7 @@ class DataSummarizer(DSPromptsMixin, DSDiscoveryMixin, DSUpdatesMixin, DSTravers
             # only copies to now ~31% of the time; see scene_start_to_now_copy.md).
             # Delta-check variant: only copy if start actually changed; skip when
             # start is the empty NO_UPDATES shell and now is already populated.
-            if data_type == "current_scene" and self.summarizer.last and self.summarizer.last.is_new_scene_turn:
+            if data_type == SUBJECTS.current_scene and self.summarizer.last and self.summarizer.last.is_new_scene_turn:
                 if data.get("start") is not None:
                     data["now"] = copy.deepcopy(data["start"])
 
@@ -469,20 +649,20 @@ class DataSummarizer(DSPromptsMixin, DSDiscoveryMixin, DSUpdatesMixin, DSTravers
                 clean_store(
                     peers,
                     summarizer=self.summarizer,
-                    log=lambda m: print(f"{_WARNING}{m}{_RESET}"),
+                    log=lambda m: log.warning(f"{_WARNING}{m}{_RESET}"),
                 )
             except Exception as e:
-                print(f"{_ERROR}Memory hygiene pass failed (non-fatal): {e}{_RESET}")
+                log.error(f"{_ERROR}Memory hygiene pass failed (non-fatal): {e}{_RESET}")
 
-            print(f"{_HILITE}Summary for {data_type} completed in {time.time() - start:.2f} seconds.{_RESET}")
+            log.info(f"{_HILITE}Summary for {data_type} completed in {time.time() - start:.2f} seconds.{_RESET}")
             if data:
-                _lkg = getattr(self.summarizer, "_last_good_subjects", None)
-                if _lkg is not None:
-                    _lkg[data_type] = copy.deepcopy(data)
+                _remember = getattr(self.summarizer, "remember_good_subject", None)
+                if _remember is not None:
+                    _remember(self.history_path, data_type, data)
             return data
 
         except Exception as e:
-            print(f"{_ERROR}Error in summarize_{data_type}: {e}{_RESET}")
+            log.error(f"{_ERROR}Error in summarize_{data_type}: {e}{_RESET}")
             traceback.print_exc()
             # Persist the in-memory data despite the update error. `_update_recursive`
             # mutates `data` in place, so it still holds the prior entries — dropping
@@ -493,18 +673,18 @@ class DataSummarizer(DSPromptsMixin, DSDiscoveryMixin, DSUpdatesMixin, DSTravers
             # fall back to the raw data if normalization itself is what failed.
             try:
                 save_json(data, self.history_path / f"{data_type}.json")
-                print(f"{_WARNING}Preserved prior {data_type} state despite update error.{_RESET}")
+                log.warning(f"{_WARNING}Preserved prior {data_type} state despite update error.{_RESET}")
             except Exception as e2:
-                print(f"{_ERROR}Normalized preservation failed ({e2}); saving raw data.{_RESET}")
+                log.error(f"{_ERROR}Normalized preservation failed ({e2}); saving raw data.{_RESET}")
                 try:
                     save_json(data, self.history_path / f"{data_type}.json")
-                    print(f"{_WARNING}Preserved raw {data_type} state despite update error.{_RESET}")
+                    log.warning(f"{_WARNING}Preserved raw {data_type} state despite update error.{_RESET}")
                 except Exception as e3:
-                    print(f"{_ERROR}Could not preserve {data_type} state at all: {e3}{_RESET}")
+                    log.error(f"{_ERROR}Could not preserve {data_type} state at all: {e3}{_RESET}")
             if data:
-                _lkg = getattr(self.summarizer, "_last_good_subjects", None)
-                if _lkg is not None:
-                    _lkg[data_type] = copy.deepcopy(data)
+                _remember = getattr(self.summarizer, "remember_good_subject", None)
+                if _remember is not None:
+                    _remember(self.history_path, data_type, data)
             return data
 
     def _parse_llm_field_updates(self, llm_response_text: str, branch_name_for_log: str) -> list[dict[str, Any]]:
@@ -530,11 +710,11 @@ class DataSummarizer(DSPromptsMixin, DSDiscoveryMixin, DSUpdatesMixin, DSTravers
             response_text = response_text[: -len("END_OF_UPDATES")].strip()
 
         if not response_text:
-            print(f"{_GRAY}[{branch_name_for_log}] LLM response empty after stripping END_OF_UPDATES.{_RESET}")
+            log.info(f"{_GRAY}[{branch_name_for_log}] LLM response empty after stripping END_OF_UPDATES.{_RESET}")
             return []
 
         if _is_negative_verdict(response_text):
-            print(f"{_INPUT}[{branch_name_for_log}] LLM indicates no updates required ({response_text.strip()[:40]}).{_RESET}")
+            log.info(f"{_INPUT}[{branch_name_for_log}] LLM indicates no updates required ({response_text.strip()[:40]}).{_RESET}")
             return []
 
         original_response_text = response_text
@@ -551,17 +731,17 @@ class DataSummarizer(DSPromptsMixin, DSDiscoveryMixin, DSUpdatesMixin, DSTravers
                     if isinstance(item, dict) and "path" in item and "value" in item:
                         updates.append(item)
                     else:
-                        print(f"{_ERROR}[{branch_name_for_log}] Invalid item in JSON list: {item}. Skipping.{_RESET}")
+                        log.error(f"{_ERROR}[{branch_name_for_log}] Invalid item in JSON list: {item}. Skipping.{_RESET}")
             elif isinstance(parsed_json, dict) and "path" in parsed_json and "value" in parsed_json:
                 updates = [parsed_json]  # Handle single update object
-                print(f"{_GRAY}[{branch_name_for_log}] Treated single JSON object as a list of one update.{_RESET}")
+                log.info(f"{_GRAY}[{branch_name_for_log}] Treated single JSON object as a list of one update.{_RESET}")
             else:
-                print(
+                log.error(
                     f"{_ERROR}[{branch_name_for_log}] LLM response parsed as JSON but is not a list of updates or a single update object: {type(parsed_json)}{_RESET}\nRaw response: {original_response_text}\n{_DEBUG}Parsed response: {response_text}{_RESET}"
                 )
                 return []
         except json.JSONDecodeError:
-            print(
+            log.info(
                 f"{_GRAY}[{branch_name_for_log}] LLM response not valid JSON, trying line-by-line parsing. Response: '{response_text[:100]}...' {_RESET}"
             )
             line_updates_temp = []
@@ -592,9 +772,9 @@ class DataSummarizer(DSPromptsMixin, DSDiscoveryMixin, DSUpdatesMixin, DSTravers
 
             if line_updates_temp:
                 updates = line_updates_temp
-                print(f"{_GRAY}[{branch_name_for_log}] Parsed {len(updates)} updates from line-by-line format.{_RESET}")
+                log.info(f"{_GRAY}[{branch_name_for_log}] Parsed {len(updates)} updates from line-by-line format.{_RESET}")
             else:
-                print(
+                log.error(
                     f"{_ERROR}[{branch_name_for_log}] Failed to parse LLM response as JSON or line-by-line updates. Raw response: {response_text}{_RESET}"
                 )
                 return []
@@ -603,21 +783,21 @@ class DataSummarizer(DSPromptsMixin, DSDiscoveryMixin, DSUpdatesMixin, DSTravers
         valid_updates = []
         for i, update_item in enumerate(updates):
             if not isinstance(update_item, dict) or "path" not in update_item or "value" not in update_item:
-                print(
+                log.error(
                     f"{_ERROR}[{branch_name_for_log}] Invalid update item format at index {i} after parsing: {update_item}{_RESET}"
                 )
                 continue
             if not isinstance(update_item["path"], str):
-                print(
+                log.info(
                     f"{_ERROR}[{branch_name_for_log}] Path in update item is not a string: {update_item['path']}. Skipping update.{_RESET}"
                 )
                 continue
             valid_updates.append(update_item)
 
         if not valid_updates and updates:  # Some items were filtered
-            print(f"{_GRAY}[{branch_name_for_log}] Some parsed update items were invalid.{_RESET}")
+            log.info(f"{_GRAY}[{branch_name_for_log}] Some parsed update items were invalid.{_RESET}")
         elif not updates:  # No updates parsed at all
-            print(f"{_GRAY}[{branch_name_for_log}] No updates found in the parsed LLM response.{_RESET}")
+            log.info(f"{_GRAY}[{branch_name_for_log}] No updates found in the parsed LLM response.{_RESET}")
 
         return valid_updates
 
@@ -697,8 +877,8 @@ class DataSummarizer(DSPromptsMixin, DSDiscoveryMixin, DSUpdatesMixin, DSTravers
             if subject_path.exists():
                 try:
                     subject_data = load_json(subject_path) or {}
-                except Exception as e:
-                    print(f"{_ERROR}Error loading subject data for '{subject_name}': {e}{_RESET}")
+                except (OSError, ValueError) as e:
+                    log.info(f"{_ERROR}Error loading subject data for '{subject_name}': {e}{_RESET}")
                     return f"[Error loading {subject_name}]"
             else:
                 # Subject file doesn't exist yet

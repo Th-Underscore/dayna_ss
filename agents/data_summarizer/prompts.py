@@ -2,70 +2,47 @@
 """
 from __future__ import annotations
 
-import copy
 import json
 import jsonc
-import re
-import time
 import traceback
 from typing import Any
 
 from ...utils.helpers import (
     _ERROR,
-    _SUCCESS,
     _INPUT,
-    _GRAY,
-    _HILITE,
-    _BOLD,
     _RESET,
     _DEBUG,
-    _WARNING,
-    load_json,
-    save_json,
-    split_keys_to_list,
-    recursive_set,
     recursive_get,
     strip_underscore_keys,
-    to_jsonc,
-    coerce_container_types,
-    strip_thinking,
-    strip_response,
     format_str_or_jinja,
 )
 
 from ...utils.schema_parser import (
-    SchemaParser,
     ParsedSchemaClass,
-    ParsedSchemaField,
-    Action,
-    Trigger,
 )
+from ...utils.subject_names import SUBJECTS
 
 from ...utils.data_expansion import _make_comments_inline
 
 from ..formatted_data import FormattedData
+from ...utils.log import log
+from .turn import TurnCollaborator
 
-from .parsing import (
-    _normalize_entry_name,
-    _collect_entry_aliases,
-    _resolve_dict_key,
-    _resolve_path_keys,
-    _is_negative_verdict,
-    _tolerant_json_loads,
-    _is_schema_echo,
-    _filter_new_entry_names,
-    _extract_entry_names,
-
-    defaults_to_inherit,
-)
 if False:  # forward refs only
-    from .core import DataSummarizer
+    pass
 
 
 RESTATE_MAP_THRESHOLD_CHARS = 10000
 
 
-class DSPromptsMixin:
+class Prompts(TurnCollaborator):
+    """Prompt construction for every DataSummarizer LLM call."""
+
+    def __init__(self, turn, inherit_defaults_from_parent, resolve_cross_branch_reference):
+        super().__init__(turn)
+        self._inherit_defaults_from_parent = inherit_defaults_from_parent
+        self._resolve_cross_branch_reference = resolve_cross_branch_reference
+
     def _get_relevance_names(self, branch_name: str) -> set[str] | None:
         """Return the set of relevant entry names for a branch, or None if no
         relevance data is available (meaning: don't filter)."""
@@ -425,7 +402,7 @@ class DSPromptsMixin:
         events/chapters) for scene-aggregation (Type 2) schema prompts.
         Only rendered when a template references {{ scene_events }}.
         """
-        events = self.all_subjects_data.get("events", {})
+        events = self.all_subjects_data.get(SUBJECTS.events, {})
         if not isinstance(events, dict):
             return "(no events recorded yet)"
         sections = []
@@ -498,7 +475,7 @@ class DSPromptsMixin:
                     if k.startswith("_") or k in rel_names
                 }
                 if 0 < len(filtered) < len(current_value) and (set(filtered) & rel_names):
-                    print(f"{_DEBUG}Filtered '{item_name}': {len(current_value)} → {len(filtered)} entries (graph relevance){_RESET}")
+                    log.info(f"{_DEBUG}Filtered '{item_name}': {len(current_value)} → {len(filtered)} entries (graph relevance){_RESET}")
                     current_value = filtered
 
         schema_snippet_str = ""
@@ -510,7 +487,7 @@ class DSPromptsMixin:
 
         if target_schema_or_type:
             target_name: str = getattr(target_schema_or_type, "name", str(target_schema_or_type))
-            print(f"{_INPUT}Generating schema snippet and example JSON for {target_name}{_RESET}")
+            log.info(f"{_INPUT}Generating schema snippet and example JSON for {target_name}{_RESET}")
             try:
                 schema_snippet_str = lambda: json.dumps(
                     strip_underscore_keys(self.schema_parser.get_relevant_json_schema_definitions(target_schema_or_type)), indent=2
@@ -522,7 +499,7 @@ class DSPromptsMixin:
                 ))
                 enum_constraints = lambda: self.schema_parser.get_enum_constraints(target_schema_or_type)
             except Exception as e:
-                print(f"{_ERROR}Error generating schema snippet or example JSON for {target_name}: {e}{_RESET}")
+                log.error(f"{_ERROR}Error generating schema snippet or example JSON for {target_name}: {e}{_RESET}")
                 traceback.print_exc()
 
         if formatted_data:
@@ -594,7 +571,7 @@ class DSPromptsMixin:
         try:
             return format_str_or_jinja(prompt_template_str, **format_kwargs)
         except KeyError as e:
-            print(
+            log.info(
                 f"{_ERROR}Missing key in prompt template formatting: {e}. Template: '{prompt_template_str}', Args: {format_kwargs}{_RESET}"
             )
             return f"Update field '{field_name}' for item '{item_name}'. Current value: {current_value}"

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import copy
 import json
 import jsonc
 import re
@@ -12,16 +11,11 @@ from .path_utils import strip_underscore_keys
 
 from .helpers import (
     _ERROR,
-    _SUCCESS,
-    _INPUT,
-    _GRAY,
     _HILITE,
-    _BOLD,
     _RESET,
-    _DEBUG,
-    _WARNING,
     split_keys_to_list,
 )
+from .log import log
 
 # Basic type mapping
 TYPE_MAP = {
@@ -246,7 +240,7 @@ class ParsedSchemaClass:
             pass
         else:
             # Fallback for unknown types: treat as string or object
-            print(
+            log.info(
                 f"{_ERROR}Warning: Unhandled type '{type_hint}' in _type_to_json_schema_dict. Returning empty schema.{_RESET}"
             )
 
@@ -280,12 +274,12 @@ class ParsedSchemaClass:
             if self._field and self._field.type:
                 return self._type_to_json_schema_dict(self._field.type, all_definitions_map, self.name)
             else:
-                print(
+                log.info(
                     f"{_ERROR}Warning: 'alias' type ParsedSchemaClass '{self.name}' has no _field.type. Returning empty schema.{_RESET}"
                 )
                 return {}
 
-        print(
+        log.info(
             f"{_ERROR}Warning: Unknown definition_type '{self.definition_type}' for '{self.name}'. Returning empty schema.{_RESET}"
         )
         return {}
@@ -847,7 +841,7 @@ class SchemaParser:
                             queue.append(ref_name)
                     except IndexError:
                         # Handle potential malformed $ref, though unlikely with internal generation
-                        print(f"{_ERROR}Warning: Malformed $ref encountered: {value}{_RESET}")
+                        log.error(f"{_ERROR}Warning: Malformed $ref encountered: {value}{_RESET}")
                 else:
                     self._collect_refs_from_schema_part(value, queue, visited, all_definition_keys)
         elif isinstance(schema_part, list):
@@ -944,7 +938,7 @@ class SchemaParser:
         visited: set[str] = set()
         all_definition_keys = set(self.definitions.keys())
 
-        print(f"{_HILITE}Collecting relevant definitions for root '{root_schema_or_type_hint}'...{_RESET}")
+        log.info(f"{_HILITE}Collecting relevant definitions for root '{root_schema_or_type_hint}'...{_RESET}")
 
         # Convert the root type into a preliminary JSON schema and find initial refs.
         if isinstance(root_schema_or_type_hint, str) and root_schema_or_type_hint in self.definitions:
@@ -975,7 +969,7 @@ class SchemaParser:
 
             parsed_class_obj = self.definitions.get(current_name)
             if not parsed_class_obj:
-                print(f"{_ERROR}Warning: Definition '{current_name}' not found during recursive collection.{_RESET}")
+                log.info(f"{_ERROR}Warning: Definition '{current_name}' not found during recursive collection.{_RESET}")
                 continue
 
             current_schema_json = parsed_class_obj.to_json_schema_dict(self.definitions)
@@ -1112,7 +1106,7 @@ class SchemaParser:
         else:
             origin = getattr(type_hint, "__origin__", None)
             args = getattr(type_hint, "__args__", tuple())
-            print(f"origin: {origin}, args: {args}")
+            log.info(f"origin: {origin}, args: {args}")
 
             if origin is list and args:
                 item_example = self.generate_example_json(args[0], depth + 1, max_depth)
@@ -1266,45 +1260,45 @@ if __name__ == "__main__":
             schema_file_path = runtime.extension_dir / "user_data" / "example" / "subjects_schema.json"
 
         parser = SchemaParser(schema_file_path)
-        print("Schema loaded and parsed successfully.")
+        log.info("Schema loaded and parsed successfully.")
 
-        print("\n" + "=" * 60)
-        print("JSON SCHEMA FOR ALL SUBJECTS")
-        print("=" * 60)
+        log.info("\n" + "=" * 60)
+        log.info("JSON SCHEMA FOR ALL SUBJECTS")
+        log.info("=" * 60)
         
         all_subjects_schema = {}
         for subject_name, subject_type in parser.subjects.items():
-            print(f"\n--- JSON Schema for: {subject_name} ---")
+            log.info(f"\n--- JSON Schema for: {subject_name} ---")
             
             subject_class = parser.get_subject_class(subject_name)
             if subject_class:
                 schema_def = parser.get_relevant_json_schema_definitions(subject_class)
                 all_subjects_schema[subject_name] = schema_def
-                print(json.dumps(schema_def, indent=2))
+                log.info(json.dumps(schema_def, indent=2))
             else:
-                print(f"Could not get subject class for '{subject_name}': {subject_type}")
+                log.info(f"Could not get subject class for '{subject_name}': {subject_type}")
 
-        print("\n" + "=" * 60)
-        print("COMBINED FULL SCHEMA")
-        print("=" * 60)
+        log.info("\n" + "=" * 60)
+        log.info("COMBINED FULL SCHEMA")
+        log.info("=" * 60)
         combined_schema = {"subjects": all_subjects_schema, "definitions": parser.get_definitions_as_json_schema()}
-        print(json.dumps(combined_schema, indent=2))
+        log.info(json.dumps(combined_schema, indent=2))
 
-        print("\n" + "=" * 60)
-        print("DEFINITIONS")
-        print("=" * 60)
+        log.info("\n" + "=" * 60)
+        log.info("DEFINITIONS")
+        log.info("=" * 60)
         for name, definition_obj in parser.definitions.items():
-            print(f"- {name} (type: {definition_obj.definition_type}):")
+            log.info(f"- {name} (type: {definition_obj.definition_type}):")
             if definition_obj.definition_type == "dataclass":
                 for field in definition_obj.get_fields():
-                    print(f"  - {field.name}: {field.type} (default: {field.default})")
+                    log.info(f"  - {field.name}: {field.type} (default: {field.default})")
             elif definition_obj.definition_type == "alias":
-                print(f"  - Field Type: {definition_obj._field}")
+                log.info(f"  - Field Type: {definition_obj._field}")
             if definition_obj.defaults:
-                print(f"  - Defaults: {definition_obj.defaults}")
+                log.info(f"  - Defaults: {definition_obj.defaults}")
 
     except (FileNotFoundError, ValueError) as e:
-        print(f"Error: {e}")
+        log.info(f"Error: {e}")
 
 
 class SchemaWrapper:

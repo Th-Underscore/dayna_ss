@@ -147,6 +147,7 @@ with tempfile.TemporaryDirectory() as td:
     r4 = make_retriever()
     r4.chunker.index.docstore.docs = {}  # empty in-memory index (fresh turn)
     r4.chunker.storage_dir = a
+    r4.history_path = seed_dir / "sessC" / "turn1"  # a turn dir of another session
     res4 = r4._r10_anchor_seeds("the twins approach the Ashen Gate as the trial begins")
     check("disk fallback finds in-range raw chunk", sorted(res4["characters"]) if res4 else None, ["Soren", "the Examiner"])
 

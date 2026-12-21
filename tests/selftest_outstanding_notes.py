@@ -48,7 +48,6 @@ class S:  # minimal harness stand-in
 s = S()
 planted = {}
 story = "\n".join("ember-stone is under his shirt" for _ in [1])  # n01's needle present
-import types
 h = m.SoakRun if hasattr(m, 'SoakHarness') else None
 # exercise the real method via a throwaway object
 obj = object.__new__(m.SoakRun)

@@ -104,7 +104,7 @@ rendered = Summarizer.format_dialogue(
 odd = capture(rendered, ASST)
 check("both halves of the exchange reach the prompt", USER in odd and ASST in odd)
 check("§-indexed speaker markers, engine-identical form", "§14§ Kira Hakari:" in odd and "§15§ Soren Hakari:" in odd)
-check("the exchange is fenced from the analysed paragraph", "---\n\n\nText to analyze:" in odd)
+check("the exchange is fenced from the analysed paragraph", "---\n\nText to analyze:" in odd)
 check("no assert about person, slot, or which message", "first person" not in odd and "message being analyzed" not in odd)
 check("no role-slot labels remain", "user turn:" not in odd and "assistant reply:" not in odd)
 check("the analysed paragraph is still the Text to analyze block", ASST in odd.split("Text to analyze:")[-1])

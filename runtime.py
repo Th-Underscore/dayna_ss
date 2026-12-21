@@ -24,6 +24,15 @@ class _NullLogger:
         pass
 
 
+class StopRequested(BaseException):
+    """The host asked DSS to stop (``runtime.stop_everything``).
+
+    Raised by :func:`check_stop` so a long call stack unwinds to a boundary
+    that knows how to return its own aborted value. Derives from
+    ``BaseException`` so the engine's fail-open ``except Exception`` guards
+    cannot swallow it."""
+
+
 class Runtime:
     """Host-provided capabilities consumed by the DSS core engine."""
 
@@ -166,3 +175,9 @@ class Runtime:
 
 
 runtime = Runtime()
+
+
+def check_stop() -> None:
+    """Raise :class:`StopRequested` when the host's stop flag is set."""
+    if runtime.stop_everything:
+        raise StopRequested()

@@ -8,7 +8,6 @@ loop only renders strings from snapshots.
 Expected failures while writing: a stale head served across a scene boundary, and a tail
 that renders empty (which would cache the whole context and freeze it entirely).
 """
-import json
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -78,8 +77,8 @@ def stub_retrieval(engine, current_scene, subjects):
 
 def run_turn(engine, scene, subjects):
     """One full render pass, with retrieval stubbed to fixed state."""
-    import dayna_ss.agents.summarizer.context_engine as ce
-    original = type(engine).get_retrieval_context
+    ctx = engine._ctx()
+    original = type(ctx).get_retrieval_context
 
     def fake(self, state, history, ctx, **kw):
         # production semantics: one custom_state per turn, memoised on self.last,
@@ -90,17 +89,18 @@ def run_turn(engine, scene, subjects):
         engine.last.history_length = None
         return (engine.last.custom_state, (rc, eng_ret, 3, ""))
 
-    type(engine).get_retrieval_context = fake
+    type(ctx).get_retrieval_context = fake
     try:
         out = engine.retrieve_and_format_context({"context": "", "history": {}}, history=FakeHistory(3))
     finally:
-        type(engine).get_retrieval_context = original
+        type(ctx).get_retrieval_context = original
     return out.get("context", "")
 
 
 def run_turn_full(engine, scene, subjects):
     """The same render pass, but returns the whole custom_state (context + history)."""
-    original = type(engine).get_retrieval_context
+    ctx = engine._ctx()
+    original = type(ctx).get_retrieval_context
 
     def fake(self, state, history, ctx, **kw):
         rc = stub_retrieval(engine, scene, subjects)
@@ -109,11 +109,11 @@ def run_turn_full(engine, scene, subjects):
         engine.last.history_length = None
         return (engine.last.custom_state, (rc, eng_ret, 3, ""))
 
-    type(engine).get_retrieval_context = fake
+    type(ctx).get_retrieval_context = fake
     try:
         out = engine.retrieve_and_format_context({"context": "", "history": {}}, history=FakeHistory(3))
     finally:
-        type(engine).get_retrieval_context = original
+        type(ctx).get_retrieval_context = original
     return out
 
 
@@ -133,22 +133,25 @@ def main():
     # 1. the data flag exists and marks exactly the volatile sections
     order = FormattedData.get_context_order()
     tail = [e["type"] for e in order if e.get("stability") == "turn"]
-    check("only current_scene_now is turn-stable (the scene is split)",
-          tail == ["current_scene_now"], str(tail))
+    check("the turn-stable tail is current_scene_now + the three entity_current_state blocks",
+          tail == ["current_scene_now"] + ["entity_current_state"] * 3, str(tail))
+    check("entity_current_state covers characters, groups and elements in that order",
+          [e.get("attr") for e in order if e["type"] == "entity_current_state"]
+          == ["characters", "groups", "elements"], str(order[-3:]))
     check("current_scene is scene-stable: its `start`/`what` render into the frozen head",
           next(e.get("stability") for e in order if e["type"] == "current_scene") is None)
-    check("the volatile entry is last (a changed tail cannot invalidate the head)",
-          order[-1]["type"] == "current_scene_now", str(order[-1]["type"]))
+    check("the volatile entries are last (a changed tail cannot invalidate the head)",
+          [e["type"] for e in order[-4:]] == tail, str([e["type"] for e in order[-4:]]))
     check("current_scene2 is gone (its job is current_scene_now's)",
           all(e.get("type") != "current_scene2" for e in order))
 
     # 1a. per-entry placement override: `stability` says how often a section changes,
     # `placement` says where it renders. An inline section must never reach the head.
     inline = [e["type"] for e in order if e.get("placement") == "inline"]
-    check("exactly one entry declares placement: inline",
-          inline == ["current_scene_now"], str(inline))
-    check("the inline entry is also turn-stable (volatile by nature)",
-          next(e.get("stability") for e in order if e.get("placement") == "inline") == "turn")
+    check("exactly the turn-stable entries declare placement: inline",
+          inline == tail, str(inline))
+    check("every inline entry is also turn-stable (volatile by nature)",
+          all(e.get("stability") == "turn" for e in order if e.get("placement") == "inline"))
 
     # 2. the loop renders the tail into the shared prefix after the subject blocks
     scenes = snap_turns()

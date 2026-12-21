@@ -2,21 +2,17 @@
 
 prepare_context, retrieve_and_format_context, get_retrieval_context, the
 scene-boundary / rolling-summary window helpers, history-path lookup and
-scene-transition detection. Methods live on ContextEngineMixin mixed into
-Summarizer.
+scene-transition detection. They live on ContextEngine, constructed with its
+collaborators; Summarizer holds one instance and delegates to it.
 """
 from __future__ import annotations
 
 import copy
 import hashlib
 import json
-import jsonc
 import random
-import re
 import shutil
-import time
 import traceback
-from os import PathLike
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -27,24 +23,24 @@ from ...utils.helpers import (
     _INPUT,
     _SUCCESS,
     _WARNING,
-    _GRAY,
     _HILITE,
     _BOLD,
     _RESET,
     _DEBUG,
     History,
-    load_json,
     save_json,
-    format_str_or_jinja,
 )
 
 from ...rag.structured_rag.context_retriever import RetrievalContext, StoryContextRetriever
 from ...utils.history_delta import materialize
+from ...utils.turn_store import TurnStore
 from ...utils.schema_parser import SchemaParser
+from ...utils.subject_names import SUBJECTS, configure_subject_names
 from ..formatted_data import FormattedData
+from ...utils.log import log
 
 if False:  # forward refs only
-    from .core import Summarizer
+    pass
 
 
 # TODO: Get base_state gen params from config (ui_parameters)
@@ -358,17 +354,42 @@ def _context_delta(base: dict[str, set[str]], ctx) -> dict[str, set[str]]:
     return delta
 
 
-class ContextEngineMixin:
+class ContextEngine:
+    """Context retrieval, scene transition handling and prompt-context assembly."""
+
+    def __init__(self, config, format_dialogue, format_number, generate_with_sse,
+                 populate_subject_direct):
+        self.config = config
+        self.last = None
+        self._format_dialogue = format_dialogue
+        self._format_number = format_number
+        self._generate_with_sse = generate_with_sse
+        self._populate_subject_direct_cb = populate_subject_direct
+        self._locked_summary_start = 0
+        self._locked_summary_scene = None
+
+    def generate_with_sse(self, *args, **kwargs):
+        return self._generate_with_sse(*args, **kwargs)
+
+    def _populate_subject_direct(self, *args, **kwargs):
+        return self._populate_subject_direct_cb(*args, **kwargs)
+
+    def format_dialogue(self, *args, **kwargs):
+        return self._format_dialogue(*args, **kwargs)
+
+    def format_number(self, *args, **kwargs):
+        return self._format_number(*args, **kwargs)
+
     def prepare_context(self, user_input: str, state: dict, history: History, **kwargs):
         """Retrieve and format context for the prompt, as well as detecting a new scene turn.
 
         Returns:
             out (tuple[str, dict]): A tuple of (user_input, custom_state)
         """
-        print(f"{_BOLD}prepare_context{_RESET}")
+        log.info(f"{_BOLD}prepare_context{_RESET}")
         custom_state = self.retrieve_and_format_context(state, history, **kwargs)
         if not self.last:
-            print(f"{_ERROR}Summarizer.last not available in prepare_context.{_RESET}")
+            log.error(f"{_ERROR}Summarizer.last not available in prepare_context.{_RESET}")
             raise RuntimeError("Summarizer.last not available in prepare_context.")
 
         if runtime.persistent_ui_state.get("next_scene", False):
@@ -377,7 +398,7 @@ class ContextEngineMixin:
 
         next_scene_prefix = "NEXT SCENE:"  # NEW SCENE:
         if user_input.startswith(next_scene_prefix):
-            print(f"{_DEBUG}Found '{next_scene_prefix}' in user input in prepare_context.{_RESET}")
+            log.info(f"{_DEBUG}Found '{next_scene_prefix}' in user input in prepare_context.{_RESET}")
             user_input = user_input[len(next_scene_prefix) :].lstrip()
             self.last.is_new_scene_turn = True
             self.last.is_new_scene_auto_detected = False  # Manual trigger
@@ -392,7 +413,7 @@ class ContextEngineMixin:
         if self.last.is_new_scene_turn:
             # Message nodes are 1-indexed and user messages are at turn_idx * 2:
             self.last.new_scene_start_node = f"{len(history) * 2}_1_1"
-            print(f"{_DEBUG}New scene turn flagged. Start message node for new scene: {self.last.new_scene_start_node}{_RESET}")
+            log.info(f"{_DEBUG}New scene turn flagged. Start message node for new scene: {self.last.new_scene_start_node}{_RESET}")
 
         return user_input, custom_state
 
@@ -415,7 +436,7 @@ class ContextEngineMixin:
                 self.last.is_new_scene_turn = True
                 self.last.is_new_scene_auto_detected = False  # Manual trigger
                 ui_state[key] = False
-                print(f"{_DEBUG}Forced unit boundary consumed: {key} (scene turn flagged).{_RESET}")
+                log.info(f"{_DEBUG}Forced unit boundary consumed: {key} (scene turn flagged).{_RESET}")
 
 
     def _format_general_info_static(self, gi_data: dict) -> str:
@@ -442,132 +463,25 @@ class ContextEngineMixin:
             parts.append(f"{label}: {value_str}")
         return "\n".join(parts)
 
-    def retrieve_and_format_context(self, state: dict, history: History, **kwargs) -> dict:
-        """Retrieve and format context for instructing model based on history.
-
-        This method generates `custom_state` with an artificial history (DAYNA Mode).
-
-        Args:
-            state (dict): Original (TGWUI) state
-
-        Returns:
-            custom_state (dict): custom_state
-        """
-
-        current_context = state["context"]
-        custom_state, (retrieval_context, context_retriever, last_x, last_x_messages) = self.get_retrieval_context(
-            state, history, current_context, **kwargs
-        )
-        if not self.last.history_length is None:
-            return custom_state
-
-        custom_state.update(copy.deepcopy(base_state))
-        custom_history: History = custom_state["history"]["internal"]
-
-        # Static full-schema prefix: injected once into the system context so
-        # every DSS call sees the complete schema at a stable prefix position
-        # (prefix-cache anchor). Gated by config['embed_full_schema'].
-        print(f"{_DEBUG}self.last.schema_parser: {self.last.schema_parser}")
-        if self.config.get("embed_full_schema", False) and self.last.schema_parser:
-            custom_state["context"] += f"\n\nFULL SCHEMA (all subjects):\n```json\n{self.last.schema_parser.get_full_schema_str()}\n```"
-
-        # Check whether any scene has been archived (on-disk truth of first-scene completion).
-        # Before the first scene completes, inject raw state["context"] as fallback;
-        # after that, the structured general_info fields come from the format template
-        # in the context_order loop below — the static label:value render is now only a
-        # FALLBACK for runs whose template yields nothing (previously BOTH rendered,
-        # duplicating the full synopsis + premise meta twice per prompt).
-        has_archived_scenes = bool(
-            (getattr(retrieval_context, "events_full", None) or retrieval_context.subjects.get("events", {})).get("scenes", {})
-        )
-        gi_fallback_render = ""
-        if has_archived_scenes:
-            gi_fallback_render = self._format_general_info_static(retrieval_context.subjects.get("general_info", {}))
-        else:
-            custom_state["context"] += f"\n\n{current_context}"
-
-        formatted_last_x = self.format_number(last_x)
-
-        # TODO: Summary of last scene
-        # last_scene = context_retriever.get_scene(-1)
-        # if last_scene:
-        #     formatted_last_scene = FormattedData(last_scene, 'scene').st
-        #     custom_history.append(["What happened in the last scene?", formatted_last_scene])
-
-        if not self.last.schema_parser:
-            raise RuntimeError("Schema parser not initialized in retrieve_and_format_context.")
-
-        print(f"{_BOLD}Retrieving context for {formatted_last_x} messages:", retrieval_context, _RESET)
-        print(f"{_HILITE}RetrievalContext attributes:")
-        print(f"  general_info: {retrieval_context.subjects.get('general_info', {})}")
-        print(f"  current_scene: {retrieval_context.current_scene}")
-        print(f"  characters: {retrieval_context.subjects.get('characters', {})}")
-        print(f"  groups: {retrieval_context.subjects.get('groups', {})}")
-        print(f"  events: {retrieval_context.subjects.get('events', {})}")
-        print(f"  messages: {retrieval_context.messages}")
-        print(f"  messages_metadata: {retrieval_context.messages_metadata}{_RESET}")
-
-        session_id = str(self.last.history_path.resolve()) if self.last and self.last.history_path else ""
-        context_order = FormattedData.get_context_order(session_id=session_id)
-        scene_key = self._current_scene_key(retrieval_context)
-        # Keyed on scene identity alone. history_path is content-hashed per turn in the
-        # soak harness (32 distinct paths over 29 turns), so including it made every key
-        # per-turn-unique and the head never froze. Off by default while the staging is
-        # unfinished: with it disabled the old per-turn render runs unchanged and every
-        # entry renders in place.
-        freeze_prefix = self.config.get("freeze_scene_prefix", False)
-        cache_key = (scene_key or "") if freeze_prefix else ""
-        cached_prefix = _SCENE_PREFIX_CACHE.get(cache_key) if cache_key else None
-        if cached_prefix is not None:
-            custom_state["context"] = cached_prefix
-            context_order = [e for e in context_order if e.get("stability") == "turn"]
-            gi_template_rendered = True  # the cached head already carries its general_info
-            print(f"{_SUCCESS}Prefix head frozen for scene {scene_key}"
-                  f" ({len(cached_prefix)} chars){_RESET}")
-        elif scene_key and freeze_prefix:
-            print(f"{_INPUT}Prefix head will render fresh for scene {scene_key}{_RESET}")
-        # attr is read per-item from _context_order entries; defaults to the
-        # type name itself. Only entries where the retrieval attribute differs
-        # from the template type (e.g. character_list→characters) need an
-        # explicit "attr" field in the _context_order JSON.
-
-        # Mode B (rolling + inline/system retrieval): the four header blocks
-        # ([CONTEXT]/[GENERAL_INFO]/[CURRENT_SCENE]/[OTHER RETRIEVED SUBJECTS]) form
-        # a single shared system prefix per turn, and the recent dialogue is raw
-        # user/assistant pairs instead of an enumerated re-statement. Config keys:
-        #   message_mode        "enumerated" (baseline) | "rolling"
-        #   retrieval_placement "prompt_start" (baseline) | "system" | "inline"
-        use_rolling = self.config.get("message_mode", "enumerated") == "rolling"
-        placement = self.config.get("retrieval_placement", "prompt_start")
-        # Where conversation history (raw story pairs, rolling summaries,
-        # scene state) is delivered. "system" renders it into the system
-        # context; "messages" emits the legacy user/assistant pairs.
-        history_placement = self.config.get("history_placement", "system")
-
-        # Speaker labels for the numbered message lines: even = name1, odd = name2
-        # (the mapping every numbered surface shares). Defined before the render loop
-        # because the lines branch consumes them before the history branches run.
-        _name1 = str(((state or {}).get("name1") or "")).strip()
-        _name2 = str(((state or {}).get("name2") or "")).strip()
-
+    def _render_context_order(
+        self,
+        context_order: list[dict],
+        retrieval_context,
+        custom_state: dict,
+        custom_history: list,
+        placement: str,
+        stale_entities,
+        last_seen,
+        name1: str,
+        name2: str,
+    ) -> tuple[list[str], list[str], list[str], bool]:
+        """Render every _context_order entry. Scene-stable head entries are
+        appended to custom_state['context'], prompt_start pairs to custom_history;
+        returns (block_parts, tail_parts, late_parts, gi_template_rendered)."""
         block_parts: list[str] = []
         tail_parts: list[str] = []
         late_parts: list[str] = []
         gi_template_rendered = False
-
-        # Canon Synopsis P0: roster-demotion set, computed once per turn and
-        # injected for every subject render (templates consult _stale_entities).
-        _demote_window = int(self.config.get("demote_after_scenes", 6) or 6)
-        _events_for_stale = getattr(retrieval_context, "events_full", None) or retrieval_context.subjects.get("events", {})
-        stale_entities = compute_stale_entities(
-            (_events_for_stale or {}).get("scenes", {}),
-            (retrieval_context.current_scene or {}).get("now", {}).get("who", {}),
-            window=_demote_window,
-        )
-
-        last_seen = compute_last_seen(
-            _events_for_stale or {}, retrieval_context.current_scene or {}
-        )
 
         for item in context_order:
             data_type = item.get("type")
@@ -600,19 +514,19 @@ class ContextEngineMixin:
                     "metadata": messages_metadata,
                 }
                 scene_names = getattr(
-                    getattr(retrieval_context, "events_full", None) or retrieval_context.subjects.get("events", {}),
+                    getattr(retrieval_context, "events_full", None) or retrieval_context.subjects.get(SUBJECTS.events, {}),
                     "get", lambda k, d={}: d.get(k, "Unknown"),
                 )("scenes", {})
                 scene_name_map = {name.lower(): name for name in scene_names.keys()} if isinstance(scene_names, dict) else {}
                 # Speaker labels for the numbered message lines (even = name1,
                 # odd = name2), same mapping as the history and summaries blocks.
                 extra_context = {"scene_names": scene_name_map, "metadata": messages_metadata,
-                                 "_last_seen": last_seen, "name1": _name1, "name2": _name2}
+                                 "_last_seen": last_seen, "name1": name1, "name2": name2}
                 formatted = FormattedData(lines_data, data_type, parser=None, context_cache=self.last, extra_context=extra_context).st
             else:
                 extra_context = {"metadata": messages_metadata, "_stale_entities": stale_entities,
                                  "_last_seen": last_seen}
-                formatted = FormattedData(data, data_type, self.last.schema_parser, context_cache=self.last, extra_context=extra_context, schema_type=attr_name).st
+                formatted = FormattedData(data, data_type, self.last.schema_parser, context_cache=self.last, extra_context=extra_context, schema_type=attr_name, schema_class=item.get("schema")).st
 
             # Empty subjects render as a bare "<EMPTY>" placeholder — sending that
             # verbatim into the prompt is noise (and once anchored a 60K-char
@@ -620,7 +534,7 @@ class ContextEngineMixin:
             if formatted and formatted.strip() == "<EMPTY>":
                 formatted = ""
 
-            if data_type == "general_info" and formatted:
+            if data_type == SUBJECTS.general_info and formatted:
                 gi_template_rendered = True
 
             if to_context:
@@ -645,43 +559,29 @@ class ContextEngineMixin:
                 elif not to_context:
                     block_parts.append(formatted)
 
-        # Static-label fallback: only when the format template produced no
-        # general_info render (keeps a single synopsis/premise copy per prompt).
-        if has_archived_scenes and not gi_template_rendered and gi_fallback_render:
-            custom_state["context"] += f"\n\n{gi_fallback_render}"
+        return block_parts, tail_parts, late_parts, gi_template_rendered
 
-        # The OTHER RETRIEVED SUBJECTS block: system placement joins the shared
-        # context prefix (visible to reply AND every DataSummarizer call);
-        # inline placement lands as the last history pair, right before the
-        # per-call instruction (the generation boundary).
-        if placement == "system" and block_parts:
-            custom_state["context"] += "\n\nCURRENT CONTEXT (retrieved subjects):\n\n" + "\n\n".join(block_parts)
-
-        # The scene-stable head is cached once per scene, on its first fresh render. This
-        # must not depend on `tail_parts`: a scene whose only turn-stable section renders
-        # inline has an empty tail, and gating the store on that would leave the head
-        # un-cached and re-prefilled every turn.
-        if cached_prefix is None and cache_key:
-            if len(_SCENE_PREFIX_CACHE) > 8:
-                _SCENE_PREFIX_CACHE.clear()
-            _SCENE_PREFIX_CACHE[cache_key] = custom_state["context"]
-            print(f"{_SUCCESS}Prefix head cached for scene {cache_key}"
-                  f" ({len(custom_state['context'])} chars){_RESET}")
-
-        # Prefix C (Wave 2 Stage 2): once the head is frozen, record the relevance set it
-        # was rendered from, so later turns can diff against it. An entry that entered the
-        # relevance set mid-scene still reaches the writer without un-freezing the head.
-        if cache_key and cached_prefix is None:
-            # taken from the retrieval context this turn already unpacked, not from
-            # self.last: the engine assigns that only after this point, so reading it here
-            # records an empty checkpoint and every later delta then misses.
-            _SCENE_DELTA_BASE[cache_key] = _relevance_map(retrieval_context)
-
-        # Turn-stable sections render after the shared prefix so a change invalidates
-        # only their own tail; the scene-stable head stays cached for the whole scene.
-        if tail_parts:
-            custom_state["context"] += "\n\nSCENE FOCUS:\n\n" + "\n\n".join(t for t in tail_parts if t.strip())
-
+    def _assemble_history(
+        self,
+        custom_state: dict,
+        custom_history: list,
+        retrieval_context,
+        context_retriever,
+        history: History,
+        last_x: int,
+        last_x_messages: str,
+        formatted_last_x: str,
+        use_rolling: bool,
+        history_placement: str,
+        placement: str,
+        block_parts: list[str],
+        late_parts: list[str],
+        cache_key: str,
+        name1: str,
+        name2: str,
+    ) -> None:
+        """Emit the recent-dialogue window, inline subject blocks and the per-turn
+        scene delta into the system context and/or the history pairs."""
         # Recent dialogue: rolling = raw pairs from the same scene-bounded window
         # that the enumerated block used; enumerated = the numbered re-statement.
         _as_messages = history_placement == "messages"
@@ -706,15 +606,15 @@ class ContextEngineMixin:
                             in_range = [s for s in summaries if start <= s[0] < end]
                             if in_range:
                                 _sum_head = f"Summaries of earlier messages ({start}-{end - 1}, before the most recent window):"
-                                _sum_body = self._format_rolling_summaries(in_range, _name1, _name2)
+                                _sum_body = self._format_rolling_summaries(in_range, name1, name2)
                                 if _as_messages:
                                     custom_history.append([_sum_head, _sum_body])
                                 else:
                                     _history_sections.append(_sum_head + "\n" + _sum_body)
                 except Exception as e:
-                    print(f"{_WARNING}Rolling message summaries unavailable: {e}{_RESET}")
+                    log.warning(f"{_WARNING}Rolling message summaries unavailable: {e}{_RESET}")
             _sections, _pairs = self._recent_dialogue_blocks(
-                history, last_x, "", formatted_last_x, _as_messages, _name1, _name2
+                history, last_x, "", formatted_last_x, _as_messages, name1, name2
             )
             _history_sections.extend(_sections)
             custom_history.extend(_pairs)
@@ -757,6 +657,177 @@ class ContextEngineMixin:
             else:
                 custom_history.append(["Current scene state:", "\n\n".join(late_parts)])
 
+    def retrieve_and_format_context(self, state: dict, history: History, **kwargs) -> dict:
+        """Retrieve and format context for instructing model based on history.
+
+        This method generates `custom_state` with an artificial history (DAYNA Mode).
+
+        Args:
+            state (dict): Original (TGWUI) state
+
+        Returns:
+            custom_state (dict): custom_state
+        """
+
+        current_context = state["context"]
+        custom_state, (retrieval_context, context_retriever, last_x, last_x_messages) = self.get_retrieval_context(
+            state, history, current_context, **kwargs
+        )
+        if not self.last.history_length is None:
+            return custom_state
+
+        custom_state.update(copy.deepcopy(base_state))
+        custom_history: History = custom_state["history"]["internal"]
+
+        # Static full-schema prefix: injected once into the system context so
+        # every DSS call sees the complete schema at a stable prefix position
+        # (prefix-cache anchor). Gated by config['embed_full_schema'].
+        log.info(f"{_DEBUG}self.last.schema_parser: {self.last.schema_parser}")
+        if self.config.get("embed_full_schema", False) and self.last.schema_parser:
+            custom_state["context"] += f"\n\nFULL SCHEMA (all subjects):\n```json\n{self.last.schema_parser.get_full_schema_str()}\n```"
+
+        # Check whether any scene has been archived (on-disk truth of first-scene completion).
+        # Before the first scene completes, inject raw state["context"] as fallback;
+        # after that, the structured general_info fields come from the format template
+        # in the context_order loop below — the static label:value render is now only a
+        # FALLBACK for runs whose template yields nothing (previously BOTH rendered,
+        # duplicating the full synopsis + premise meta twice per prompt).
+        has_archived_scenes = bool(
+            (getattr(retrieval_context, "events_full", None) or retrieval_context.subjects.get(SUBJECTS.events, {})).get("scenes", {})
+        )
+        gi_fallback_render = ""
+        if has_archived_scenes:
+            gi_fallback_render = self._format_general_info_static(retrieval_context.subjects.get(SUBJECTS.general_info, {}))
+        else:
+            custom_state["context"] += f"\n\n{current_context}"
+
+        formatted_last_x = self.format_number(last_x)
+
+        # TODO: Summary of last scene
+        # last_scene = context_retriever.get_scene(-1)
+        # if last_scene:
+        #     formatted_last_scene = FormattedData(last_scene, 'scene').st
+        #     custom_history.append(["What happened in the last scene?", formatted_last_scene])
+
+        if not self.last.schema_parser:
+            raise RuntimeError("Schema parser not initialized in retrieve_and_format_context.")
+
+        log.info(f"{_BOLD}Retrieving context for {formatted_last_x} messages: {retrieval_context}{_RESET}")
+        log.info(f"{_HILITE}RetrievalContext attributes:")
+        log.info(f"  general_info: {retrieval_context.subjects.get(SUBJECTS.general_info, {})}")
+        log.info(f"  current_scene: {retrieval_context.current_scene}")
+        log.info(f"  characters: {retrieval_context.subjects.get(SUBJECTS.characters, {})}")
+        log.info(f"  groups: {retrieval_context.subjects.get(SUBJECTS.groups, {})}")
+        log.info(f"  events: {retrieval_context.subjects.get(SUBJECTS.events, {})}")
+        log.info(f"  messages: {retrieval_context.messages}")
+        log.info(f"  messages_metadata: {retrieval_context.messages_metadata}{_RESET}")
+
+        session_id = str(self.last.history_path.resolve()) if self.last and self.last.history_path else ""
+        context_order = FormattedData.get_context_order(session_id=session_id)
+        scene_key = self._current_scene_key(retrieval_context)
+        # Keyed on scene identity alone. history_path is content-hashed per turn in the
+        # soak harness (32 distinct paths over 29 turns), so including it made every key
+        # per-turn-unique and the head never froze. Off by default while the staging is
+        # unfinished: with it disabled the old per-turn render runs unchanged and every
+        # entry renders in place.
+        freeze_prefix = self.config.get("freeze_scene_prefix", False)
+        cache_key = (scene_key or "") if freeze_prefix else ""
+        cached_prefix = _SCENE_PREFIX_CACHE.get(cache_key) if cache_key else None
+        if cached_prefix is not None:
+            custom_state["context"] = cached_prefix
+            context_order = [e for e in context_order if e.get("stability") == "turn"]
+            gi_template_rendered = True  # the cached head already carries its general_info
+            log.info(f"{_SUCCESS}Prefix head frozen for scene {scene_key}"
+                  f" ({len(cached_prefix)} chars){_RESET}")
+        elif scene_key and freeze_prefix:
+            log.info(f"{_INPUT}Prefix head will render fresh for scene {scene_key}{_RESET}")
+        # attr is read per-item from _context_order entries; defaults to the
+        # type name itself. Only entries where the retrieval attribute differs
+        # from the template type (e.g. character_list→characters) need an
+        # explicit "attr" field in the _context_order JSON.
+
+        # Mode B (rolling + inline/system retrieval): the four header blocks
+        # ([CONTEXT]/[GENERAL_INFO]/[CURRENT_SCENE]/[OTHER RETRIEVED SUBJECTS]) form
+        # a single shared system prefix per turn, and the recent dialogue is raw
+        # user/assistant pairs instead of an enumerated re-statement. Config keys:
+        #   message_mode        "enumerated" (baseline) | "rolling"
+        #   retrieval_placement "prompt_start" (baseline) | "system" | "inline"
+        use_rolling = self.config.get("message_mode", "enumerated") == "rolling"
+        placement = self.config.get("retrieval_placement", "prompt_start")
+        # Where conversation history (raw story pairs, rolling summaries,
+        # scene state) is delivered. "system" renders it into the system
+        # context; "messages" emits the legacy user/assistant pairs.
+        history_placement = self.config.get("history_placement", "system")
+
+        # Speaker labels for the numbered message lines: even = name1, odd = name2
+        # (the mapping every numbered surface shares). Defined before the render loop
+        # because the lines branch consumes them before the history branches run.
+        _name1 = str(((state or {}).get("name1") or "")).strip()
+        _name2 = str(((state or {}).get("name2") or "")).strip()
+
+        # Canon Synopsis P0: roster-demotion set, computed once per turn and
+        # injected for every subject render (templates consult _stale_entities).
+        _demote_window = int(self.config.get("demote_after_scenes", 6) or 6)
+        _events_for_stale = getattr(retrieval_context, "events_full", None) or retrieval_context.subjects.get(SUBJECTS.events, {})
+        stale_entities = compute_stale_entities(
+            (_events_for_stale or {}).get("scenes", {}),
+            (retrieval_context.current_scene or {}).get("now", {}).get("who", {}),
+            window=_demote_window,
+        )
+
+        last_seen = compute_last_seen(
+            _events_for_stale or {}, retrieval_context.current_scene or {}
+        )
+
+        block_parts, tail_parts, late_parts, gi_template_rendered = self._render_context_order(
+            context_order, retrieval_context, custom_state, custom_history, placement,
+            stale_entities, last_seen, _name1, _name2,
+        )
+
+        # Static-label fallback: only when the format template produced no
+        # general_info render (keeps a single synopsis/premise copy per prompt).
+        if has_archived_scenes and not gi_template_rendered and gi_fallback_render:
+            custom_state["context"] += f"\n\n{gi_fallback_render}"
+
+        # The OTHER RETRIEVED SUBJECTS block: system placement joins the shared
+        # context prefix (visible to reply AND every DataSummarizer call);
+        # inline placement lands as the last history pair, right before the
+        # per-call instruction (the generation boundary).
+        if placement == "system" and block_parts:
+            custom_state["context"] += "\n\nCURRENT CONTEXT (retrieved subjects):\n\n" + "\n\n".join(block_parts)
+
+        # The scene-stable head is cached once per scene, on its first fresh render. This
+        # must not depend on `tail_parts`: a scene whose only turn-stable section renders
+        # inline has an empty tail, and gating the store on that would leave the head
+        # un-cached and re-prefilled every turn.
+        if cached_prefix is None and cache_key:
+            if len(_SCENE_PREFIX_CACHE) > 8:
+                _SCENE_PREFIX_CACHE.clear()
+            _SCENE_PREFIX_CACHE[cache_key] = custom_state["context"]
+            log.info(f"{_SUCCESS}Prefix head cached for scene {cache_key}"
+                  f" ({len(custom_state['context'])} chars){_RESET}")
+
+        # Prefix C (Wave 2 Stage 2): once the head is frozen, record the relevance set it
+        # was rendered from, so later turns can diff against it. An entry that entered the
+        # relevance set mid-scene still reaches the writer without un-freezing the head.
+        if cache_key and cached_prefix is None:
+            # taken from the retrieval context this turn already unpacked, not from
+            # self.last: the engine assigns that only after this point, so reading it here
+            # records an empty checkpoint and every later delta then misses.
+            _SCENE_DELTA_BASE[cache_key] = _relevance_map(retrieval_context)
+
+        # Turn-stable sections render after the shared prefix so a change invalidates
+        # only their own tail; the scene-stable head stays cached for the whole scene.
+        if tail_parts:
+            custom_state["context"] += "\n\nSCENE FOCUS:\n\n" + "\n\n".join(t for t in tail_parts if t.strip())
+
+        self._assemble_history(
+            custom_state, custom_history, retrieval_context, context_retriever,
+            history, last_x, last_x_messages, formatted_last_x, use_rolling,
+            history_placement, placement, block_parts, late_parts, cache_key,
+            _name1, _name2,
+        )
+
         # Analysis complete marker closes the Q&A framing; only meaningful when
         # both knobs are at their baseline values.
         if not use_rolling and placement == "prompt_start":
@@ -767,7 +838,7 @@ class ContextEngineMixin:
                 ]
             )
 
-        print(f"{_HILITE}FORMATTED CONTEXT {_SUCCESS}{json.dumps(custom_history, indent=2)}{_RESET}")
+        log.info(f"{_HILITE}FORMATTED CONTEXT {_SUCCESS}{json.dumps(custom_history, indent=2)}{_RESET}")
         self.last.history_length = len(custom_history)
         return custom_state
 
@@ -862,8 +933,9 @@ class ContextEngineMixin:
             )
             GLOBAL_FORMAT_TEMPLATES_TEMPLATE_PATH = runtime.extension_dir / "user_data" / "example" / "format_templates.json"
             GLOBAL_SCHEMA_PARSER = SchemaParser(GLOBAL_SUBJECTS_SCHEMA_TEMPLATE_PATH, include_descriptions=self.config.get("include_schema_descriptions", True))
+            configure_subject_names(GLOBAL_SCHEMA_PARSER.schema.get("subjects"), GLOBAL_SCHEMA_PARSER.schema.get("subject_roles"), GLOBAL_SCHEMA_PARSER.schema.get("subject_entries"))
 
-            print(f"{_BOLD}Fresh chat detected. Initializing...{_RESET}")
+            log.info(f"{_BOLD}Fresh chat detected. Initializing...{_RESET}")
 
             # Phase 0: Determine Initial World Data Path & Check Cache
             char_context = state.get("context", "")
@@ -878,7 +950,7 @@ class ContextEngineMixin:
                 if not runtime.current_character:
                     raise ValueError("runtime.current_character is not set. Cannot determine cache path.")
             initial_world_data_path = runtime.extension_dir / "user_data" / "history" / runtime.current_character / "initial_world_cache" / world_data_cache_hash
-            print(f"{_DEBUG}Initial world data cache path: {initial_world_data_path}{_RESET}")
+            log.info(f"{_DEBUG}Initial world data cache path: {initial_world_data_path}{_RESET}")
 
             required_cache_files = [
                 "subjects_schema.json",
@@ -890,7 +962,7 @@ class ContextEngineMixin:
             )
 
             if cache_hit:
-                print(f"{_SUCCESS}Cache hit for initial world data at {initial_world_data_path}{_RESET}")
+                log.info(f"{_SUCCESS}Cache hit for initial world data at {initial_world_data_path}{_RESET}")
                 # A fresh chat must STILL run first-scene population. The cache only
                 # ever holds empty placeholders + seeded general_info (population writes
                 # to the session path, never back to the cache), so a cache hit — e.g.
@@ -898,7 +970,7 @@ class ContextEngineMixin:
                 # _populate_from_first_scene and the world stays empty all run.
                 is_new_scene = True
             else:
-                print(f"{_INPUT}Cache miss for initial world data. Populating cache at {initial_world_data_path}...{_RESET}")
+                log.info(f"{_INPUT}Cache miss for initial world data. Populating cache at {initial_world_data_path}...{_RESET}")
                 initial_world_data_path.mkdir(parents=True, exist_ok=True)
 
                 # Copy global subjects_schema.json to initial_world_data_path
@@ -908,7 +980,7 @@ class ContextEngineMixin:
                         f"Global subjects schema template not found at {GLOBAL_SUBJECTS_SCHEMA_TEMPLATE_PATH}"
                     )
                 shutil.copy(GLOBAL_SUBJECTS_SCHEMA_TEMPLATE_PATH, schema_cache_path)
-                print(f"{_SUCCESS}Copied global schema to {schema_cache_path}{_RESET}")
+                log.info(f"{_SUCCESS}Copied global schema to {schema_cache_path}{_RESET}")
 
                 format_templates_cache_path = initial_world_data_path / "format_templates.json"
                 if not GLOBAL_FORMAT_TEMPLATES_TEMPLATE_PATH.exists():
@@ -920,7 +992,7 @@ class ContextEngineMixin:
                 try:
                     initial_schema_parser = SchemaParser(schema_cache_path, include_descriptions=self.config.get("include_schema_descriptions", True))
                 except Exception as e:
-                    print(f"{_ERROR}Failed to load SchemaParser for initial_world_data_path: {e}{_RESET}")
+                    log.error(f"{_ERROR}Failed to load SchemaParser for initial_world_data_path: {e}{_RESET}")
                     raise
 
                 is_new_scene = True
@@ -928,25 +1000,25 @@ class ContextEngineMixin:
                 # Write empty placeholder files for all subjects (data_summarizer's generate handles empty dicts)
                 for subject_name in GLOBAL_SCHEMA_PARSER.subjects:
                     subject_file = f"{subject_name}.json"
-                    if subject_name == "general_info":
+                    if subject_name == SUBJECTS.general_info:
                         continue  # general_info gets seeded via LLM below
                     save_json({}, initial_world_data_path / subject_file)
 
                 # Seed general_info static fields from state["context"] via LLM
-                general_info_config = initial_schema_parser.get_subject_class("general_info").defaults.get("initial_population", {})
+                general_info_config = initial_schema_parser.get_subject_class(SUBJECTS.general_info).defaults.get("initial_population", {})
                 if general_info_config.get("mode") == "direct":
                     self._populate_subject_direct(
                         initial_world_data_path,
                         initial_schema_parser,
                         state,
-                        "general_info",
+                        SUBJECTS.general_info,
                         general_info_config,
                     )
-                print(f"{_SUCCESS}Initial world data (empty placeholders + seeded general_info) written to cache: {initial_world_data_path}{_RESET}")
+                log.info(f"{_SUCCESS}Initial world data (empty placeholders + seeded general_info) written to cache: {initial_world_data_path}{_RESET}")
 
             # Phase 1: Session history_path Generation & Creation
             history_path.mkdir(parents=True)
-            print(f"{_DEBUG}Session specific path for new chat: {history_path}{_RESET}")
+            log.info(f"{_DEBUG}Session specific path for new chat: {history_path}{_RESET}")
 
             # Phase 2: Initial File Population in the Session history_path
             # Copy from cache (initial_world_data_path) to session_specific_path
@@ -955,13 +1027,13 @@ class ContextEngineMixin:
                     shutil.copy(initial_world_data_path / file_name, history_path / file_name)
                 else:
                     save_json({}, history_path / file_name)
-                    print(f"{_SUCCESS}Created initial {file_name} in {history_path}{_RESET}")
+                    log.info(f"{_SUCCESS}Created initial {file_name} in {history_path}{_RESET}")
 
             # Also copy format_templates.json to session history_path
             if GLOBAL_FORMAT_TEMPLATES_PATH.exists():
                 shutil.copy(GLOBAL_FORMAT_TEMPLATES_PATH, history_path / "format_templates.json")
 
-            print(f"{_SUCCESS}Copied initial data from cache to session path {history_path}{_RESET}")
+            log.info(f"{_SUCCESS}Copied initial data from cache to session path {history_path}{_RESET}")
 
         if not history_path.exists():
             history_path.mkdir(parents=True)
@@ -969,10 +1041,10 @@ class ContextEngineMixin:
         # Ensure essential schema/template files exist in the history path
         if not (history_path / "subjects_schema.json").exists():
             shutil.copy(GLOBAL_SUBJECTS_SCHEMA_TEMPLATE_PATH, history_path / "subjects_schema.json")
-            print(f"{_SUCCESS}Copied fallback schema to {history_path / 'subjects_schema.json'}{_RESET}")
+            log.info(f"{_SUCCESS}Copied fallback schema to {history_path / 'subjects_schema.json'}{_RESET}")
         if not (history_path / "format_templates.json").exists() and GLOBAL_FORMAT_TEMPLATES_PATH.exists():
             shutil.copy(GLOBAL_FORMAT_TEMPLATES_PATH, history_path / "format_templates.json")
-            print(f"{_SUCCESS}Copied fallback format templates to {history_path / 'format_templates.json'}{_RESET}")
+            log.info(f"{_SUCCESS}Copied fallback format templates to {history_path / 'format_templates.json'}{_RESET}")
 
         last = getattr(self, "last", None)
         if not last or (history_path and history_path != last.history_path):
@@ -981,7 +1053,8 @@ class ContextEngineMixin:
             custom_state = copy.deepcopy(state)
             # Initialize schema parser first to get schema classes for entity graph
             schema_parser = initial_schema_parser or SchemaParser(history_path / "subjects_schema.json", include_descriptions=self.config.get("include_schema_descriptions", True))
-            print(f"{_SUCCESS}Summarizer.schema_parser loaded for {history_path}{_RESET}")
+            configure_subject_names(schema_parser.schema.get("subjects"), schema_parser.schema.get("subject_roles"), schema_parser.schema.get("subject_entries"))
+            log.info(f"{_SUCCESS}Summarizer.schema_parser loaded for {history_path}{_RESET}")
 
             # Get schema classes for subjects (Characters, Groups, etc.) to pass to EntityGraph
             schema_classes = {
@@ -995,7 +1068,7 @@ class ContextEngineMixin:
 
             _rag_anchor_count = int(self.config.get("rag_anchor_count", 5) or 5)
             _retrieval_order = schema_parser.schema.get("retrieval_order", [])
-            context_retriever = StoryContextRetriever(history_path, schema_classes=schema_classes, summarizer=self, rag_anchor_count=_rag_anchor_count, retrieval_order=_retrieval_order)
+            context_retriever = StoryContextRetriever(history_path, schema_classes=schema_classes, summarizer=self, rag_anchor_count=_rag_anchor_count, retrieval_order=_retrieval_order, subject_structs=schema_parser.schema.get("subjects"))
 
             # Retrieve last x messages (scene-bounded: the recent-dialogue window
             # is capped to the current scene so it cannot reach across a scene
@@ -1009,10 +1082,10 @@ class ContextEngineMixin:
             original_seed = state["seed"]
             if original_seed == -1:
                 state["seed"] = random.randint(1, 2**31)
-                print(f"{_BOLD}New seed for session{_RESET}: {state['seed']}")
+                log.info(f"{_BOLD}New seed for session{_RESET}: {state['seed']}")
 
             # Deferred: SummarizationContextCache lives in .core, which imports
-            # this module for ContextEngineMixin — a module-level import here
+            # this module for ContextEngine — a module-level import here
             # would be circular.
             from .core import SummarizationContextCache
 
@@ -1168,7 +1241,7 @@ class ContextEngineMixin:
             return ""
         try:
             max_chars = int(self.config.get("rolling_summary_max_chars") or 320)
-        except Exception:
+        except (TypeError, ValueError):
             max_chars = 320
 
         def _cap(text: str) -> str:
@@ -1223,11 +1296,11 @@ class ContextEngineMixin:
                 message_idx = int(str(start_node).split("_")[0])
                 scene_start_exchange = message_idx // 2
         except Exception as e:
-            print(f"{_ERROR}Could not resolve scene dialogue window: {str(e)}{_RESET}")
+            log.error(f"{_ERROR}Could not resolve scene dialogue window: {str(e)}{_RESET}")
             traceback.print_exc()
 
         if scene_start_exchange is None:
-            print(f"{_DEBUG}No scene boundary found; using flat last_x={flat}{_RESET}")
+            log.info(f"{_DEBUG}No scene boundary found; using flat last_x={flat}{_RESET}")
             return flat
 
         last_x_max = int(kwargs.get("last_x_max", 8))
@@ -1236,14 +1309,14 @@ class ContextEngineMixin:
             # Stale/inconsistent boundary at or beyond the current position:
             # nothing meaningful to bound by, so use the whole history (capped).
             last_x = min(len(history), last_x_max)
-            print(
+            log.info(
                 f"{_DEBUG}Scene boundary ({scene_start_exchange}) at/after history len ({len(history)}); "
                 f"using last_x={last_x}{_RESET}"
             )
             return last_x
         window = max(last_x_min, len(history) - scene_start_exchange)
         last_x = min(window, last_x_max, len(history))
-        print(
+        log.info(
             f"{_DEBUG}Scene-bounded last_x: scene_start_exchange={scene_start_exchange} "
             f"history_len={len(history)} -> last_x={last_x}{_RESET}"
         )
@@ -1252,11 +1325,12 @@ class ContextEngineMixin:
     def retrieve_history_path(self, state: dict, history: History) -> Path:
         """Generate a unique history data path based on character, session ID, and history hash."""
         runtime.update_config(state)
-        character_path = runtime.extension_dir / "user_data" / "history" / runtime.current_character
-        hashed_history_str = self.hash_key(history, precision=24)
-        history_path: Path = character_path / state["unique_id"] / hashed_history_str
-        print(f'{_HILITE}history_path{_RESET}: "{history_path}"')
-        print(f"{_HILITE}history_str {hashed_history_str}{_RESET} {hashed_history_str}")
+        chat_dir = (
+            runtime.extension_dir / "user_data" / "history" / runtime.current_character / state["unique_id"]
+        )
+        history_path = TurnStore(chat_dir).turn_dir(history)
+        log.info(f'{_HILITE}history_path{_RESET}: "{history_path}"')
+        log.info(f"{_HILITE}history_str {history_path.name}{_RESET} {history_path.name}")
         return history_path
 
     def hash_key(self, key: Any, precision: int = 24) -> str:
@@ -1279,7 +1353,7 @@ class ContextEngineMixin:
                 return self.current_scene
             return self.current_scene
         except Exception as e:
-            print(f"{_ERROR}Error getting current scene: {str(e)}{_RESET}")
+            log.error(f"{_ERROR}Error getting current scene: {str(e)}{_RESET}")
             return None
 
     def _check_scene_transition(
@@ -1337,7 +1411,7 @@ Respond with ONLY one of these exact responses:
 
 When in doubt, respond NO_SCENE_TRANSITION. Only answer YES when a real, textually-evident transition is present."""
 
-        print(f"{_DEBUG}Checking for scene transition...{_RESET}")
+        log.info(f"{_DEBUG}Checking for scene transition...{_RESET}")
 
         try:
             response_text, _ = self.generate_with_sse(
@@ -1359,10 +1433,10 @@ When in doubt, respond NO_SCENE_TRANSITION. Only answer YES when a real, textual
             elif "NO_SCENE_TRANSITION" in response_upper:
                 return False
             else:
-                print(f"{_DEBUG}Ambiguous scene detection response: {response_upper[:100]}, defaulting to NO{_RESET}")
+                log.info(f"{_DEBUG}Ambiguous scene detection response: {response_upper[:100]}, defaulting to NO{_RESET}")
                 return False
 
         except Exception as e:
-            print(f"{_ERROR}Error in scene transition detection: {e}{_RESET}")
+            log.error(f"{_ERROR}Error in scene transition detection: {e}{_RESET}")
             traceback.print_exc()
             return False

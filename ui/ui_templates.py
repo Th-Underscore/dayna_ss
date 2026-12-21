@@ -4,16 +4,11 @@ from ..utils.helpers import load_json
 from pathlib import Path
 
 from ..utils.helpers import (
-    _ERROR,
-    _SUCCESS,
-    _INPUT,
-    _GRAY,
-    _HILITE,
-    _BOLD,
     _WARNING,
     _RESET,
     _DEBUG,
 )
+from ..utils.log import log
 
 
 def _refresh_template_settings():
@@ -28,10 +23,10 @@ def _refresh_template_settings():
             if setting_key not in dss_shared.settings:
                 dss_shared.settings[setting_key] = ""
         
-        print(f"{_DEBUG}Refreshed template settings: {len(templates)} templates{_RESET}")
+        log.info(f"{_DEBUG}Refreshed template settings: {len(templates)} templates{_RESET}")
         return list(dss_shared.settings.keys())
     except Exception as e:
-        print(f"{_WARNING}Failed to refresh template settings: {e}{_RESET}")
+        log.warning(f"{_WARNING}Failed to refresh template settings: {e}{_RESET}")
         return []
 
 

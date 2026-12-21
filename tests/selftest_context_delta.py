@@ -113,7 +113,8 @@ def main():
         The stub must be installed by the caller, not by another helper's stub, or the
         relevance set under test is silently replaced and the delta never sees it.
         """
-        original = type(engine).get_retrieval_context
+        ctx = engine._ctx()
+        original = type(ctx).get_retrieval_context
 
         def fake(self, state, history, ctx, **kw):
             rc = SimpleNamespace(current_scene=scene, subjects=subjects, messages=[],
@@ -126,12 +127,12 @@ def main():
             engine.last.context = (engine.last.custom_state, (rc, eng_ret, 3, ""))
             return (engine.last.custom_state, (rc, eng_ret, 3, ""))
 
-        type(engine).get_retrieval_context = fake
+        type(ctx).get_retrieval_context = fake
         try:
             out = engine.retrieve_and_format_context({"context": "", "history": {}},
                                                      history=FakeHistory(3))
         finally:
-            type(engine).get_retrieval_context = original
+            type(ctx).get_retrieval_context = original
         return out
 
     hist_a = turn({"characters": {"Kira": 80.0}})

@@ -1538,5 +1538,25 @@
     "Group",
     "Element",
     "Events"
-  ]
+  ],
+  "subject_roles": {
+    "characters": "characters",
+    "groups": "groups",
+    "elements": "elements",
+    "events": "events",
+    "arcs": "arcs",
+    "knowledge": "knowledge",
+    "current_scene": "current_scene",
+    "general_info": "general_info"
+  },
+  "subject_entries": {
+    "characters": "Character",
+    "groups": "Group",
+    "elements": "Element",
+    "events": "StoryEvent",
+    "arcs": "Arc",
+    "knowledge": "KnowledgeItem",
+    "current_scene": "CurrentScene",
+    "general_info": "GeneralInfo"
+  }
 }

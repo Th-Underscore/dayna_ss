@@ -27,6 +27,7 @@ for _name, _path in (
 
 reidentify = importlib.import_module(f"{_ROOT_NAME}.agents.data_summarizer.reidentify")
 parsing = importlib.import_module(f"{_ROOT_NAME}.agents.data_summarizer.parsing")
+DataTurn = importlib.import_module(f"{_ROOT_NAME}.agents.data_summarizer.turn").DataTurn
 
 FIXTURE = ROOT / "benchmarks/runs/shounen_adventure__56b797bb/turn_031/state_snapshot/characters.json"
 CHECKS = []
@@ -75,11 +76,18 @@ class Formatted:
 
 def make_gate(verdicts, config=None):
     gate = ScriptedGate(verdicts, config)
-    import inspect
-    for name, member in inspect.getmembers(reidentify.DSReidentifyMixin, inspect.isfunction):
-        if name != "__init__":
-            setattr(gate, name, member.__get__(gate, ScriptedGate))
-    return gate
+    turn = DataTurn(
+        summarizer=gate,
+        exchange=("", ""),
+        custom_state=gate.custom_state,
+        history_path=gate.history_path,
+        schema_parser=None,
+        all_subjects_data={},
+        phase_manager=None,
+        new_entry_names=gate._new_entry_names,
+    )
+    # the collaborator records its LLM calls and verdicts through the scripted gate
+    return reidentify.Reidentify(turn, prompts=gate, get_effective_setting=gate._get_effective_setting)
 
 
 roster = json.loads(FIXTURE.read_text())["entries"]
@@ -106,11 +114,11 @@ top = parsing._description_candidates(
 check("true duplicate ranks first post-mint", top and top[0][0] == "Old Ash", f"top={top[:2]}")
 check("top score clears the floor", top and top[0][1] >= reidentify.POST_MINT_SCAN_FLOOR, f"top={top[:1]}")
 gate, fd, survivor = run_case("duplicate", data, "Orrel", ["Old Ash"])
-check("gate fires exactly one call", len(gate.calls) == 1, f"{len(gate.calls)} calls")
+check("gate fires exactly one call", len(gate.turn.summarizer.calls) == 1, f"{len(gate.turn.summarizer.calls)} calls")
 check("SAME merges into the existing entry", survivor == "Old Ash", f"survivor={survivor}")
 check("duplicate entry dropped from data", "Orrel" not in data, f"keys={list(data)}")
 check("duplicate dropped from the formatted view", "Orrel" not in fd.data["Characters"])
-check("new-entry registry cleaned", "Orrel" not in gate._new_entry_names.get("Characters", set()))
+check("new-entry registry cleaned", "Orrel" not in gate.turn.new_entry_names.get("Characters", set()))
 aliases = data.get("Old Ash", {}).get("aliases")
 check("proposed name folded into aliases", isinstance(aliases, list) and "Orrel" in aliases, f"aliases={aliases}")
 check("existing entry survives", "Old Ash" in data and data["Old Ash"].get("description", "").startswith("An elderly man"))
@@ -144,14 +152,14 @@ weak = {
     "ent b": {"description": "waits by the door", "biography": ""},
 }
 gate5, _, survivor5 = run_case("weak", weak, "ent a", ["ent b"])
-check("no call when the top score is below floor", len(gate5.calls) == 0, f"{len(gate5.calls)} calls")
+check("no call when the top score is below floor", len(gate5.turn.summarizer.calls) == 0, f"{len(gate5.turn.summarizer.calls)} calls")
 check("weak proposal mints", survivor5 is None and "ent a" in weak)
 
 # --- 6. flag off is a complete no-op ---------------------------------------
 data6 = json.loads(json.dumps(roster))
 gate6, _, survivor6 = run_case("flag-off", data6, "Orrel", ["Old Ash"],
                                config={"reidentify_description_scan": False})
-check("flag off makes zero calls", len(gate6.calls) == 0)
+check("flag off makes zero calls", len(gate6.turn.summarizer.calls) == 0)
 check("flag off keeps the mint", survivor6 is None and "Orrel" in data6)
 
 failed = [c for c in CHECKS if not c[1]]

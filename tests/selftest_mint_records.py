@@ -7,7 +7,6 @@ with scripted add_new_query replies over the real schema, so the wiring itself
 """
 
 import copy
-import json
 import sys
 import tempfile
 from pathlib import Path
@@ -91,10 +90,15 @@ def build(entries, query_reply):
         ds._generated.append(prompt)
         return {"description": "Minted entry", "aliases": [], "status": "new"}, None
 
-    ds._generate_validated_entry = _gen
-    # The post-mint content gate has its own suite and defaults off; counting its
-    # calls here would only test that it stays silent.
-    ds._post_mint_identity_merge = lambda *a, **k: None
+    # Collaborators read their peers through their own objects, so the stubs
+    # go on the collaborator that owns the method.
+    ds._ensure_collabs()
+    ds._updates._generate_validated_entry = _gen
+    ds._reidentify._post_mint_identity_merge = lambda *a, **k: None
+    ds._prompts._scene_present_names = ds._scene_present_names
+    ds._prompts._other_subject_entries = ds._other_subject_entries
+    ds._prompts._get_relevance_names = ds._get_relevance_names
+    ds._prompts._resolve_current_message_node = ds._resolve_current_message_node
     return ds, sp, branch_class
     return ds, sp, branch_class
 

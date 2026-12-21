@@ -13,9 +13,8 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
 from collections import defaultdict
-from run_paths import RUNS_ROOT, resolve_run
+from run_paths import resolve_run
 from pathlib import Path
 
 

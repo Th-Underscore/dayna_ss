@@ -5,10 +5,9 @@ context engine and population follow) and retains orchestration:
 summarization turn phases, subject processing, scene-transition bookkeeping,
 chunk saving, and the shared support classes below.
 """
-from typing import Any, Callable, Generator, TextIO
+from typing import Any, Callable, TextIO
 from os import PathLike
 import copy
-from collections import deque
 import threading
 import traceback
 from pathlib import Path
@@ -16,7 +15,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-from ...runtime import runtime
+from ...runtime import runtime, check_stop, StopRequested
 
 # from ...utils.memory_management import VRAMManager
 from ...ui import get_update_queue, PhaseManager
@@ -25,12 +24,11 @@ from ...rag.structured_rag.context_retriever import (
     StoryContextRetriever,
 )
 
-from ...utils.history_delta import commit, prune, unseal
+from ...utils.config import ConfigDict
+from ...utils.turn_store import TurnStore
 from ...utils.helpers import (
     _ERROR,
     _SUCCESS,
-    _INPUT,
-    _GRAY,
     _HILITE,
     _BOLD,
     _WARNING,
@@ -39,15 +37,12 @@ from ...utils.helpers import (
     History,
     load_json,
     save_json,
-    to_jsonc,
-    get_values,
     strip_thinking,
-    strip_response,
-    format_str_or_jinja,
-    _get_jinja_env,
 )
 
 from ...utils.schema_parser import SchemaParser, ParsedSchemaClass, Trigger, Action
+from ...utils.phase_reporting import phase, phase_step
+from ...utils.subject_names import SUBJECTS
 
 from ...tools.definitions.dynamic_tools import create_dss_tool_executors, create_dss_tool_definitions
 from ...tools.tool_registry import Tool, ToolRegistry
@@ -55,18 +50,6 @@ from ...tools.tool_registry import Tool, ToolRegistry
 
 # Instruction-block engine (repetition guard, rings, context blocks) lives in
 # ./instruction_blocks.py (T3 extraction; pure functions).
-from ..instruction_blocks import (  # noqa: E402
-    _SENT_SPLIT_RE,
-    _INSTR_RING_MAXLEN,
-    _INSTR_ANTI_REPEAT_DIRECTIVE,
-    _block_collides,
-    _ring_blocks,
-    _extract_props,
-    _recently_used_block,
-    _collect_known_names,
-    _own_replies_block,
-    _current_scene_recap,
-)
 
 
 class DualStream:
@@ -146,14 +129,15 @@ def _build_worker_all_subjects(all_subjects_data: dict, subject_name: str) -> di
     return snap
 
 
-from .llm_client import LLMClientMixin
-from .instruction_generator import InstructionGeneratorMixin
-from .context_engine import ContextEngineMixin, base_state  # noqa: F401 (re-export)
-from .population import PopulationMixin
+from .llm_client import LLMClient
+from .instruction_generator import InstructionGenerator
+from .context_engine import ContextEngine, base_state  # noqa: F401 (re-export)
+from .population import Population
 from ..formatted_data import FormattedData, MessageSummarizer  # noqa: F401 (re-export)
+from ...utils.log import log
 
 
-class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, PopulationMixin):
+class Summarizer:
     def __init__(self, config_path: PathLike | None = None, phase_manager: PhaseManager | None = None):
         """
         Create a Summarizer and initialize its configuration, tool registry, and UI integration.
@@ -179,20 +163,14 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
         #     persist_directory=EXTENSION_DIR / "storage" / "vectors"
         # )
         self.last: SummarizationContextCache | None = None
-        # Previous turn's instruction block (cross-turn repetition guard in
-        # generate_instr_prompt). Lives on the long-lived singleton so the
-        # comparison survives across turns in both production and the soak.
-        self._prev_instruction: str | None = None
-        # Ring of the last few instruction blocks' extracted props (P1/P2:
-        # recently-used-imagery list + semantic overlap check). Tuples of
-        # (label, props). Single-instance like _prev_instruction so it survives
-        # across turns in both production and the soak.
-        self._recent_instr_blocks: deque[tuple[str, set[str], str]] = deque(maxlen=_INSTR_RING_MAXLEN)
-        self._instr_seq = 0
-        # Last successfully-saved non-empty subject state, keyed by subject name.
-        # Load-time fallback so a wiped/missing subject file (an update exception
-        # or crashed write) can never silently empty a subject for every later turn.
-        self._last_good_subjects: dict[str, dict] = {}
+        # Cross-turn instruction state (previous block + recent-imagery ring)
+        # lives on the InstructionGenerator collaborator, which outlives a turn.
+        # Last successfully-saved non-empty subject state, keyed by chat directory then
+        # subject name. Load-time fallback so a wiped/missing subject file (an update
+        # exception or crashed write) can never silently empty a subject for every later
+        # turn. Scoped per chat: the summarizer outlives a chat, so an unscoped map would
+        # restore one chat's data into another.
+        self._last_good_subjects: dict[str, dict[str, dict]] = {}
         self.dss_tool_executors: dict[str, Callable] = {}
         self.tool_registry = ToolRegistry()
         self._init_tool_registry()
@@ -200,6 +178,13 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
         # Real-time UI update system
         self._update_queue = get_update_queue()
         self._phase_manager = phase_manager or PhaseManager(queue=self._update_queue)
+        self.llm = LLMClient(
+            config=self.config,
+            update_queue=self._update_queue,
+            tool_registry=self.tool_registry,
+            log_activity=self.log_activity,
+            hash_key=self.hash_key,
+        )
 
     def _init_tool_registry(self) -> None:
         """Initialize DSS tool executors for TGWUI's native tool system."""
@@ -222,22 +207,174 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
             on_tool_result=self._on_tool_result,
         )
 
-        print(f"{_SUCCESS}Initialized DSS tool executors: {list(self.dss_tool_executors.keys())}{_RESET}")
+        log.info(f"{_SUCCESS}Initialized DSS tool executors: {list(self.dss_tool_executors.keys())}{_RESET}")
 
     def _on_tool_call(self, tool_name: str, arguments: dict) -> None:
         """Callback when a tool is called."""
         self.log_activity("Tool Call", f"{tool_name}({arguments})", "info")
-        print(f"{_DEBUG}Tool call: {tool_name} with args {arguments}{_RESET}")
+        log.info(f"{_DEBUG}Tool call: {tool_name} with args {arguments}{_RESET}")
 
     def _on_tool_result(self, tool_name: str, result: Any, error: str | None) -> None:
         """Callback when a tool result is ready."""
         if error:
             self.log_activity("Tool Error", f"{tool_name}: {error}", "error")
-            print(f"{_ERROR}Tool error: {tool_name}: {error}{_RESET}")
+            log.error(f"{_ERROR}Tool error: {tool_name}: {error}{_RESET}")
         else:
             result_preview = str(result)[:100] + "..." if len(str(result)) > 100 else str(result)
             self.log_activity("Tool Result", f"{tool_name}: {result_preview}", "success")
-            print(f"{_DEBUG}Tool result: {tool_name}: {result_preview}{_RESET}")
+            log.info(f"{_DEBUG}Tool result: {tool_name}: {result_preview}{_RESET}")
+
+    # --- Context engine (delegated to the ContextEngine collaborator) ---
+
+    @property
+    def last(self):
+        return self._ctx().last
+
+    @last.setter
+    def last(self, value):
+        self._ctx().last = value
+
+
+    def _ctx(self) -> ContextEngine:
+        obj = self.__dict__.get("_ctx_collab")
+        if obj is None:
+            obj = ContextEngine(
+                config=getattr(self, "config", None) or {},
+                format_dialogue=lambda *a, **k: self.format_dialogue(*a, **k),
+                format_number=lambda *a, **k: self.format_number(*a, **k),
+                generate_with_sse=lambda *a, **k: self.generate_with_sse(*a, **k),
+                populate_subject_direct=lambda *a, **k: self._populate_subject_direct(*a, **k),
+            )
+            self.__dict__["_ctx_collab"] = obj
+        return obj
+
+    def prepare_context(self, *args, **kwargs):
+        return self._ctx().prepare_context(*args, **kwargs)
+
+    def retrieve_and_format_context(self, *args, **kwargs):
+        return self._ctx().retrieve_and_format_context(*args, **kwargs)
+
+    def get_retrieval_context(self, *args, **kwargs):
+        return self._ctx().get_retrieval_context(*args, **kwargs)
+
+    def retrieve_history_path(self, *args, **kwargs):
+        return self._ctx().retrieve_history_path(*args, **kwargs)
+
+    def hash_key(self, *args, **kwargs):
+        return self._ctx().hash_key(*args, **kwargs)
+
+    def _check_scene_transition(self, *args, **kwargs):
+        return self._ctx()._check_scene_transition(*args, **kwargs)
+
+    def get_current_scene(self, *args, **kwargs):
+        return self._ctx().get_current_scene(*args, **kwargs)
+
+    def _consume_forced_unit_boundaries(self, *args, **kwargs):
+        return self._ctx()._consume_forced_unit_boundaries(*args, **kwargs)
+
+    def _render_context_order(self, *args, **kwargs):
+        return self._ctx()._render_context_order(*args, **kwargs)
+
+    def _assemble_history(self, *args, **kwargs):
+        return self._ctx()._assemble_history(*args, **kwargs)
+
+    def _format_general_info_static(self, *args, **kwargs):
+        return self._ctx()._format_general_info_static(*args, **kwargs)
+
+    def _recent_dialogue_blocks(self, *args, **kwargs):
+        return self._ctx()._recent_dialogue_blocks(*args, **kwargs)
+
+    def _collect_scene_boundaries(self, *args, **kwargs):
+        return self._ctx()._collect_scene_boundaries(*args, **kwargs)
+
+    def _rolling_summary_window(self, *args, **kwargs):
+        return self._ctx()._rolling_summary_window(*args, **kwargs)
+
+    def _load_summary_nodes(self, *args, **kwargs):
+        return self._ctx()._load_summary_nodes(*args, **kwargs)
+
+    def _format_rolling_summaries(self, *args, **kwargs):
+        return self._ctx()._format_rolling_summaries(*args, **kwargs)
+
+    def _scene_dialogue_window(self, *args, **kwargs):
+        return self._ctx()._scene_dialogue_window(*args, **kwargs)
+
+    def _current_scene_key(self, *args, **kwargs):
+        return self._ctx()._current_scene_key(*args, **kwargs)
+
+    # --- Population (delegated to the Population collaborator) ---
+
+    def _pop(self) -> Population:
+        obj = self.__dict__.get("_pop_collab")
+        if obj is None:
+            obj = Population(
+                config=getattr(self, "config", None) or {},
+                phase_manager=getattr(self, "_phase_manager", None),
+                generate_with_sse=lambda *a, **k: self.generate_with_sse(*a, **k),
+                get_last=lambda: getattr(self, "last", None),
+            )
+            self.__dict__["_pop_collab"] = obj
+        return obj
+
+    def _populate_from_first_scene(self, *args, **kwargs):
+        return self._pop()._populate_from_first_scene(*args, **kwargs)
+
+    def _populate_subject_direct(self, *args, **kwargs):
+        return self._pop()._populate_subject_direct(*args, **kwargs)
+
+    def _populate_from_schema(self, *args, **kwargs):
+        return self._pop()._populate_from_schema(*args, **kwargs)
+
+    def _set_internal_fields(self, *args, **kwargs):
+        return self._pop()._set_internal_fields(*args, **kwargs)
+
+    # --- Instruction generation (delegated to the InstructionGenerator collaborator) ---
+
+    def _instr(self) -> InstructionGenerator:
+        obj = self.__dict__.get("_instr_collab")
+        if obj is None:
+            obj = InstructionGenerator(
+                config=getattr(self, "config", None) or {},
+                phase_manager=getattr(self, "_phase_manager", None),
+                log_activity=getattr(self, "log_activity", lambda *a, **k: None),
+                generate_with_sse=lambda *a, **k: self.generate_with_sse(*a, **k),
+                prepare_context=lambda *a, **k: self.prepare_context(*a, **k),
+                get_last=lambda: getattr(self, "last", None),
+            )
+            self.__dict__["_instr_collab"] = obj
+        return obj
+
+    def generate_instr_prompt(self, *args, **kwargs):
+        return self._instr().generate_instr_prompt(*args, **kwargs)
+
+    def _build_instr_generation_prompt(self, *args, **kwargs):
+        return self._instr()._build_instr_generation_prompt(*args, **kwargs)
+
+    def _build_reply_prompt(self, *args, **kwargs):
+        return self._instr()._build_reply_prompt(*args, **kwargs)
+
+    def _clean_generated_instructions(self, *args, **kwargs):
+        return self._instr()._clean_generated_instructions(*args, **kwargs)
+
+    def _append_instr_block(self, *args, **kwargs):
+        return self._instr()._append_instr_block(*args, **kwargs)
+
+    # --- LLM generation (delegated to the LLMClient collaborator) ---
+
+    def generate_using_tgwui(self, *args, **kwargs):
+        return self.llm.generate_using_tgwui(*args, **kwargs)
+
+    def generate_with_sse(self, *args, **kwargs):
+        return self.llm.generate_with_sse(*args, **kwargs)
+
+    def generate_summary_with_streaming(self, *args, **kwargs):
+        return self.llm.generate_summary_with_streaming(*args, **kwargs)
+
+    def generate_with_tool_loop(self, *args, **kwargs):
+        return self.llm.generate_with_tool_loop(*args, **kwargs)
+
+    def execute_tool_result(self, *args, **kwargs):
+        return self.llm.execute_tool_result(*args, **kwargs)
 
     def log_activity(self, event: str, details: str = "", level: str = "info") -> None:
         """Log an activity to the activity logger.
@@ -249,24 +386,9 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
         """
         runtime.activity_logger.log(event, details, level)
 
-    def _load_config(self, config_path: PathLike) -> dict:
+    def _load_config(self, config_path: PathLike) -> ConfigDict:
         """Load summarizer configuration from a JSON file at `config_path`."""
-        config = load_json(config_path) or {}
-        defaults = {
-            "retrieval_mode": "passive",
-            "max_tool_calls_per_turn": 5,
-            "tool_call_stopping_strings": ["UNCHANGED", "NO_UPDATE"],
-            "default_summarization_params": {"max_length": 150},
-            "max_subject_workers": 3,
-            "max_scene_part_messages": 12,
-            "min_scene_part_messages": 4,
-            "persist_message_index_copies": True,
-            "checkpoint_interval": 30,
-        }
-        for key, value in defaults.items():
-            if key not in config:
-                config[key] = value
-        return config
+        return ConfigDict(load_json(config_path) or {}, name=str(config_path))
 
     @property
     def retrieval_mode(self) -> str:
@@ -280,20 +402,20 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
             raise ValueError(f"Invalid retrieval mode: {mode}. Must be 'passive' or 'active'.")
         self.config["retrieval_mode"] = mode
         self.log_activity("Retrieval Mode", f"Switched to {mode} mode", "info")
-        print(f"{_HILITE}Retrieval mode set to: {mode}{_RESET}")
+        log.info(f"{_HILITE}Retrieval mode set to: {mode}{_RESET}")
 
     def save_message_chunks(self, message: str, index: int, current_timestamp: str, path: Path | None = None, do_determine_speakers: bool = True, exchange: str | None = None) -> None:
         """Save message chunks to the history path with timestamp."""
-        print(f"{_BOLD}save_message_chunks{_RESET} Path: {path}, Index: {index}, Timestamp: {current_timestamp}")
+        log.info(f"{_BOLD}save_message_chunks{_RESET} Path: {path}, Index: {index}, Timestamp: {current_timestamp}")
         if not path:
             if not self.last or not self.last.history_path:
-                print(f"{_ERROR}History path not set in save_message_chunks{_RESET}")
+                log.error(f"{_ERROR}History path not set in save_message_chunks{_RESET}")
                 raise ValueError("History path not set")
             path = self.last.history_path
 
         try:
             if not self.last or not self.last.context:
-                print(f"{_ERROR}Summarizer.last.context not available for MessageChunker init in save_message_chunks.{_RESET}")
+                log.error(f"{_ERROR}Summarizer.last.context not available for MessageChunker init in save_message_chunks.{_RESET}")
                 raise RuntimeError("Summarizer.last.context not available for MessageChunker initialization.")
 
             context_retriever = self.last.context[1]
@@ -302,9 +424,9 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
 
             chunker = context_retriever.chunker
             chunks = chunker.process_message(message, index, current_timestamp, do_determine_speakers=do_determine_speakers, exchange=exchange)
-            print(f"{_SUCCESS}Stored {len(chunks)} message chunks for index {index}{_RESET}")
+            log.info(f"{_SUCCESS}Stored {len(chunks)} message chunks for index {index}{_RESET}")
         except Exception as e:
-            print(f"{_ERROR}Error processing message chunks for index {index}: {str(e)}{_RESET}")
+            log.error(f"{_ERROR}Error processing message chunks for index {index}: {str(e)}{_RESET}")
             traceback.print_exc()
 
     def update_previous_message_speakers(self, current_message_idx: int, exchange: str | None = None) -> bool:
@@ -319,11 +441,11 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
             bool: True if update succeeded, False otherwise.
         """
         previous_idx = current_message_idx - 1
-        print(f"{_BOLD}update_previous_message_speakers{_RESET} Previous index: {previous_idx}")
+        log.info(f"{_BOLD}update_previous_message_speakers{_RESET} Previous index: {previous_idx}")
 
         try:
             if not self.last or not self.last.context:
-                print(f"{_ERROR}Summarizer.last.context not available for update_previous_message_speakers.{_RESET}")
+                log.error(f"{_ERROR}Summarizer.last.context not available for update_previous_message_speakers.{_RESET}")
                 return False
 
             context_retriever = self.last.context[1]
@@ -333,12 +455,12 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
             chunker = context_retriever.chunker
             success = chunker.update_message_speakers(previous_idx, exchange)
             if success:
-                print(f"{_SUCCESS}Updated speakers for previous message index {previous_idx}{_RESET}")
+                log.info(f"{_SUCCESS}Updated speakers for previous message index {previous_idx}{_RESET}")
             else:
-                print(f"{_DEBUG}Could not update speakers for previous message index {previous_idx}.{_RESET}")
+                log.info(f"{_DEBUG}Could not update speakers for previous message index {previous_idx}.{_RESET}")
             return success
         except Exception as e:
-            print(f"{_ERROR}Error updating speakers for previous message index {previous_idx}: {str(e)}{_RESET}")
+            log.error(f"{_ERROR}Error updating speakers for previous message index {previous_idx}: {str(e)}{_RESET}")
             traceback.print_exc()
             return False
 
@@ -367,6 +489,15 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
                 pm._total_weight += phase["weight"]
 
 
+    def _last_good_for(self, history_path: Path) -> dict[str, dict]:
+        """The remembered subject states of the chat that `history_path` (a turn dir) belongs to."""
+        return self._last_good_subjects.get(str(Path(history_path).parent), {})
+
+    def remember_good_subject(self, history_path: Path, subject: str, data: dict) -> None:
+        """Remember a subject's last non-empty state, scoped to its chat."""
+        if data:
+            self._last_good_subjects.setdefault(str(Path(history_path).parent), {})[subject] = copy.deepcopy(data)
+
     def _load_all_subjects_data(self, last_history_path: Path, history=None) -> tuple[dict, list[str]]:
         """Load every schema subject's data from disk, restoring wiped files from the last known good state."""
         all_subjects_data = {}
@@ -375,27 +506,24 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
         # Delta-mode message dirs hold no full subject copies; reconstruct from
 
         # Step 1: Dynamically load the data for every subject defined in the schema.
-        for subject_name in self.last.schema_parser.subjects:
-            # Check if the schema for this subject exists before proceeding
-            if not self.last.schema_parser.get_subject_class(subject_name):
-                missing_schemas.append(subject_name)
-                continue
-
-            subject_path = last_history_path / f"{subject_name}.json"
-            subject_data = load_json(subject_path)
-            all_subjects_data[subject_name] = subject_data or {}
+        lkg = self._last_good_for(last_history_path)
+        store = TurnStore.for_turn(last_history_path)
+        names = list(self.last.schema_parser.subjects)
+        missing_schemas = [n for n in names if not self.last.schema_parser.get_subject_class(n)]
+        all_subjects_data = store.load_subjects(last_history_path, [n for n in names if n not in missing_schemas])
+        for subject_name, subject_data in all_subjects_data.items():
             # Wipe guard: if the file is missing/empty but a previous turn
             # saved non-empty data for this subject, restore it instead of
             # letting an empty subject propagate through the copy-forward for
             # the rest of the run (see the t13 characters wipe in
             # cozy_mystery__dded7733: 10 chars -> {} for 15+ turns).
-            if not all_subjects_data[subject_name] and self._last_good_subjects.get(subject_name):
-                all_subjects_data[subject_name] = copy.deepcopy(self._last_good_subjects[subject_name])
-                print(
+            if not subject_data and lkg.get(subject_name):
+                all_subjects_data[subject_name] = copy.deepcopy(lkg[subject_name])
+                log.warning(
                     f"{_WARNING}RESTORED {subject_name} from last known good state "
                     f"({len(all_subjects_data[subject_name])} entries) — subject file was missing or empty."
                 )
-        print(f"{_DEBUG}All subjects data: {all_subjects_data.keys()}{_RESET}")
+        log.info(f"{_DEBUG}All subjects data: {all_subjects_data.keys()}{_RESET}")
         return all_subjects_data, missing_schemas
 
     def _auto_detect_scene_transition(self, user_input: str, output: str, history: History, custom_state: dict, all_subjects_data: dict) -> None:
@@ -420,7 +548,7 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
             min_part_msgs = int(self.config.get("min_scene_part_messages", 0) or 0)
             if not min_part_msgs:
                 min_part_msgs = int(se_defaults.get("suggested_min_turns", 2)) * 2
-            cs_data = all_subjects_data.get("current_scene") or {}
+            cs_data = all_subjects_data.get(SUBJECTS.current_scene) or {}
             part_start_msg = int(cs_data.get("_scene_start_message") or 0)
             msgs_in_part = (len(history) * 2) - part_start_msg
             if max_part_msgs and msgs_in_part >= max_part_msgs:
@@ -432,7 +560,7 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
                     f"Budget split: {msgs_in_part} msgs >= {max_part_msgs}; archiving scene part {part_no}",
                     "warning",
                 )
-                print(
+                log.info(
                     f"{_DEBUG}Budget scene split: {msgs_in_part} messages in current part "
                     f"(>= {max_part_msgs}); forcing new scene part.{_RESET}"
                 )
@@ -459,7 +587,7 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
                     self.last.is_new_scene_turn = True
                     self.last.is_new_scene_auto_detected = True
                     self.log_activity("Scene Detection", "Auto-detected new scene transition!", "success")
-                    print(f"{_DEBUG}Auto-detected scene transition in last exchange(s){_RESET}")
+                    log.info(f"{_DEBUG}Auto-detected scene transition in last exchange(s){_RESET}")
                 else:
                     self.log_activity("Scene Detection", "No scene transition detected", "info")
 
@@ -470,10 +598,10 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
         """On a scene turn, advance scene numbering and stamp scene-start/chapter/arc metadata."""
         if self.last and self.last.is_new_scene_turn:
             self._crystallize_scene_state(all_subjects_data)
-            if "current_scene" in all_subjects_data:
+            if SUBJECTS.current_scene in all_subjects_data:
                 # Track the message index where this scene part begins so the
                 # hard message-budget split can count messages per part.
-                all_subjects_data["current_scene"]["_scene_start_message"] = max(
+                all_subjects_data[SUBJECTS.current_scene]["_scene_start_message"] = max(
                     0, (len(history) * 2) - 2
                 )
 
@@ -484,7 +612,7 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
                 # answers NO_UPDATES_REQUIRED. Same value as new_scene_start_node
                 # computed in prepare_context (history there excludes the current
                 # exchange, so len(history[:-1])*2 == len(history)*2 - 2 here).
-                _cs_data = all_subjects_data["current_scene"]
+                _cs_data = all_subjects_data[SUBJECTS.current_scene]
                 _start_block = _cs_data.get("start")
                 if not isinstance(_start_block, dict):
                     _start_block = {}
@@ -494,13 +622,13 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
                     _start_when = {}
                     _start_block["when"] = _start_when
                 _start_when["_message_node"] = f"{max(0, (len(history) * 2) - 2)}_1_1"
-                print(f"{_DEBUG}Stamped current_scene.start.when._message_node = {_start_when['_message_node']}{_RESET}")
+                log.info(f"{_DEBUG}Stamped current_scene.start.when._message_node = {_start_when['_message_node']}{_RESET}")
 
     def _crystallize_scene_state(self, all_subjects_data: dict) -> None:
         """At a scene boundary, promote each Scene* cast entry's crystallize source
         field onto its entity's private target field. One-way copy: the source stays
         in the (outgoing, about-to-be-archived) scene; the target is the entity."""
-        who = (all_subjects_data.get("current_scene") or {}).get("who") or {}
+        who = (all_subjects_data.get(SUBJECTS.current_scene) or {}).get("who") or {}
         parser = self.last.schema_parser if self.last else None
         if not parser:
             return
@@ -539,16 +667,15 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
                         continue
                     target = target_tmpl.replace("{{ name }}", name).replace("{{name}}", name)
                     _set_path(all_subjects_data, target, value)
-                    print(f"{_DEBUG}Crystallized {who_key} '{name}'.{src} -> {target}{_RESET}")
+                    log.info(f"{_DEBUG}Crystallized {who_key} '{name}'.{src} -> {target}{_RESET}")
 
 
     def _maybe_populate_first_scene(self, user_input: str, output: str, state: dict, last_history_path: Path, new_history_path: Path, all_subjects_data: dict, has_archived_scenes: bool) -> dict:
         """Run guarded first-scene initial population exactly once per session; returns the (possibly reloaded) subject data."""
-        first_scene_marker = ".populated_from_first_scene"
+        store = TurnStore.for_turn(new_history_path)
         populated_before = (
-            (last_history_path / first_scene_marker).exists()
-            or (new_history_path / first_scene_marker).exists()
-            or bool((all_subjects_data.get("general_info") or {}).get("_populated_from_first_scene"))
+            store.is_populated(last_history_path, new_history_path)
+            or bool((all_subjects_data.get(SUBJECTS.general_info) or {}).get("_populated_from_first_scene"))
         )
         if (
             self.last
@@ -558,45 +685,41 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
         ):
             # Preserve scene/chapter/arc numbers set by the scene turn handler above,
             # since population will reload all_subjects_data from disk.
-            if "current_scene" in all_subjects_data:
+            if SUBJECTS.current_scene in all_subjects_data:
                 preserved_scene_meta = {
-                    k: all_subjects_data["current_scene"][k]
+                    k: all_subjects_data[SUBJECTS.current_scene][k]
                     for k in ("_scene_number", "_chapter_number", "_arc_number", "_scene_start_message")
-                    if k in all_subjects_data["current_scene"]
+                    if k in all_subjects_data[SUBJECTS.current_scene]
                 }
             else:
                 preserved_scene_meta = {}
 
-            former_parent = unseal(last_history_path)
+            former_parent = store.unseal(last_history_path)
             self._populate_from_first_scene(user_input, output, state, last_history_path)
             try:
-                (last_history_path / first_scene_marker).write_text("")
-                (new_history_path / first_scene_marker).write_text("")
+                store.mark_populated(last_history_path, new_history_path)
             except Exception as e:
-                print(f"{_WARNING}Could not write first-scene marker: {e}{_RESET}")
-            all_subjects_data = {}
-            for subject_name in self.last.schema_parser.subjects:  # TODO: Use in-memory data from population instead of reloading from disk
-                subject_path = last_history_path / f"{subject_name}.json"
-                all_subjects_data[subject_name] = load_json(subject_path) or {}
-            if preserved_scene_meta and "current_scene" in all_subjects_data:
-                all_subjects_data["current_scene"].update(preserved_scene_meta)
+                log.warning(f"{_WARNING}Could not write first-scene marker: {e}{_RESET}")
+            all_subjects_data = store.load_subjects(last_history_path, self.last.schema_parser.subjects)
+            if preserved_scene_meta and SUBJECTS.current_scene in all_subjects_data:
+                all_subjects_data[SUBJECTS.current_scene].update(preserved_scene_meta)
 
             # Initialize the scene-part start marker on the population turn
             # (population creates current_scene without it).
-            cs_data = all_subjects_data.get("current_scene")
+            cs_data = all_subjects_data.get(SUBJECTS.current_scene)
             if cs_data is not None and "_scene_start_message" not in cs_data:
                 cs_data["_scene_start_message"] = max(0, (len(state["history"]["internal"]) * 2) - 2)
             # into every subsequent history dir.
-            gi_data = all_subjects_data.get("general_info")
+            gi_data = all_subjects_data.get(SUBJECTS.general_info)
             if gi_data is not None:
                 gi_data["_populated_from_first_scene"] = True
                 try:
-                    save_json(gi_data, last_history_path / "general_info.json")
+                    save_json(gi_data, last_history_path / f"{SUBJECTS.general_info}.json")
                 except Exception as e:
-                    print(f"{_WARNING}Could not persist population marker in general_info: {e}{_RESET}")
+                    log.warning(f"{_WARNING}Could not persist population marker in general_info: {e}{_RESET}")
 
             if former_parent:
-                commit(last_history_path, former_parent, self.config["checkpoint_interval"])
+                store.commit(last_history_path, former_parent, self.config["checkpoint_interval"])
 
         return all_subjects_data
 
@@ -617,8 +740,10 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
         pm = self._phase_manager
         user_input, output = exchange
         def process_subject_update(subject_name: str, data: dict, schema_class: ParsedSchemaClass) -> dict:
-            if runtime.stop_everything:
-                print(f"{_HILITE}Stop signal received during subject update for {subject_name}.{_RESET}")
+            try:
+                check_stop()
+            except StopRequested:
+                log.info(f"{_HILITE}Stop signal received during subject update for {subject_name}.{_RESET}")
                 save_json(data, new_history_path / f"{subject_name}.json")
                 return data
 
@@ -639,7 +764,7 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
         subjects_to_run = []
         for subject_name, subject_data in all_subjects_data.items():
             schema_class = self.last.schema_parser.get_subject_class(subject_name)
-            print(f"{_BOLD}Processing subject: {subject_name}{_RESET} {schema_class}")
+            log.info(f"{_BOLD}Processing subject: {subject_name}{_RESET} {schema_class}")
             if not schema_class:  # Redundant but good for safety
                 pm.skip_phase(subject_name.lower().replace(" ", "_"), "Schema not found", subject_name)
                 continue
@@ -687,7 +812,9 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
                 n: processed_subjects_data[n] for n, _, _ in subjects_to_run
                 if n in processed_subjects_data
             }
-            if runtime.stop_everything:
+            try:
+                check_stop()
+            except StopRequested:
                 pm.end_turn()
                 pm.end_session(publish=False)
                 return processed_subjects_data, True
@@ -696,7 +823,7 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
             for idx, (subject_name, subject_data, schema_class) in enumerate(subjects_to_run, start=1):
                 phase_id = subject_name.lower().replace(" ", "_")
                 pm.start_phase(phase_id, subject_name)
-                print(f"{subject_name} exists")
+                log.info(f"{subject_name} exists")
 
                 self.log_activity("Update Subject", f"{subject_name} ({idx}/{total_subjects})", "info")
                 try:
@@ -709,7 +836,9 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
 
                 self.log_activity("Subject Updated", subject_name, "success")
 
-                if runtime.stop_everything:
+                try:
+                    check_stop()
+                except StopRequested:
                     pm.end_turn()
                     pm.end_session(publish=False)
                     return processed_subjects_data, True
@@ -719,54 +848,53 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
     def _update_chunk_scene_event_metadata(self, processed_subjects_data: dict) -> None:
         """Update scene_id/event_id metadata on stored message chunks from processed events data."""
         pm = self._phase_manager
-        pm.start_phase("chunking", "Message Chunking")
-        pm.start_step("chunking", "update_metadata", "Updating chunk metadata...")
-        if self.last and self.last.context:
-            context_retriever = self.last.context[1]
-            chunker_instance = context_retriever.chunker
-            persist_dir = getattr(chunker_instance, "storage_dir", None) or (context_retriever.history_path / "message_index")
-            events_data = processed_subjects_data.get("events", {})
-            pending_stamps: dict[int, dict] = {}
+        with phase(pm, "chunking", "Message Chunking"):
+            with phase_step(pm, "chunking", "update_metadata", "Updating chunk metadata...",
+                            done_message="Metadata updated"):
+                if self.last and self.last.context:
+                    context_retriever = self.last.context[1]
+                    chunker_instance = context_retriever.chunker
+                    persist_dir = getattr(chunker_instance, "storage_dir", None) or (context_retriever.history_path / "message_index")
+                    events_data = processed_subjects_data.get(SUBJECTS.events, {})
+                    pending_stamps: dict[int, dict] = {}
 
-            # Stamp chunk metadata from every archival container under events (scenes,
-            # beats, offscreen, chapters). Entry identity is the dict key or the title field —
-            # these entries have no "name" field, so a .get("name") lookup silently matched
-            # nothing and no chunk was ever stamped.
-            for container_name, container in (events_data.items() if isinstance(events_data, dict) else []):
-                if container_name.startswith("_") or not isinstance(container, dict):
-                    continue
-                for entry_key, entry_info in container.items():
-                    if not isinstance(entry_info, dict):
-                        continue
-                    entry_id = entry_info.get("title") or str(entry_key)
-                    start_node = (entry_info.get("start") or {}).get("_message_node", "")
-                    end_node = (entry_info.get("end") or {}).get("_message_node", "")
-                    if not (start_node and end_node):
-                        continue
-                    meta_key = "scene_id" if container_name == "scenes" else "event_id"
-                    try:
-                        start_msg_idx = int(start_node.split("_")[0])
-                        end_msg_idx = int(end_node.split("_")[0])
-                        # Accumulate, then stamp once: the per-index walk persists the
-                        # whole docstore, so re-stamping every archival range on every
-                        # turn costs one full write per message in the story.
-                        for msg_idx_to_update in range(start_msg_idx, end_msg_idx + 1):
-                            pending_stamps.setdefault(msg_idx_to_update, {})[meta_key] = entry_id
-                    except (ValueError, IndexError) as e:
-                        print(f"{_ERROR}Could not parse message nodes for '{entry_id}': {e}{_RESET}")
+                    # Stamp chunk metadata from every archival container under events (scenes,
+                    # beats, offscreen, chapters). Entry identity is the dict key or the title field —
+                    # these entries have no "name" field, so a .get("name") lookup silently matched
+                    # nothing and no chunk was ever stamped.
+                    for container_name, container in (events_data.items() if isinstance(events_data, dict) else []):
+                        if container_name.startswith("_") or not isinstance(container, dict):
+                            continue
+                        for entry_key, entry_info in container.items():
+                            if not isinstance(entry_info, dict):
+                                continue
+                            entry_id = entry_info.get("title") or str(entry_key)
+                            start_node = (entry_info.get("start") or {}).get("_message_node", "")
+                            end_node = (entry_info.get("end") or {}).get("_message_node", "")
+                            if not (start_node and end_node):
+                                continue
+                            meta_key = "scene_id" if container_name == "scenes" else "event_id"
+                            try:
+                                start_msg_idx = int(start_node.split("_")[0])
+                                end_msg_idx = int(end_node.split("_")[0])
+                                # Accumulate, then stamp once: the per-index walk persists the
+                                # whole docstore, so re-stamping every archival range on every
+                                # turn costs one full write per message in the story.
+                                for msg_idx_to_update in range(start_msg_idx, end_msg_idx + 1):
+                                    pending_stamps.setdefault(msg_idx_to_update, {})[meta_key] = entry_id
+                            except (ValueError, IndexError) as e:
+                                log.info(f"{_ERROR}Could not parse message nodes for '{entry_id}': {e}{_RESET}")
 
-            if pending_stamps and hasattr(chunker_instance, "update_nodes_metadata_bulk"):
-                updated = chunker_instance.update_nodes_metadata_bulk(pending_stamps, persist_dir=persist_dir)
-                print(
-                    f"{_SUCCESS}Stamped chunk scene/event metadata: {updated} chunk nodes across "
-                    f"{len(pending_stamps)} messages{_RESET}"
-                )
+                    if pending_stamps and hasattr(chunker_instance, "update_nodes_metadata_bulk"):
+                        updated = chunker_instance.update_nodes_metadata_bulk(pending_stamps, persist_dir=persist_dir)
+                        log.info(
+                            f"{_SUCCESS}Stamped chunk scene/event metadata: {updated} chunk nodes across "
+                            f"{len(pending_stamps)} messages{_RESET}"
+                        )
 
-        else:
-            print(f"{_ERROR}Cannot update scene/event IDs for chunks: Summarizer.last.context not available.{_RESET}")
+                else:
+                    log.error(f"{_ERROR}Cannot update scene/event IDs for chunks: Summarizer.last.context not available.{_RESET}")
 
-        pm.done_step("chunking", "update_metadata", "Metadata updated")
-        pm.done_phase("chunking")
 
     def summarize_latest_state(self, output: str, user_input: str, state: dict, history: History) -> str:  # After output
         """
@@ -783,7 +911,7 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
         Returns:
             str or None: ISO-8601 timestamp string associated with the processed message (derived from scene time when available) on success, or `None` if summarization was aborted or failed.
         """
-        print(f"{_HILITE}summarize_message{_RESET}")
+        log.info(f"{_HILITE}summarize_message{_RESET}")
         self.log_activity("Summarizing", "Processing latest exchange", "info")
 
         pm = self._phase_manager
@@ -796,25 +924,28 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
             pm.start_phase("context", "Context Preparation")
             user_input, custom_state_ref = self.prepare_context(user_input, state, history[:-1])
             history[-1][0] = user_input  # TODO: Persist next_scene state for this history_path
-            if runtime.stop_everything:
-                print(f"{_HILITE}Stop signal received after retrieve_and_format_context in summarize_latest_state.{_RESET}")
+            try:
+                check_stop()
+            except StopRequested:
+                log.info(f"{_HILITE}Stop signal received after retrieve_and_format_context in summarize_latest_state.{_RESET}")
                 pm.done_phase("context", "Stopped")
                 pm.end_turn()
                 pm.end_session(publish=False)
                 return None
 
             if not self.last or not self.last.history_path:
-                print(f"{_ERROR}Summarizer.last.history_path not available after prepare_context{_RESET}")
+                log.error(f"{_ERROR}Summarizer.last.history_path not available after prepare_context{_RESET}")
                 pm.done_phase("context", "Missing history path")
                 pm.end_turn()
                 pm.end_session(publish=False)
                 return None
             last_history_path = self.last.history_path
+            store = TurnStore.for_turn(last_history_path)
             new_history_path = self.retrieve_history_path(state, history)
             if not new_history_path.exists():
                 new_history_path.mkdir(parents=True)
-            unseal(new_history_path)
-            self.backtrack_history(history, new_history_path)
+            store.unseal(new_history_path)
+            self.backtrack_history(history[:-1], last_history_path)
 
             from ..data_summarizer import DataSummarizer
 
@@ -832,14 +963,14 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
             events_data = (
                 self.last.context[0].events_full
                 if self.last and self.last.context and getattr(self.last.context[0], "events_full", None)
-                else (self.last.context[0].subjects.get("events", {}) if self.last and self.last.context else {})
+                else (self.last.context[0].subjects.get(SUBJECTS.events, {}) if self.last and self.last.context else {})
             )
             has_archived_scenes = bool(events_data.get("scenes", {}))
 
             all_subjects_data, missing_schemas = self._load_all_subjects_data(last_history_path, history)
 
             if missing_schemas:
-                print(
+                log.error(
                     f"{_ERROR}Could not find required schema definitions for: {missing_schemas}. Aborting summarization.{_RESET}"
                 )
                 pm.done_phase("context", "Missing schemas")
@@ -862,17 +993,15 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
 
             pm.done_phase("context")
 
-            print(f"{_BOLD}Dynamically summarizing data for all subjects using DataSummarizer...{_RESET}")
+            log.info(f"{_BOLD}Dynamically summarizing data for all subjects using DataSummarizer...{_RESET}")
 
             self._copy_static_session_files(last_history_path, new_history_path)
 
             processed_subjects_data, stopped = self._process_all_subjects(
                 data_summarizer, all_subjects_data, custom_state, new_history_path, (user_input, output), history
             )
-            for name, data in all_subjects_data.items():
-                if not save_json(data, new_history_path / f"{name}.json"):
-                    raise OSError(f"Could not save {name}.json to {new_history_path}")
-            commit(new_history_path, last_history_path, self.config["checkpoint_interval"])
+            store.save_subjects(new_history_path, all_subjects_data)
+            store.commit(new_history_path, last_history_path, self.config["checkpoint_interval"])
             if stopped:
                 return None
 
@@ -883,7 +1012,7 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
 
             # Determine current timestamp from the processed current_scene data
             current_timestamp_str = datetime.now().isoformat()
-            current_scene_data = processed_subjects_data.get("current_scene", {})
+            current_scene_data = processed_subjects_data.get(SUBJECTS.current_scene, {})
             if current_scene_data:
                 scene_time_data = current_scene_data.get("now", {}).get("when", {})
                 if scene_time_data.get("specific_time") and scene_time_data.get("date"):
@@ -894,7 +1023,9 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
             self.log_activity("Summarize Messages", f"Message index: {message_idx}", "info")
             msg_summarizer = MessageSummarizer(self, new_history_path, current_timestamp_str)
             msg_summarizer.generate((user_input, output), (message_idx - 1, message_idx))
-            if runtime.stop_everything:
+            try:
+                check_stop()
+            except StopRequested:
                 pm.done_step("message_summary", "summarize", "Stopped")
                 pm.done_phase("message_summary", "Stopped")
                 pm.end_turn()
@@ -916,13 +1047,13 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
 
             self._update_chunk_scene_event_metadata(processed_subjects_data)
 
-            prune(new_history_path)
+            store.prune(new_history_path)
             self.log_activity("Summarization Complete", f"Scene saved at {new_history_path.name}", "success")
             pm.end_session(publish=True)
             return current_timestamp_str
 
         except Exception as e:
-            print(f"{_ERROR}Error during summarization or metadata update: {str(e)}{_RESET}")
+            log.error(f"{_ERROR}Error during summarization or metadata update: {str(e)}{_RESET}")
             self.log_activity("Summarization Failed", str(e), "error")
             traceback.print_exc()
             if pm.active_phase:
@@ -951,7 +1082,9 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
         ``_build_worker_all_subjects``), so its writes land in the shared state for the
         post-loop chapter/arc checks.
         """
-        if runtime.stop_everything:
+        try:
+            check_stop()
+        except StopRequested:
             save_json(data, history_path / f"{subject_name}.json")
             return data
         # Deferred import: data_summarizer imports Summarizer at module level
@@ -971,25 +1104,18 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
         return ds.generate(subject_name, data, schema_class)
 
     def backtrack_history(self, history: History, history_path: Path) -> bool:
+        """Seed an empty turn dir from the longest saved prefix of `history`.
+
+        Editing an earlier message changes the hash of every later turn, so the
+        turn dir computed for the edited history is new and empty. The state at
+        that point in the story is the turn of the longest prefix that still has
+        a saved turn. Returns whether anything was copied.
         """
-        Attempt to reconcile and repair a session's history on disk by backtracking through prior state and restoring or copying missing/inconsistent history files.
-
-        This is a placeholder hook intended to:
-        - detect discrepancies between the in-memory `history` and files under `history_path`,
-        - create or restore any missing subject/state files, and
-        - return whether any changes were made.
-
-        Parameters:
-            history (History): In-memory history list of exchanges for the session.
-            history_path (Path): Path to the session's history directory on disk.
-
-        Returns:
-            bool: `True` if backtracking made or persisted any changes to disk, `False` if no changes were necessary.
-
-        Note:
-            The current implementation is a no-op and should be implemented to perform the reconciliation described above.
-        """
-        pass
+        ancestor = TurnStore.for_turn(history_path).seed_from_ancestor(history, history_path)
+        if ancestor is None:
+            return False
+        log.info(f"{_SUCCESS}Seeded {Path(history_path).name} from saved turn {ancestor.name}{_RESET}")
+        return True
 
     @staticmethod
     def format_number(num: int):

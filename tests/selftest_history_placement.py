@@ -5,7 +5,7 @@ role=user and Soren's as role=assistant with no speaker names, while the same fr
 carried structural scaffolding ("Summaries of earlier messages", "Current scene
 state:"). The model must infer speaker identity from position alone.
 
-Drives ContextEngineMixin._recent_dialogue_blocks — the single implementation both
+Drives ContextEngine._recent_dialogue_blocks — the single implementation both
 placements share — rather than re-mirroring the branch.
 """
 import importlib
@@ -28,7 +28,7 @@ for _name, _path in (
         sys.modules[_name] = _m
 
 _ce = importlib.import_module(f"{_ROOT_NAME}.agents.summarizer.context_engine")
-_recent = _ce.ContextEngineMixin._recent_dialogue_blocks
+_recent = _ce.ContextEngine._recent_dialogue_blocks
 
 PASS: list[str] = []
 FAIL: list[str] = []
@@ -114,7 +114,7 @@ def _render_summaries(cfg: dict, rows):
             m = _t.ModuleType(name); m.__path__ = [str(p)]; _sys.modules[name] = m
     ce = importlib.import_module(f"{n}.agents.summarizer.context_engine")
 
-    class _E(ce.ContextEngineMixin):
+    class _E(ce.ContextEngine):
         def __init__(self):
             self.config = cfg
 

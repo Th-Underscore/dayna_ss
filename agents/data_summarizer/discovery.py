@@ -2,13 +2,7 @@
 """
 from __future__ import annotations
 
-import copy
 import json
-import jsonc
-import re
-import time
-import traceback
-from typing import Any
 
 from ...utils.helpers import (
     _ERROR,
@@ -22,60 +16,55 @@ from ...utils.helpers import (
     render_jinja_template,
     _DEBUG,
     _WARNING,
-    load_json,
-    save_json,
-    split_keys_to_list,
     recursive_set,
     recursive_get,
-    to_jsonc,
-    coerce_container_types,
-    strip_thinking,
     strip_response,
     format_str_or_jinja,
 )
 
-from ...runtime import runtime
+from ...runtime import check_stop, StopRequested
 
 from ...utils.schema_parser import (
-    SchemaParser,
     ParsedSchemaClass,
-    ParsedSchemaField,
-    Action,
-    Trigger,
 )
+from ...utils.subject_names import SUBJECTS
 
 from ..formatted_data import FormattedData
 
 from .parsing import (
-    _entries_as_list,
-    _safe_int,
     _normalize_entry_name,
-    _collect_entry_aliases,
     _resolve_dict_key,
-    _resolve_path_keys,
-    _is_negative_verdict,
     _tolerant_json_loads,
-    _is_schema_echo,
     _filter_new_entry_names,
-    _extract_entry_names,
     _extract_entry_records,
 )
+from ...utils.log import log
+from .turn import TurnCollaborator
 
 if False:  # forward refs only
-    from .core import DataSummarizer
+    pass
 
 
 ADD_NEW_MAX_TOTAL_ENTRIES = 1000
 
 
-class DSDiscoveryMixin:
+class Discovery(TurnCollaborator):
+    """Entry discovery: add_new, archive checks and entry selection."""
+
+    def __init__(self, turn, prompts, updates, reidentify, get_effective_setting):
+        super().__init__(turn)
+        self._prompts = prompts
+        self._updates = updates
+        self._reidentify = reidentify
+        self._get_effective_setting = get_effective_setting
+
     def _scene_exchange_text(self) -> str:
         """The exchanges since the current scene's start message, as dialogue text.
 
         Used by the new-entry query so content narrated between scene turns is
         still offered for minting. Empty when no scene boundary is recorded.
         """
-        cs = self.all_subjects_data.get("current_scene") or {}
+        cs = self.all_subjects_data.get(SUBJECTS.current_scene) or {}
         start_msg = cs.get("_scene_start_message")
         history = getattr(self, "real_history", None) or []
         if not isinstance(start_msg, int) or start_msg <= 0 or not history:
@@ -139,24 +128,24 @@ class DSDiscoveryMixin:
         """
         resolved = self._resolve_reidentify_value(data, branch_schema_class, old_key)
         if resolved is None:
-            print(f"{_WARNING}mint reidentify: value '{old_key}' is not an entry of '{branch_name}'; '{new_name}' will be minted.{_RESET}")
+            log.info(f"{_WARNING}mint reidentify: value '{old_key}' is not an entry of '{branch_name}'; '{new_name}' will be minted.{_RESET}")
             return False
         if resolved != old_key:
-            print(f"{_GRAY}mint reidentify: value '{old_key}' resolves to '{resolved}' in '{branch_name}'.{_RESET}")
+            log.info(f"{_GRAY}mint reidentify: value '{old_key}' resolves to '{resolved}' in '{branch_name}'.{_RESET}")
         old_key = resolved
         if _normalize_entry_name(old_key) == _normalize_entry_name(new_name):
-            print(f"{_GRAY}mint reidentify: '{new_name}' resolves to itself in '{branch_name}'; nothing to merge.{_RESET}")
+            log.info(f"{_GRAY}mint reidentify: '{new_name}' resolves to itself in '{branch_name}'; nothing to merge.{_RESET}")
             return True
         if new_name in data:
             # Both names are already entries, so the query caught a duplicate pair
             # after the fact. Keep the established entry and absorb the other name
             # as an alias rather than re-keying onto a taken key.
-            self._apply_reidentify(
+            self._reidentify._apply_reidentify(
                 branch_name, data, branch_schema_class, formatted_data, keys,
                 old_key=old_key, canonical=old_key, proposed=new_name,
             )
             return True
-        self._apply_reidentify(
+        self._reidentify._apply_reidentify(
             branch_name, data, branch_schema_class, formatted_data, keys,
             old_key=old_key, canonical=new_name, proposed=new_name,
         )
@@ -195,18 +184,18 @@ class DSDiscoveryMixin:
         )
 
         if not new_query_template or not new_entry_template:
-            print(
+            log.info(
                 f"{_GRAY}Missing new query or entry prompt template for '{branch_name}'. Skipping new entry addition.{_RESET}"
             )
             return
 
         # Gate: skip the query if the entity type has zero presence in the
         # relevance graph — no connected entities means no new ones to discover.
-        if not self._branch_has_relevance_presence(branch_name):
-            print(f"{_GRAY}add_new_query: no {branch_name} entities in relevance graph; skipping query.{_RESET}")
+        if not self._prompts._branch_has_relevance_presence(branch_name):
+            log.info(f"{_GRAY}add_new_query: no {branch_name} entities in relevance graph; skipping query.{_RESET}")
             return
 
-        print(f"{_INPUT}Querying for new entries to add to '{branch_name}'...{_RESET}")
+        log.info(f"{_INPUT}Querying for new entries to add to '{branch_name}'...{_RESET}")
 
         # Step 1: Query for names of new entries.
         # add_new fires on scene turns only, so "the latest exchange" would miss
@@ -215,8 +204,8 @@ class DSDiscoveryMixin:
         # authoritative one — custom_state's internal history is artificial).
         scene_exchanges = self._scene_exchange_text()
         subject_name = branch_name.split(".")[0]
-        routing_guide = self._build_subject_routing_guide(subject_name)
-        query_prompt = self._create_update_prompt(
+        routing_guide = self._prompts._build_subject_routing_guide(subject_name)
+        query_prompt = self._prompts._create_update_prompt(
             item_name=branch_name,
             field_name="",  # Not specific to a field
             formatted_data=formatted_data,
@@ -242,11 +231,13 @@ class DSDiscoveryMixin:
             step_id="add_new_query",
         )
 
-        if runtime.stop_everything:
+        try:
+            check_stop()
+        except StopRequested:
             return
         stripped_response = strip_response(llm_query_response).strip()
         if (stop_reason and stop_reason in query_stopping_strings) or stripped_response in query_stopping_strings:
-            print(f"{_GRAY}LLM indicates no new entries for '{branch_name}'.{_RESET}")
+            log.info(f"{_GRAY}LLM indicates no new entries for '{branch_name}'.{_RESET}")
             return
 
         # Entity maps answer with one typed record per name (identity revealed /
@@ -255,9 +246,9 @@ class DSDiscoveryMixin:
         reidentify_map, new_entry_names, structured = _extract_entry_records(llm_query_response)
         if not new_entry_names and not reidentify_map:
             if structured:
-                print(f"{_GRAY}LLM indicates no new entries for '{branch_name}'.{_RESET}")
+                log.info(f"{_GRAY}LLM indicates no new entries for '{branch_name}'.{_RESET}")
             else:
-                print(
+                log.info(
                     f"{_ERROR}Failed to extract new entry names for '{branch_name}' from LLM response "
                     f"(expected a JSON array of names): {llm_query_response}{_RESET}"
                 )
@@ -266,7 +257,9 @@ class DSDiscoveryMixin:
         if reidentify_map:
             merged = {}
             for new_name, old_key in reidentify_map.items():
-                if runtime.stop_everything:
+                try:
+                    check_stop()
+                except StopRequested:
                     return
                 if self._execute_mint_reidentify(
                     branch_name, data, branch_schema_class, formatted_data, keys, new_name, old_key
@@ -277,15 +270,15 @@ class DSDiscoveryMixin:
                     # still be new: mint it through the guarded path below.
                     new_entry_names.append(new_name)
             if merged:
-                print(f"{_SUCCESS}Identity resolved in '{branch_name}': {merged}{_RESET}")
+                log.info(f"{_SUCCESS}Identity resolved in '{branch_name}': {merged}{_RESET}")
 
         if not new_entry_names:
             return
-        print(f"{_SUCCESS}Identified potential new entries for '{branch_name}': {new_entry_names}{_RESET}")
+        log.info(f"{_SUCCESS}Identified potential new entries for '{branch_name}': {new_entry_names}{_RESET}")
 
         # Deterministic dedupe + growth cap guard against fabricated micro-entries
         if len(data) >= ADD_NEW_MAX_TOTAL_ENTRIES:
-            print(
+            log.info(
                 f"{_GRAY}add_new: '{branch_name}' already has {len(data)} entries (>= {ADD_NEW_MAX_TOTAL_ENTRIES}); skipping.{_RESET}"
             )
             return
@@ -304,10 +297,10 @@ class DSDiscoveryMixin:
             data_for_dedupe = data
         filtered_names = _filter_new_entry_names(new_entry_names, data_for_dedupe)
         if not filtered_names:
-            print(f"{_GRAY}add_new: all {len(new_entry_names)} proposed entries for '{branch_name}' were duplicates; skipping.{_RESET}")
+            log.info(f"{_GRAY}add_new: all {len(new_entry_names)} proposed entries for '{branch_name}' were duplicates; skipping.{_RESET}")
             return
         if len(filtered_names) < len(new_entry_names):
-            print(
+            log.info(
                 f"{_GRAY}add_new: dedupe kept {len(filtered_names)}/{len(new_entry_names)} proposed entries for '{branch_name}'.{_RESET}"
             )
         new_entry_names = filtered_names
@@ -319,15 +312,17 @@ class DSDiscoveryMixin:
         if not is_list_branch:
             merged = []
             for entry_name in new_entry_names:
-                if runtime.stop_everything:
+                try:
+                    check_stop()
+                except StopRequested:
                     return
-                if self._reidentify_check(
+                if self._reidentify._reidentify_check(
                     branch_name, data, branch_schema_class, formatted_data, keys, entry_name
                 ) is None:
                     merged.append(entry_name)
             new_entry_names = merged
             if not new_entry_names:
-                print(f"{_GRAY}add_new: every proposed entry for '{branch_name}' merged into an existing entry.{_RESET}")
+                log.info(f"{_GRAY}add_new: every proposed entry for '{branch_name}' merged into an existing entry.{_RESET}")
                 return
 
         # Step 2: Generate data for each new entry
@@ -338,15 +333,17 @@ class DSDiscoveryMixin:
         )
 
         if not value_schema_class:
-            print(f"{_ERROR}Could not determine value schema for new entries in '{branch_name}'. Skipping generation.{_RESET}")
+            log.info(f"{_ERROR}Could not determine value schema for new entries in '{branch_name}'. Skipping generation.{_RESET}")
             return
 
         for entry_name in new_entry_names:
-            if runtime.stop_everything:
+            try:
+                check_stop()
+            except StopRequested:
                 return
-            print(f"{_INPUT}Generating data for new entry '{entry_name}' in '{branch_name}'...{_RESET}")
+            log.info(f"{_INPUT}Generating data for new entry '{entry_name}' in '{branch_name}'...{_RESET}")
 
-            entry_generation_prompt = self._create_update_prompt(
+            entry_generation_prompt = self._prompts._create_update_prompt(
                 item_name=branch_name,
                 field_name="",
                 formatted_data=formatted_data,
@@ -365,16 +362,18 @@ class DSDiscoveryMixin:
                 "JSON, or any other text from this prompt."
             )
 
-            new_entry_data, last_error = self._generate_validated_entry(
+            new_entry_data, last_error = self._updates._generate_validated_entry(
                 prompt=entry_generation_prompt,
                 schema_class=value_schema_class,
                 phase_id=str(branch_name).lower().replace(" ", "_"),
                 step_id="add_new",
             )
-            if runtime.stop_everything:
+            try:
+                check_stop()
+            except StopRequested:
                 return
             if new_entry_data is None:
-                print(
+                log.info(
                     f"{_ERROR}add_new: all attempts failed for entry '{entry_name}' "
                     f"in '{branch_name}'; skipping entry (last error: {last_error}).{_RESET}"
                 )
@@ -385,10 +384,10 @@ class DSDiscoveryMixin:
             if len(new_entry_data) == 1:
                 wrapper_key = next(iter(new_entry_data))
                 if wrapper_key in (branch_name, branch_name.split(".")[-1]) and isinstance(new_entry_data[wrapper_key], dict):
-                    print(f"{_DEBUG}Unwrapping parent key '{wrapper_key}' from new entry '{entry_name}'.{_RESET}")
+                    log.info(f"{_DEBUG}Unwrapping parent key '{wrapper_key}' from new entry '{entry_name}'.{_RESET}")
                     new_entry_data = new_entry_data[wrapper_key]
 
-            current_message_node = self._resolve_current_message_node()
+            current_message_node = self._prompts._resolve_current_message_node()
             if "start" in new_entry_data:
                 new_entry_data["start"]["_message_node"] = current_message_node
             if is_list_branch and not any(
@@ -398,7 +397,7 @@ class DSDiscoveryMixin:
                 # Keep list entries addressable by their proposed title even
                 # if the model omitted the field.
                 new_entry_data["title"] = entry_name
-            print(f"{_DEBUG}Auto-set '_message_node' to '{current_message_node}' for new entry '{entry_name}'.{_RESET}")
+            log.info(f"{_DEBUG}Auto-set '_message_node' to '{current_message_node}' for new entry '{entry_name}'.{_RESET}")
 
             if is_list_branch:
                 data.append(new_entry_data)
@@ -408,22 +407,22 @@ class DSDiscoveryMixin:
                 if isinstance(expanded_data, list) and expanded_data is not data:
                     expanded_data.append(new_entry_data)
             else:
-                print(f"{_DEBUG}[add_new] SET data['{entry_name}'] branch={branch_name} existing_keys={list(data.keys())}{_RESET}")
+                log.info(f"{_DEBUG}[add_new] SET data['{entry_name}'] branch={branch_name} existing_keys={list(data.keys())}{_RESET}")
                 data[entry_name] = new_entry_data
                 expanded_data: dict = recursive_get(formatted_data.data, keys, default=None)
                 expanded_data[entry_name] = new_entry_data
             self._new_entry_names.setdefault(branch_name, set()).add(entry_name)
-            print(f"\r{_SUCCESS}Successfully added new entry '{entry_name}' to '{branch_name}'.{_RESET}")
+            log.info(f"\r{_SUCCESS}Successfully added new entry '{entry_name}' to '{branch_name}'.{_RESET}")
 
             # Content gate: the description that just got generated is the only
             # bridge between two names sharing no tokens, so the identity check
             # for that class of duplicate can only run after the write.
             if not is_list_branch:
-                survivor = self._post_mint_identity_merge(
+                survivor = self._reidentify._post_mint_identity_merge(
                     branch_name, data, branch_schema_class, formatted_data, keys, entry_name, new_entry_data
                 )
                 if survivor is not None:
-                    print(f"{_HILITE}add_new: '{entry_name}' resolved to '{survivor}'; no second entry minted.{_RESET}")
+                    log.info(f"{_HILITE}add_new: '{entry_name}' resolved to '{survivor}'; no second entry minted.{_RESET}")
 
         recursive_set(formatted_data.data, keys, data)
         return data
@@ -443,9 +442,9 @@ class DSDiscoveryMixin:
         pass: the entry is passed as `{{ temp_data }}` in the prompt; the LLM
         names it and fills narrative fields.
         """
-        current_scene = self.all_subjects_data.get("current_scene", {})
+        current_scene = self.all_subjects_data.get(SUBJECTS.current_scene, {})
         if not current_scene:
-            print(f"{_WARNING}_archive_boundary: no current_scene data; skipping.{_RESET}")
+            log.warning(f"{_WARNING}_archive_boundary: no current_scene data; skipping.{_RESET}")
             return data
 
         # Generic template variables: current_scene + the branch's own data
@@ -463,14 +462,14 @@ class DSDiscoveryMixin:
         # Render the programmatic base entry
         archive_tpl = (branch_schema_class.defaults or {}).get(archive_tpl_key)
         if not archive_tpl:
-            print(f"{_WARNING}_archive_boundary: no {archive_tpl_key} in schema; skipping.{_RESET}")
+            log.warning(f"{_WARNING}_archive_boundary: no {archive_tpl_key} in schema; skipping.{_RESET}")
             return data
 
         temp_data_str = format_str_or_jinja(archive_tpl, **template_vars)
         try:
             temp_data = json.loads(temp_data_str)
         except json.JSONDecodeError as e:
-            print(f"{_WARNING}_archive_boundary: rendered template is not valid JSON: {e}. Skipping.{_RESET}")
+            log.warning(f"{_WARNING}_archive_boundary: rendered template is not valid JSON: {e}. Skipping.{_RESET}")
             return data
 
         # Derive the entry key from the programmatic name (will be overwritten by LLM)
@@ -483,7 +482,7 @@ class DSDiscoveryMixin:
         span_end_field = _defaults.get("span_end_field")
         if span_source and span_end_field:
             span_start_field = span_end_field.replace("_ending_", "_starting_")
-            span_entries = self.all_subjects_data.get("events", {}).get(span_source, {})
+            span_entries = self.all_subjects_data.get(SUBJECTS.events, {}).get(span_source, {})
             if not isinstance(span_entries, dict):
                 span_entries = {}
             span_list = list(span_entries.values())
@@ -500,7 +499,7 @@ class DSDiscoveryMixin:
         # Build the LLM refine prompt using the schema's new_entry_prompt_template
         new_entry_template = (branch_schema_class.defaults or {}).get("new_entry_prompt_template")
         if not new_entry_template:
-            print(f"{_WARNING}_archive_boundary: no new_entry_prompt_template; storing programmatic entry as-is.{_RESET}")
+            log.warning(f"{_WARNING}_archive_boundary: no new_entry_prompt_template; storing programmatic entry as-is.{_RESET}")
             data[programmatic_name] = temp_data
             recursive_set(formatted_data.data, keys, data)
             return data
@@ -512,7 +511,7 @@ class DSDiscoveryMixin:
             if hasattr(wrapped, "__origin__") and wrapped.__origin__ is dict:
                 value_schema_class = wrapped.__args__[1] if wrapped.__args__ else None
 
-        refine_prompt = self._create_update_prompt(
+        refine_prompt = self._prompts._create_update_prompt(
             item_name=branch_name,
             field_name="",
             formatted_data=formatted_data,
@@ -525,13 +524,15 @@ class DSDiscoveryMixin:
         )
 
         # LLM refine with validation retry; fail-open to programmatic entry
-        refined, _ = self._generate_validated_entry(
+        refined, _ = self._updates._generate_validated_entry(
             prompt=refine_prompt,
             schema_class=value_schema_class,
             phase_id=str(branch_name).lower().replace(" ", "_"),
             step_id=f"archive_{branch_key}",
         )
-        if runtime.stop_everything:
+        try:
+            check_stop()
+        except StopRequested:
             # Fail-open: store the programmatic entry
             data[programmatic_name] = temp_data
             recursive_set(formatted_data.data, keys, data)
@@ -570,7 +571,7 @@ class DSDiscoveryMixin:
         # never can, and stamping start with the current node collapsed every scene range
         # to a single message, leaving the anchor hop with nothing to scan.
         if _defaults.get("stamp_message_node"):
-            current_message_node = self._resolve_current_message_node()
+            current_message_node = self._prompts._resolve_current_message_node()
             if "start" in refined and isinstance(refined["start"], dict):
                 start_node = self._resolve_boundary_start_node(data, current_scene)
                 refined["start"]["_message_node"] = start_node or current_message_node
@@ -597,7 +598,7 @@ class DSDiscoveryMixin:
             while f"{base_name} ({suffix})" in data:
                 suffix += 1
             final_name = f"{base_name} ({suffix})"
-            print(
+            log.info(
                 f"{_WARNING}Archive title '{base_name}' already exists; storing as '{final_name}'"
                 f" to avoid overwriting the earlier entry.{_RESET}"
             )
@@ -608,7 +609,7 @@ class DSDiscoveryMixin:
             expanded_data[final_name] = refined
         recursive_set(formatted_data.data, keys, data)
         self._new_entry_names.setdefault(branch_name, set()).add(final_name)
-        print(f"{_SUCCESS}Archived {branch_key[:-1] if branch_key != 'scenes' else 'scene'} '{final_name}' to '{branch_name}'.{_RESET}")
+        log.info(f"{_SUCCESS}Archived {branch_key[:-1] if branch_key != 'scenes' else 'scene'} '{final_name}' to '{branch_name}'.{_RESET}")
         return data
 
     def _resolve_boundary_start_node(self, data: dict, current_scene: dict) -> str | None:
@@ -671,7 +672,7 @@ class DSDiscoveryMixin:
 
             # Current position in the span source (e.g. _scene_number for chapters, _chapter_number for arcs)
             span_num_field = f"_{span_source.removesuffix('s')}_number"
-            current_scene_data = self.all_subjects_data.get("current_scene", {})
+            current_scene_data = self.all_subjects_data.get(SUBJECTS.current_scene, {})
             current_num = int(current_scene_data.get(span_num_field, 1))
 
             # Last boundary from the most recent entry in THIS branch (e.g. last chapter's ending_scene)
@@ -686,7 +687,7 @@ class DSDiscoveryMixin:
             span_count = max(0, current_num - last_boundary)
 
             # Build span digest: last N entries from the span source
-            source_data = self.all_subjects_data.get("events", {}).get(span_source, {})
+            source_data = self.all_subjects_data.get(SUBJECTS.events, {}).get(span_source, {})
             if isinstance(source_data, dict):
                 entries = [(k, v) for k, v in source_data.items() if not k.startswith("_")]
             elif isinstance(source_data, list):
@@ -703,18 +704,18 @@ class DSDiscoveryMixin:
             span_digest = "\n".join(span_lines) if span_lines else "(no archived entries yet)"
 
             if span_count < hard_min:
-                print(f"{_GRAY}Archive gate: {span_count} {child_unit} since last boundary < hard_min {hard_min}. Skipping.{_RESET}")
+                log.info(f"{_GRAY}Archive gate: {span_count} {child_unit} since last boundary < hard_min {hard_min}. Skipping.{_RESET}")
                 return data
 
         # 2. Gate check LLM call (skip if no template, forced, or hard limit reached)
         gate_template = d.get("gate_check_prompt_template")
         force = self._check_force_override(d.get("numbering_field"))
         if force:
-            print(f"{_BOLD}Forcing archive via override.{_RESET}")
+            log.info(f"{_BOLD}Forcing archive via override.{_RESET}")
         elif gate_template and span_source and span_count < hard_max:
             # Render gate prompt with span data
             unit_label = span_source  # "scenes" or "chapters"
-            total_count = len([k for k in self.all_subjects_data.get("events", {}).get(unit_label, {}) if not k.startswith("_")])
+            total_count = len([k for k in self.all_subjects_data.get(SUBJECTS.events, {}).get(unit_label, {}) if not k.startswith("_")])
             digest_key = "span_digest" if unit_label == "scenes" else "chapters_digest"
             gate_vars = {
                 f"{unit_label}_in_" + ("arc" if unit_label == "chapters" else "chapter"): span_count,
@@ -726,7 +727,7 @@ class DSDiscoveryMixin:
             }
             gate_prompt = render_jinja_template(gate_template, **gate_vars)
 
-            print(f"{_INPUT}Archive gate check ({unit_label}: {span_count})...{_RESET}")
+            log.info(f"{_INPUT}Archive gate check ({unit_label}: {span_count})...{_RESET}")
             current_custom_state = self.custom_state or {}
             llm_response, stop_reason = self.summarizer.generate_using_tgwui(
                 prompt=gate_prompt,
@@ -741,7 +742,7 @@ class DSDiscoveryMixin:
             response_upper = strip_response(llm_response).upper().strip()
             should_archive = "YES" in response_upper or (stop_reason and "YES" in stop_reason.upper())
             if not should_archive:
-                print(f"{_GRAY}Archive gate: LLM says NO (response: {llm_response[:50]}...). Continuing.{_RESET}")
+                log.info(f"{_GRAY}Archive gate: LLM says NO (response: {llm_response[:50]}...). Continuing.{_RESET}")
                 return data
 
         # 3. Archive
@@ -753,7 +754,7 @@ class DSDiscoveryMixin:
         # 4. Numbering increment (only on successful archive)
         num_field = d.get("numbering_field")
         if num_field and len(data) > prev_len:
-            current_scene = self.all_subjects_data.get("current_scene", {})
+            current_scene = self.all_subjects_data.get(SUBJECTS.current_scene, {})
             current_scene[num_field] = current_scene.get(num_field, 1) + 1
             # Track where the new unit starts, so templates can derive
             # relative counts (e.g. scenes_in_chapter) without Python.
@@ -800,7 +801,7 @@ class DSDiscoveryMixin:
 
         min_size = int((map_schema_class.defaults or {}).get("select_entries_min_size", 4) or 4)
         if len(data) < min_size:
-            print(
+            log.info(
                 f"{_GRAY}select_entries_to_update: '{branch_name}' has {len(data)} entries "
                 f"(< {min_size}); running all.{_RESET}"
             )
@@ -811,11 +812,11 @@ class DSDiscoveryMixin:
             data, map_schema_class, "select_entries_to_update_prompt_template", override_config=config
         )
         if not sel_template:
-            print(f"{_GRAY}select_entries_to_update: no template for '{branch_name}'; running all.{_RESET}")
+            log.info(f"{_GRAY}select_entries_to_update: no template for '{branch_name}'; running all.{_RESET}")
             self._entry_whitelists[branch_name] = None
             return
 
-        selection_prompt = self._create_update_prompt(
+        selection_prompt = self._prompts._create_update_prompt(
             item_name=branch_name,
             field_name="",
             formatted_data=formatted_data,
@@ -831,7 +832,9 @@ class DSDiscoveryMixin:
             step_id="select_entries",
             history_path=self.history_path,
         )
-        if runtime.stop_everything:
+        try:
+            check_stop()
+        except StopRequested:
             self._entry_whitelists[branch_name] = None
             return
 
@@ -842,7 +845,7 @@ class DSDiscoveryMixin:
         # '{{{{ NOT JSON ]]]' -> [[[['NOT JSON']]]]) that must NOT be treated
         # as an (empty) selection.
         if not stripped.lstrip().startswith("["):
-            print(
+            log.info(
                 f"{_WARNING}select_entries_to_update: response for '{branch_name}' is not a JSON "
                 f"array ({llm_response[:120]!r}); running all.{_RESET}"
             )
@@ -853,7 +856,7 @@ class DSDiscoveryMixin:
         except json.JSONDecodeError:
             parsed = None
         if not isinstance(parsed, list) or not all(isinstance(n, str) for n in parsed):
-            print(
+            log.info(
                 f"{_WARNING}select_entries_to_update: unparseable response for '{branch_name}' "
                 f"({llm_response[:120]!r}); running all.{_RESET}"
             )
@@ -867,7 +870,7 @@ class DSDiscoveryMixin:
                 resolved.add(key)
         self._entry_whitelists[branch_name] = resolved
         shown = sorted(resolved)[:8]
-        print(
+        log.info(
             f"{_SUCCESS}select_entries_to_update '{branch_name}': {len(resolved)}/{len(data)} entries selected "
             f"({shown}{'...' if len(resolved) > 8 else ''}).{_RESET}"
         )

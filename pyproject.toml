@@ -1,0 +1,17 @@
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+exclude = [
+    "benchmarks/runs",
+    "benchmarks/docs",
+    "user_data",
+    "tests/_dumps",
+]
+
+[tool.ruff.lint]
+# F401 unused imports, F821 undefined names, E9 syntax errors.
+select = ["F401", "F821", "E9"]
+
+[tool.ruff.lint.per-file-ignores]
+# Re-export shim: every historical `from .helpers import X` still resolves here.
+"utils/helpers.py" = ["F401"]

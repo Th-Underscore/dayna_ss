@@ -5,7 +5,7 @@ import time
 
 logger = logging.getLogger(__name__)
 
-from .update_queue import get_update_queue, reset_update_queue
+from .update_queue import get_update_queue
 
 
 # Phase definitions with weights for progress calculation

@@ -15,19 +15,16 @@ from . import shared as dss_shared
 from .agents.summarizer import Summarizer
 from .tools import tgwui_integration
 from .tools.definitions.dynamic_tools import create_dss_tool_definitions
-from .ui import get_update_queue, PhaseManager, start_sse_server, stop_sse_server
+from .ui import start_sse_server
 
 from .utils.helpers import (
     _ERROR,
     _SUCCESS,
-    _INPUT,
-    _GRAY,
     _HILITE,
     _BILITE,
     _BOLD,
     _RESET,
     _DEBUG,
-    History,
     Histories,
     extract_meaningful_paragraphs,
     strip_output_wrappers,

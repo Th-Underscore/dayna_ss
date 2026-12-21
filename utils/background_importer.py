@@ -2,6 +2,7 @@ import threading
 import importlib
 import time
 from typing import Any
+from .log import log
 
 # Stores imported attributes, e.g., {"torch.no_grad": <function no_grad>}
 _imported_attributes = {}
@@ -37,10 +38,10 @@ def _perform_import(module_name: str, attribute_name: str | None = None):
             _imported_attributes[key] = attribute_value
         else:
             _imported_attributes[key] = imported_module  # Store the whole module
-        print(f"[Importer] {_SUCCESS}'{key}' imported successfully in {time.time() - start_time:.2f} seconds.{_RESET}")
+        log.info(f"[Importer] {_SUCCESS}'{key}' imported successfully in {time.time() - start_time:.2f} seconds.{_RESET}")
     except Exception as e:
         _import_exceptions[key] = e
-        print(f"[Importer] {_ERROR}Failed to import '{key}': {e}{_RESET}")
+        log.info(f"[Importer] {_ERROR}Failed to import '{key}': {e}{_RESET}")
     finally:
         if key in _import_done_events:
             _import_done_events[key].set()

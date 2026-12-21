@@ -6,6 +6,7 @@ from jinja2.sandbox import ImmutableSandboxedEnvironment
 
 from .console import _RESET, _WARNING
 from .data_expansion import to_jsonc
+from .log import log
 
 
 def format_str(string: str, **kwargs) -> str:
@@ -201,7 +202,7 @@ def render_jinja_template(template_str: str, **kwargs) -> str:
         template = env.from_string(template_str)
         return template.render(**resolved_kwargs).strip()
     except Exception as e:
-        print(f"{_WARNING}Jinja template rendering failed: {e}{_RESET}")
+        log.warning(f"{_WARNING}Jinja template rendering failed: {e}{_RESET}")
         return template_str
 
 

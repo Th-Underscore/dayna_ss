@@ -58,7 +58,6 @@ import re
 import sys
 import time
 from pathlib import Path
-from typing import Any
 
 # Add parent so we can import from extensions/dayna_ss
 ROOT = Path(__file__).resolve().parent.parent.parent.parent
@@ -69,7 +68,7 @@ TESTS_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(TESTS_DIR))
 
 # Import model classes (not duplicated — single source of truth)
-from long_horizon_soak import LocalModel, resolve_local_key, soak_log
+from long_horizon_soak import LocalModel, resolve_local_key
 
 # Real DSS formatting engine — renders entities exactly as the summarizer does
 from extensions.dayna_ss.agents.formatted_data import FormattedData
@@ -367,7 +366,7 @@ class ContextInjectionTest:
         # Copy the turn-specific format_templates.json into the sandbox history
         # path so the engine's session-local template lookup finds it (including
         # any test-specific entries like current_scene_now).
-        import shutil, glob as _glob
+        import shutil
         snap_templates = self.run_dir / f"turn_{self.turn}" / "state_snapshot" / "format_templates.json"
         # The history dir uses the spreadsheet id, not the numeric seed.
         # The engine's history_path is nested: soak_<id>/<seed>/<hash>/

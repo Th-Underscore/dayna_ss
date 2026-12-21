@@ -1,8 +1,8 @@
 """LLM generation wrappers for the Summarizer engine (T4 extraction).
 
 SSE streaming, TGWUI completion, summary streaming, and the tool loop.
-Methods live on LLMClientMixin and are mixed into Summarizer; all state is
-accessed via self (duck-typed).
+``LLMClient`` is constructed with its collaborators; ``Summarizer`` holds one
+instance and delegates its public generation methods to it.
 """
 from __future__ import annotations
 
@@ -11,27 +11,41 @@ import time
 import traceback
 from typing import Any, Generator
 
-from ...runtime import runtime
+from ...runtime import runtime, check_stop, StopRequested
 
 from ...utils.helpers import (
     _ERROR,
-    _SUCCESS,
     _GRAY,
     _HILITE,
-    _BOLD,
     _RESET,
     _DEBUG,
     _WARNING,
-    History,
     strip_thinking,
-    strip_response,
 )
+from ...utils.log import log
 
 if False:  # forward refs only
-    from .core import Summarizer
+    pass
 
 
-class LLMClientMixin:
+class LLMClient:
+    def __init__(self, config, update_queue, tool_registry, log_activity, hash_key):
+        self.config = config
+        self.update_queue = update_queue
+        self.tool_registry = tool_registry
+        self._log_activity = log_activity
+        self._hash_key = hash_key
+
+    @property
+    def retrieval_mode(self) -> str:
+        return self.config.get("retrieval_mode", "passive")
+
+    def log_activity(self, event: str, details: str = "", level: str = "info") -> None:
+        self._log_activity(event, details, level)
+
+    def hash_key(self, key: Any, precision: int = 24) -> str:
+        return self._hash_key(key, precision)
+
     def generate_using_tgwui(
         self,
         prompt: str,
@@ -75,13 +89,11 @@ class LLMClientMixin:
         Returns:
             tuple[str, str]: `response_text` — the final generated text (trimmed); `stop_reason` — the stopping string that ended generation or an empty string if none.
         """
-        if not history_path:
-            last = getattr(self, "last", None)
-            history_path = last.history_path if last else None
-
         text = ""
         stop = ""
-        if runtime.stop_everything:
+        try:
+            check_stop()
+        except StopRequested:
             return "", ""
 
         internal_history = state.get("history", {}).get("internal", [])
@@ -97,7 +109,7 @@ class LLMClientMixin:
         first_token_time = None
 
         # Emit prompt assembly step
-        self._update_queue.publish({
+        self.update_queue.publish({
             "type": "step_update",
             "phase": {"id": phase_id},
             "step": {"id": step_id, "message": f"Assembling prompt ({len(prompt)} chars)..."},
@@ -121,8 +133,8 @@ class LLMClientMixin:
 
             # Emit LLM generation started
             eval_start_time = time.time()
-            print(f"[DSS] {phase_id}/{step_id} prompt={len(prompt)}ch")
-            self._update_queue.publish({
+            log.info(f"[DSS] {phase_id}/{step_id} prompt={len(prompt)}ch")
+            self.update_queue.publish({
                 "type": "step_update",
                 "phase": {"id": phase_id},
                 "step": {"id": step_id, "message": "Generating response..."},
@@ -132,13 +144,15 @@ class LLMClientMixin:
                 if first_token_time is None:
                     first_token_time = time.time()
                     eval_time_ms = (first_token_time - eval_start_time) * 1000
-                    self._update_queue.publish({
+                    self.update_queue.publish({
                         "type": "step_update",
                         "phase": {"id": phase_id},
                         "step": {"id": step_id, "message": f"First token ({eval_time_ms:.0f}ms eval time)"},
                     })
-                if runtime.stop_everything:
-                    self._update_queue.publish({
+                try:
+                    check_stop()
+                except StopRequested:
+                    self.update_queue.publish({
                         "type": "step_done",
                         "phase": {"id": phase_id},
                         "step": {"id": step_id, "message": "Stopped", "status": "done"},
@@ -152,7 +166,7 @@ class LLMClientMixin:
                 if len(text) - last_emit_len >= emit_threshold and now - last_emit_time >= emit_interval:
                     snippet = text[last_emit_len:]
                     if snippet:
-                        self._update_queue.publish({
+                        self.update_queue.publish({
                             "type": "step_update",
                             "phase": {"id": phase_id},
                             "step": {"id": step_id, "token": snippet, "full_text_len": len(text)},
@@ -166,9 +180,9 @@ class LLMClientMixin:
 
         except Exception as e:
             error_msg = f"Error in generate_with_sse: {str(e)}"
-            print(f"{_ERROR}{error_msg}{_RESET}")
+            log.error(f"{_ERROR}{error_msg}{_RESET}")
             traceback.print_exc()
-            self._update_queue.publish({
+            self.update_queue.publish({
                 "type": "step_update",
                 "phase": {"id": phase_id},
                 "step": {"id": step_id, "message": f"Error: {str(e)}"},
@@ -177,7 +191,7 @@ class LLMClientMixin:
 
         if len(text) > last_emit_len:
             snippet = text[last_emit_len:]
-            self._update_queue.publish({
+            self.update_queue.publish({
                 "type": "step_update",
                 "phase": {"id": phase_id},
                 "step": {"id": step_id, "token": snippet, "full_text_len": len(text)},
@@ -186,13 +200,13 @@ class LLMClientMixin:
 
         # Emit full response text on completion
         final_text = text.strip()
-        self._update_queue.publish({
+        self.update_queue.publish({
             "type": "step_update",
             "phase": {"id": phase_id},
             "step": {"id": step_id, "complete": True, "message": final_text},
         })
 
-        print(f"[DSS] {phase_id}/{step_id} done out={len(text)}ch dur={(time.time()-eval_start_time):.2f}s")
+        log.info(f"[DSS] {phase_id}/{step_id} done out={len(text)}ch dur={(time.time()-eval_start_time):.2f}s")
         return text.strip(), stop
 
     def generate_summary_with_streaming(
@@ -222,6 +236,7 @@ class LLMClientMixin:
             model = runtime.model
             if model is not None:
                 with runtime.no_grad():
+                    # Low-level stop flag; check_stop() is the raising alternative.
                     if runtime.stop_everything:
                         return
                     instr_prompt = runtime.generate_chat_prompt(prompt, state, **kwargs)
@@ -252,9 +267,9 @@ class LLMClientMixin:
                         yield text, ""
                     if runtime.stop_everything:
                         return
-                    print(f"{_GRAY}Generated summary length: {token_count} ({len(text)}){_RESET}")
+                    log.info(f"{_GRAY}Generated summary length: {token_count} ({len(text)}){_RESET}")
         except Exception as e:
-            print(f"{_ERROR}Error generating summary: {str(e)}{_RESET}")
+            log.error(f"{_ERROR}Error generating summary: {str(e)}{_RESET}")
             traceback.print_exc()
 
     def generate_with_tool_loop(
@@ -290,7 +305,7 @@ class LLMClientMixin:
             max_tool_calls = self.config.get("max_tool_calls_per_turn", 5)
 
         self.log_activity("Active Retrieval", "Starting tool call loop", "info")
-        print(f"{_HILITE}Starting active retrieval mode with max {max_tool_calls} tool calls{_RESET}")
+        log.info(f"{_HILITE}Starting active retrieval mode with max {max_tool_calls} tool calls{_RESET}")
 
         tool_call_stopping_strings = self.config.get("tool_call_stopping_strings", ["UNCHANGED", "NO_UPDATE"])
 
@@ -304,7 +319,7 @@ class LLMClientMixin:
                 return
 
             self.log_activity("Generation", f"Turn {tool_call_count + 1}", "info")
-            print(f"{_DEBUG}Tool call loop turn {tool_call_count + 1}{_RESET}")
+            log.info(f"{_DEBUG}Tool call loop turn {tool_call_count + 1}{_RESET}")
 
             accumulated_text = ""
             found_tool_call = False
@@ -360,7 +375,7 @@ class LLMClientMixin:
 
         if tool_call_count >= max_tool_calls:
             self.log_activity("Tool Limit", f"Reached max tool calls ({max_tool_calls})", "warning")
-            print(f"{_WARNING}Reached max tool calls ({max_tool_calls}), continuing without more tool calls{_RESET}")
+            log.warning(f"{_WARNING}Reached max tool calls ({max_tool_calls}), continuing without more tool calls{_RESET}")
 
         full_response = full_response or accumulated_text
         yield full_response, "tool_limit"
