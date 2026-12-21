@@ -25,7 +25,7 @@ from ...rag.structured_rag.context_retriever import (
     StoryContextRetriever,
 )
 
-from ...utils.history_delta import commit, prune, unseal
+from ...utils.turn_store import TurnStore
 from ...utils.helpers import (
     _ERROR,
     _SUCCESS,
@@ -371,21 +371,17 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
 
         # Step 1: Dynamically load the data for every subject defined in the schema.
         lkg = self._last_good_for(last_history_path)
-        for subject_name in self.last.schema_parser.subjects:
-            # Check if the schema for this subject exists before proceeding
-            if not self.last.schema_parser.get_subject_class(subject_name):
-                missing_schemas.append(subject_name)
-                continue
-
-            subject_path = last_history_path / f"{subject_name}.json"
-            subject_data = load_json(subject_path)
-            all_subjects_data[subject_name] = subject_data or {}
+        store = TurnStore.for_turn(last_history_path)
+        names = list(self.last.schema_parser.subjects)
+        missing_schemas = [n for n in names if not self.last.schema_parser.get_subject_class(n)]
+        all_subjects_data = store.load_subjects(last_history_path, [n for n in names if n not in missing_schemas])
+        for subject_name, subject_data in all_subjects_data.items():
             # Wipe guard: if the file is missing/empty but a previous turn
             # saved non-empty data for this subject, restore it instead of
             # letting an empty subject propagate through the copy-forward for
             # the rest of the run (see the t13 characters wipe in
             # cozy_mystery__dded7733: 10 chars -> {} for 15+ turns).
-            if not all_subjects_data[subject_name] and lkg.get(subject_name):
+            if not subject_data and lkg.get(subject_name):
                 all_subjects_data[subject_name] = copy.deepcopy(lkg[subject_name])
                 print(
                     f"{_WARNING}RESTORED {subject_name} from last known good state "
@@ -540,10 +536,9 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
 
     def _maybe_populate_first_scene(self, user_input: str, output: str, state: dict, last_history_path: Path, new_history_path: Path, all_subjects_data: dict, has_archived_scenes: bool) -> dict:
         """Run guarded first-scene initial population exactly once per session; returns the (possibly reloaded) subject data."""
-        first_scene_marker = ".populated_from_first_scene"
+        store = TurnStore.for_turn(new_history_path)
         populated_before = (
-            (last_history_path / first_scene_marker).exists()
-            or (new_history_path / first_scene_marker).exists()
+            store.is_populated(last_history_path, new_history_path)
             or bool((all_subjects_data.get("general_info") or {}).get("_populated_from_first_scene"))
         )
         if (
@@ -563,17 +558,13 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
             else:
                 preserved_scene_meta = {}
 
-            former_parent = unseal(last_history_path)
+            former_parent = store.unseal(last_history_path)
             self._populate_from_first_scene(user_input, output, state, last_history_path)
             try:
-                (last_history_path / first_scene_marker).write_text("")
-                (new_history_path / first_scene_marker).write_text("")
+                store.mark_populated(last_history_path, new_history_path)
             except Exception as e:
                 print(f"{_WARNING}Could not write first-scene marker: {e}{_RESET}")
-            all_subjects_data = {}
-            for subject_name in self.last.schema_parser.subjects:  # TODO: Use in-memory data from population instead of reloading from disk
-                subject_path = last_history_path / f"{subject_name}.json"
-                all_subjects_data[subject_name] = load_json(subject_path) or {}
+            all_subjects_data = store.load_subjects(last_history_path, self.last.schema_parser.subjects)
             if preserved_scene_meta and "current_scene" in all_subjects_data:
                 all_subjects_data["current_scene"].update(preserved_scene_meta)
 
@@ -592,7 +583,7 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
                     print(f"{_WARNING}Could not persist population marker in general_info: {e}{_RESET}")
 
             if former_parent:
-                commit(last_history_path, former_parent, self.config["checkpoint_interval"])
+                store.commit(last_history_path, former_parent, self.config["checkpoint_interval"])
 
         return all_subjects_data
 
@@ -806,11 +797,12 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
                 pm.end_session(publish=False)
                 return None
             last_history_path = self.last.history_path
+            store = TurnStore.for_turn(last_history_path)
             new_history_path = self.retrieve_history_path(state, history)
             if not new_history_path.exists():
                 new_history_path.mkdir(parents=True)
-            unseal(new_history_path)
-            self.backtrack_history(history, new_history_path)
+            store.unseal(new_history_path)
+            self.backtrack_history(history[:-1], last_history_path)
 
             from ..data_summarizer import DataSummarizer
 
@@ -865,10 +857,8 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
             processed_subjects_data, stopped = self._process_all_subjects(
                 data_summarizer, all_subjects_data, custom_state, new_history_path, (user_input, output), history
             )
-            for name, data in all_subjects_data.items():
-                if not save_json(data, new_history_path / f"{name}.json"):
-                    raise OSError(f"Could not save {name}.json to {new_history_path}")
-            commit(new_history_path, last_history_path, self.config["checkpoint_interval"])
+            store.save_subjects(new_history_path, all_subjects_data)
+            store.commit(new_history_path, last_history_path, self.config["checkpoint_interval"])
             if stopped:
                 return None
 
@@ -912,7 +902,7 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
 
             self._update_chunk_scene_event_metadata(processed_subjects_data)
 
-            prune(new_history_path)
+            store.prune(new_history_path)
             self.log_activity("Summarization Complete", f"Scene saved at {new_history_path.name}", "success")
             pm.end_session(publish=True)
             return current_timestamp_str
@@ -967,25 +957,18 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
         return ds.generate(subject_name, data, schema_class)
 
     def backtrack_history(self, history: History, history_path: Path) -> bool:
+        """Seed an empty turn dir from the longest saved prefix of `history`.
+
+        Editing an earlier message changes the hash of every later turn, so the
+        turn dir computed for the edited history is new and empty. The state at
+        that point in the story is the turn of the longest prefix that still has
+        a saved turn. Returns whether anything was copied.
         """
-        Attempt to reconcile and repair a session's history on disk by backtracking through prior state and restoring or copying missing/inconsistent history files.
-
-        This is a placeholder hook intended to:
-        - detect discrepancies between the in-memory `history` and files under `history_path`,
-        - create or restore any missing subject/state files, and
-        - return whether any changes were made.
-
-        Parameters:
-            history (History): In-memory history list of exchanges for the session.
-            history_path (Path): Path to the session's history directory on disk.
-
-        Returns:
-            bool: `True` if backtracking made or persisted any changes to disk, `False` if no changes were necessary.
-
-        Note:
-            The current implementation is a no-op and should be implemented to perform the reconciliation described above.
-        """
-        pass
+        ancestor = TurnStore.for_turn(history_path).seed_from_ancestor(history, history_path)
+        if ancestor is None:
+            return False
+        print(f"{_SUCCESS}Seeded {Path(history_path).name} from saved turn {ancestor.name}{_RESET}")
+        return True
 
     @staticmethod
     def format_number(num: int):

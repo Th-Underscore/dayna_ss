@@ -33,6 +33,7 @@ from ...utils.helpers import (
 
 from ...rag.structured_rag.context_retriever import RetrievalContext, StoryContextRetriever
 from ...utils.history_delta import materialize
+from ...utils.turn_store import TurnStore
 from ...utils.schema_parser import SchemaParser
 from ..formatted_data import FormattedData
 
@@ -1245,11 +1246,12 @@ class ContextEngineMixin:
     def retrieve_history_path(self, state: dict, history: History) -> Path:
         """Generate a unique history data path based on character, session ID, and history hash."""
         runtime.update_config(state)
-        character_path = runtime.extension_dir / "user_data" / "history" / runtime.current_character
-        hashed_history_str = self.hash_key(history, precision=24)
-        history_path: Path = character_path / state["unique_id"] / hashed_history_str
+        chat_dir = (
+            runtime.extension_dir / "user_data" / "history" / runtime.current_character / state["unique_id"]
+        )
+        history_path = TurnStore(chat_dir).turn_dir(history)
         print(f'{_HILITE}history_path{_RESET}: "{history_path}"')
-        print(f"{_HILITE}history_str {hashed_history_str}{_RESET} {hashed_history_str}")
+        print(f"{_HILITE}history_str {history_path.name}{_RESET} {history_path.name}")
         return history_path
 
     def hash_key(self, key: Any, precision: int = 24) -> str:

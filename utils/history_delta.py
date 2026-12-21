@@ -32,6 +32,12 @@ def _state_files(turn_dir: Path) -> list[Path]:
     return sorted(p for p in turn_dir.glob("*.json") if p.name not in UNTRACKED_FILES)
 
 
+def has_state(turn_dir: PathLike) -> bool:
+    """True when the turn dir holds a delta record or any subject file."""
+    d = Path(turn_dir)
+    return read_record(d) is not None or bool(_state_files(d))
+
+
 def _read_state(turn_dir: Path) -> dict:
     return {p.stem: jsonc.loads(p.read_text(encoding="utf-8")) for p in _state_files(turn_dir)}
 
