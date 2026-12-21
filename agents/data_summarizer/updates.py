@@ -40,6 +40,7 @@ from .parsing import (
     _tolerant_json_loads,
     _is_schema_echo,
 )
+from ...utils.log import log
 
 if False:  # forward refs only
     pass
@@ -100,7 +101,7 @@ class DSUpdatesMixin:
         if not gate_check_prompt:
             return True
 
-        print(f"{_GRAY}Performing gate check for '{branch_name}'...{_RESET}")
+        log.info(f"{_GRAY}Performing gate check for '{branch_name}'...{_RESET}")
 
         pm = self._phase_manager
         phase_id = branch_name.lower().replace(" ", "_")
@@ -128,7 +129,7 @@ class DSUpdatesMixin:
         llm_response_text = strip_thinking(llm_response_text).strip()
         stop_reason = stop_reason.upper() if stop_reason else ""
 
-        print(f"{_GRAY}Gate check response for '{branch_name}': '{llm_response_text}'. Stop: '{stop_reason}'{_RESET}")
+        log.info(f"{_GRAY}Gate check response for '{branch_name}': '{llm_response_text}'. Stop: '{stop_reason}'{_RESET}")
 
         pm.update_step(phase_id, "perform_gate_check", f"LLM response: {llm_response_text}")
 
@@ -140,10 +141,10 @@ class DSUpdatesMixin:
 
         def _record(result: bool) -> bool:
             if result:
-                print(f"{_INPUT}Gate check for '{branch_name}' returned YES. Proceeding.{_RESET}")
+                log.info(f"{_INPUT}Gate check for '{branch_name}' returned YES. Proceeding.{_RESET}")
                 pm.done_step(phase_id, "perform_gate_check", f"Gate: PASSED\nResponse: {llm_response_text}")
             else:
-                print(f"{_INPUT}Gate check for '{branch_name}' returned NO/UNCHANGED. Skipping branch.{_RESET}")
+                log.info(f"{_INPUT}Gate check for '{branch_name}' returned NO/UNCHANGED. Skipping branch.{_RESET}")
                 pm.done_step(phase_id, "perform_gate_check", f"Gate: FAILED\nResponse: {llm_response_text}")
             return result
 
@@ -157,7 +158,7 @@ class DSUpdatesMixin:
         #    bounded retry with a strict re-frame before falling back to the
         #    fail-open default (matches the pre-existing YES-on-anything default,
         #    so the A2 no-freeze property is preserved).
-        print(f"{_GRAY}Gate check for '{branch_name}' returned a non-verdict; retrying once.{_RESET}")
+        log.info(f"{_GRAY}Gate check for '{branch_name}' returned a non-verdict; retrying once.{_RESET}")
         pm.update_step(phase_id, "perform_gate_check", "Non-verdict; retrying with strict re-frame")
         retry_prompt = (
             gate_check_full_prompt
@@ -179,7 +180,7 @@ class DSUpdatesMixin:
             return False
         retry_text = strip_thinking(retry_text).strip()
         retry_reason = retry_reason.upper() if retry_reason else ""
-        print(f"{_GRAY}Gate check retry for '{branch_name}': '{retry_text}'. Stop: '{retry_reason}'{_RESET}")
+        log.info(f"{_GRAY}Gate check retry for '{branch_name}': '{retry_text}'. Stop: '{retry_reason}'{_RESET}")
         if _is_negative(retry_text, retry_reason):
             return _record(False)
 
@@ -201,7 +202,7 @@ class DSUpdatesMixin:
         Returns:
             True if the branch was updated or a valid identical dictionary was returned, False otherwise.
         """
-        print(f"{_INPUT}Attempting direct update for branch '{branch_name}'...{_RESET}")
+        log.info(f"{_INPUT}Attempting direct update for branch '{branch_name}'...{_RESET}")
 
         # We expect the LLM to return the entire dictionary/object
         updated_branch_data = self._generate_field_update(
@@ -227,15 +228,15 @@ class DSUpdatesMixin:
         ):
             # Simple equality check to see if it actually changed (set a flag instead?)
             if updated_branch_data != data:
-                print(f"{_SUCCESS}Applying direct branch update to '{branch_name}'.{_RESET}")
+                log.info(f"{_SUCCESS}Applying direct branch update to '{branch_name}'.{_RESET}")
                 data.update(merge_underscore_preserve(updated_branch_data, data))
                 return True
             else:
-                print(f"{_GRAY}Direct branch update for '{branch_name}' resulted in identical data.{_RESET}")
+                log.info(f"{_GRAY}Direct branch update for '{branch_name}' resulted in identical data.{_RESET}")
                 return True  # Returned valid data, just no change needed. Stop recursion.
 
         elif updated_branch_data is None:
-            print(f"{_ERROR}Direct branch update for '{branch_name}' returned None.{_RESET}")
+            log.info(f"{_ERROR}Direct branch update for '{branch_name}' returned None.{_RESET}")
             return False  # Failed, maybe try recursion?
 
         return False
@@ -294,7 +295,7 @@ class DSUpdatesMixin:
                 branch_name, data, formatted_data, update_template, schema_class, keys, phase_id, pm
             )
 
-        print(f"{_GRAY}Querying LLM: Does branch '{branch_name}' need updates?{_RESET}")
+        log.info(f"{_GRAY}Querying LLM: Does branch '{branch_name}' need updates?{_RESET}")
         pm.start_step(phase_id, "query_changes", "Checking for changes...")
 
         branch_query_full_prompt = branch_query_prompt + self._context_restatement(formatted_data, branch_name, keys)
@@ -319,7 +320,7 @@ class DSUpdatesMixin:
         llm_response_text = strip_thinking(llm_response_text).strip()
         stop_reason = stop_reason.upper() if stop_reason else ""
 
-        print(f"{_GRAY}Query branch '{branch_name}' response: '{llm_response_text}'. Stop: '{stop_reason}'{_RESET}")
+        log.info(f"{_GRAY}Query branch '{branch_name}' response: '{llm_response_text}'. Stop: '{stop_reason}'{_RESET}")
 
         pm.done_step(phase_id, "query_changes", f"Response: {llm_response_text}")
 
@@ -336,14 +337,14 @@ class DSUpdatesMixin:
         )
         if negative:
             pm.update_step(phase_id, "query_changes", "No changes needed")
-            print(f"{_INPUT}Skipping updates for branch '{branch_name}' (query returned negative).{_RESET}")
+            log.info(f"{_INPUT}Skipping updates for branch '{branch_name}' (query returned negative).{_RESET}")
             return False
 
         pm.update_step(phase_id, "query_changes", "Changes detected, requesting details...")
         pm.start_step(phase_id, "apply_updates", "Applying updates...")
 
         # --- Step 2+3: Request and Apply (with validation retry) ---
-        print(f"{_INPUT}Query for '{branch_name}' suggests changes. Requesting field updates list...{_RESET}")
+        log.info(f"{_INPUT}Query for '{branch_name}' suggests changes. Requesting field updates list...{_RESET}")
 
         return self._generate_branch_updates_with_retry(
             branch_name, data, formatted_data, update_template, schema_class, keys, phase_id, pm,
@@ -362,7 +363,7 @@ class DSUpdatesMixin:
     ) -> bool:
         """Update-only branch pass (config['skip_query']): run the self-detecting
         branch update template directly, without the pre-query pre-filter."""
-        print(f"{_GRAY}Update-only: checking '{branch_name}' for updates.{_RESET}")
+        log.info(f"{_GRAY}Update-only: checking '{branch_name}' for updates.{_RESET}")
         pm.start_step(phase_id, "apply_updates", "Applying updates...")
         return self._generate_branch_updates_with_retry(
             branch_name, data, formatted_data, update_template, schema_class, keys, phase_id, pm
@@ -654,7 +655,7 @@ class DSUpdatesMixin:
             try:
                 old_value = recursive_get(data, keyList)
                 value = merge_underscore_preserve(value, old_value)
-                print(f"{_GRAY}[{branch_name}] Applying update: {path_str} == {json.dumps(old_value, indent=None)}{_RESET}")
+                log.info(f"{_GRAY}[{branch_name}] Applying update: {path_str} == {json.dumps(old_value, indent=None)}{_RESET}")
                 recursive_set(data, keyList, value)
                 # self._record_history(data, path_str, old_value, value)
                 # Null hygiene
@@ -668,7 +669,7 @@ class DSUpdatesMixin:
                         recursive_set(data, keyList, cleaned_list)
                 formatted_updates.append({"path": path_str, "value": value, "old_value": old_value})
             except Exception as e:
-                print(f"{_ERROR}[{branch_name}] Failed to apply update {path_str} = {repr(value)}: {e}{_RESET}")
+                log.error(f"{_ERROR}[{branch_name}] Failed to apply update {path_str} = {repr(value)}: {e}{_RESET}")
         if formatted_updates:
             pm.done_step(phase_id, "apply_updates", f"Applied {len(formatted_updates)} update(s)", {"updates": formatted_updates})
         else:
@@ -748,16 +749,16 @@ class DSUpdatesMixin:
             if not errors:
                 break  # All paths valid, no retry needed
 
-            print(f"{_WARNING}[{branch_name}] {len(errors)} path(s) failed validation (attempt {attempt + 1}/{max_retries + 1}):{_RESET}")
+            log.warning(f"{_WARNING}[{branch_name}] {len(errors)} path(s) failed validation (attempt {attempt + 1}/{max_retries + 1}):{_RESET}")
             for err in errors:
-                print(f"{_WARNING}  {err}{_RESET}")
+                log.warning(f"{_WARNING}  {err}{_RESET}")
 
         # Apply whatever valid updates we have (fail-safe: partial is better than none)
         if valid_updates:
             return self._apply_validated_updates(branch_name, data, valid_updates, phase_id, pm)
         else:
             pm.done_step(phase_id, "apply_updates", "No valid updates after all attempts")
-            print(f"{_GRAY}No valid updates to apply for '{branch_name}'.{_RESET}")
+            log.info(f"{_GRAY}No valid updates to apply for '{branch_name}'.{_RESET}")
             return True
 
     def _generate_validated_entry(
@@ -926,7 +927,7 @@ class DSUpdatesMixin:
                 )
 
                 if runtime.stop_everything:
-                    print(
+                    log.info(
                         f"{_HILITE}Stop signal received during LLM value update generation for '{context_path_for_marker}'.{_RESET}"
                     )
                     _done_field_phase()
@@ -966,7 +967,7 @@ class DSUpdatesMixin:
                             elif isinstance(parsed_list, dict):
                                 return coerce_container_types(parsed_list, target_schema_or_type, self.schema_parser)
                             last_error = f"Response was valid JSON but not a list: '{stripped_text}'"
-                            print(f"{_ERROR}LLM response for list field {context_path_for_marker}: {last_error}{_RESET}")
+                            log.error(f"{_ERROR}LLM response for list field {context_path_for_marker}: {last_error}{_RESET}")
                             pm.warn_step(field_phase_id, "perform_update", f"Parse error: {last_error}")
                             continue
                         except json.JSONDecodeError:
@@ -978,7 +979,7 @@ class DSUpdatesMixin:
                                 _done_field_phase()
                                 return [item.strip() for item in text.split(",")]
                             last_error = f"Response is not valid JSON and type is not list[str]: '{stripped_text}'"
-                            print(f"{_ERROR}LLM response for list field {context_path_for_marker}: {last_error}{_RESET}")
+                            log.error(f"{_ERROR}LLM response for list field {context_path_for_marker}: {last_error}{_RESET}")
                             pm.warn_step(field_phase_id, "perform_update", f"Parse error: {last_error}")
                             continue
 
@@ -992,21 +993,21 @@ class DSUpdatesMixin:
                                     if validation_errors:
                                         error_msg = "; ".join(validation_errors[:3])
                                         last_error = f"Validation failed: {error_msg}"
-                                        print(f"{_ERROR}Validation errors for {context_path_for_marker}: {validation_errors}{_RESET}")
+                                        log.error(f"{_ERROR}Validation errors for {context_path_for_marker}: {validation_errors}{_RESET}")
                                         pm.warn_step(field_phase_id, "perform_update", f"Validation error: {error_msg}")
                                         if attempt < max_retries:
                                             continue
-                                        print(f"{_ERROR}Max retries reached, accepting dict with warnings.{_RESET}")
+                                        log.error(f"{_ERROR}Max retries reached, accepting dict with warnings.{_RESET}")
                                 _done_field_phase()
                                 return parsed_dict
                             else:
                                 last_error = f"Response was valid JSON but not a dict: '{stripped_text}'"
-                                print(f"{_ERROR}LLM response for dict field {context_path_for_marker}: {last_error}{_RESET}")
+                                log.error(f"{_ERROR}LLM response for dict field {context_path_for_marker}: {last_error}{_RESET}")
                                 pm.warn_step(field_phase_id, "perform_update", f"Parse error: {last_error}")
                                 continue
                         except json.JSONDecodeError:
                             last_error = f"Response is not valid JSON: '{stripped_text}'"
-                            print(f"{_ERROR}LLM response for dict field {context_path_for_marker}: {last_error}{_RESET}")
+                            log.error(f"{_ERROR}LLM response for dict field {context_path_for_marker}: {last_error}{_RESET}")
                             pm.warn_step(field_phase_id, "perform_update", f"Parse error: {last_error}")
                             continue
 
@@ -1020,12 +1021,12 @@ class DSUpdatesMixin:
                             if validation_errors:
                                 error_msg = "; ".join(validation_errors[:3])
                                 last_error = f"Validation failed: {error_msg}"
-                                print(f"{_ERROR}Validation errors for {context_path_for_marker}: {validation_errors}{_RESET}")
+                                log.error(f"{_ERROR}Validation errors for {context_path_for_marker}: {validation_errors}{_RESET}")
                                 pm.warn_step(field_phase_id, "perform_update", f"Validation error: {error_msg}")
                                 if attempt < max_retries:
                                     continue
                                 else:
-                                    print(f"{_ERROR}Max retries reached, accepting value with warnings.{_RESET}")
+                                    log.error(f"{_ERROR}Max retries reached, accepting value with warnings.{_RESET}")
                                     _done_field_phase()
                                     return parsed_value
                         _done_field_phase()
@@ -1036,7 +1037,7 @@ class DSUpdatesMixin:
 
                 except (ValueError, TypeError) as e:
                     last_error = f"Could not convert response to type {expected_type}: {e}"
-                    print(f"{_ERROR}Could not convert LLM response '{text}' to type {expected_type} for {context_path_for_marker}: {e}{_RESET}")
+                    log.info(f"{_ERROR}Could not convert LLM response '{text}' to type {expected_type} for {context_path_for_marker}: {e}{_RESET}")
                     pm.warn_step(field_phase_id, "perform_update", f"Type error: {last_error}")
                     if attempt >= max_retries:
                         _done_field_phase()
@@ -1045,7 +1046,7 @@ class DSUpdatesMixin:
             _done_field_phase()
             return current_value
         except Exception as e:
-            print(f"{_ERROR}Error in _generate_field_update for {item_name_prefix}.{field_name}: {e}{_RESET}")
+            log.error(f"{_ERROR}Error in _generate_field_update for {item_name_prefix}.{field_name}: {e}{_RESET}")
             traceback.print_exc()
             return current_value
 
@@ -1077,7 +1078,7 @@ class DSUpdatesMixin:
             trigger_update (bool, optional): If True, allow LLM call. Defaults to False (opt-in).
         """
         if not trigger_update:
-            print(f"{_GRAY}Skipping update for {parent_item_name_prefix}.{field_name} (trigger_update=False){_RESET}")
+            log.info(f"{_GRAY}Skipping update for {parent_item_name_prefix}.{field_name} (trigger_update=False){_RESET}")
             return field_value
         prompt_template: str | None = self._get_effective_setting(
             parent_data_object, parent_schema_class, "update_prompt_template", field_name_context=field_name
@@ -1085,7 +1086,7 @@ class DSUpdatesMixin:
 
         if not prompt_template:
             if prompt_template == "":
-                print(f"{_INPUT}Skipping update for {parent_item_name_prefix}.{field_name}{_RESET}")
+                log.info(f"{_INPUT}Skipping update for {parent_item_name_prefix}.{field_name}{_RESET}")
                 return field_value
             prompt_template = (
                 f"Based on the most recent exchange, is the field '{{field_name}}' for item '{{item_name}}' inaccurate or incomplete?\n\n"
@@ -1097,7 +1098,7 @@ class DSUpdatesMixin:
                 f'If unsure, respond "UNCHANGED".\n\n'
                 f'REMEMBER: Respond *only* with the updated value or the word "UNCHANGED". Do not add explanations.'
             )
-            print(
+            log.info(
                 f"{_INPUT}Using default structured prompt template with schema/example for {parent_item_name_prefix}.{field_name}{_RESET}"
             )
 
@@ -1112,6 +1113,6 @@ class DSUpdatesMixin:
             keys=keys,
         )
 
-        print(f"{_INPUT}Updated {parent_item_name_prefix}.{field_name} from '''\n{_RESET}{field_value}{_INPUT}\n''' to '''\n{_BOLD}{updated_value}{_INPUT}\n'''{_RESET}")
+        log.info(f"{_INPUT}Updated {parent_item_name_prefix}.{field_name} from '''\n{_RESET}{field_value}{_INPUT}\n''' to '''\n{_BOLD}{updated_value}{_INPUT}\n'''{_RESET}")
         parent_data_object[field_name] = updated_value
         return updated_value

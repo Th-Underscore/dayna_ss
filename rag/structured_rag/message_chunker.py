@@ -53,6 +53,7 @@ start_background_import("llama_index.embeddings.huggingface", "HuggingFaceEmbedd
 
 
 from typing import Any
+from ...utils.log import log
 
 
 def message_index_dir(history_path: PathLike, persist_copies: bool = True) -> Path:
@@ -142,7 +143,7 @@ class MessageChunker:
             try:
                 cls._nlp = spacy.load("en_core_web_sm")
             except OSError:
-                print(f"{_BOLD}Downloading spaCy model...{_RESET}")
+                log.info(f"{_BOLD}Downloading spaCy model...{_RESET}")
                 import subprocess
                 subprocess.run(["python", "-m", "spacy", "download", "en_core_web_sm"], check=True)
                 cls._nlp = spacy.load("en_core_web_sm")
@@ -161,7 +162,7 @@ class MessageChunker:
         use_llm_for_speakers: bool = True,
         persist_message_index_copies: bool = True,
     ):
-        print(f"{_BOLD}Initializing MessageChunker...{_RESET}")
+        log.info(f"{_BOLD}Initializing MessageChunker...{_RESET}")
 
         MessageChunker._init_shared_resources()
 
@@ -643,11 +644,11 @@ Return an empty array `[]` if none.'''
             self.index.insert_nodes(nodes_to_update)
             self.index.storage_context.persist(persist_dir=str(persist_dir or self.storage_dir))
             try:
-                print(f"{_SUCCESS}Updated metadata for {len(nodes_to_update)} nodes for message_idx {message_idx}{_RESET}")
+                log.info(f"{_SUCCESS}Updated metadata for {len(nodes_to_update)} nodes for message_idx {message_idx}{_RESET}")
             except Exception as e:
-                print(f"{_ERROR}Error during post-update operations for message_idx {message_idx}: {e}{_RESET}")
+                log.error(f"{_ERROR}Error during post-update operations for message_idx {message_idx}: {e}{_RESET}")
         else:
-            print(f"{_HILITE}No nodes found for message_idx {message_idx} to update metadata.{_RESET}")
+            log.info(f"{_HILITE}No nodes found for message_idx {message_idx} to update metadata.{_RESET}")
 
     def update_nodes_metadata_bulk(
         self, updates: dict[int, dict[str, Any]], persist_dir: PathLike | None = None
@@ -714,7 +715,7 @@ Return an empty array `[]` if none.'''
                     message_chunks.append(node)
 
             if not message_chunks:
-                print(f"{_WARNING}No chunks found for message_idx {message_idx} to update speakers.{_RESET}")
+                log.warning(f"{_WARNING}No chunks found for message_idx {message_idx} to update speakers.{_RESET}")
                 return False
 
             message_chunks_sorted = sorted(message_chunks, key=lambda n: (
@@ -737,7 +738,7 @@ Return an empty array `[]` if none.'''
                 paragraph_groups.append((current_para_idx, current_para_chunks))
 
             if not paragraph_groups:
-                print(f"{_WARNING}No text found in chunks for message_idx {message_idx}.{_RESET}")
+                log.warning(f"{_WARNING}No text found in chunks for message_idx {message_idx}.{_RESET}")
                 return False
 
             # Determine speakers per paragraph and update each paragraph's chunks
@@ -771,7 +772,7 @@ Return an empty array `[]` if none.'''
             return True
 
         except Exception as e:
-            print(f"{_ERROR}Error updating speakers for message_idx {message_idx}: {str(e)}{_RESET}")
+            log.error(f"{_ERROR}Error updating speakers for message_idx {message_idx}: {str(e)}{_RESET}")
             traceback.print_exc()
             return False
 

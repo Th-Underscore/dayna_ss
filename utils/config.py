@@ -10,6 +10,8 @@ engine does not know is reported and passed through untouched, so a hand-edited
 from __future__ import annotations
 
 from typing import Any
+from .log import log
+
 
 # key -> (type, default). Types are the accepted value types; ``None`` means
 # "any type" (free-form parameter dicts).
@@ -66,12 +68,12 @@ class ConfigDict(dict):
         if spec is None:
             if key not in self._unknown:
                 self._unknown.add(key)
-                print(f"[config] Unknown key '{key}' in {self._name}; passing it through unchanged.")
+                log.warning(f"[config] Unknown key '{key}' in {self._name}; passing it through unchanged.")
             super().__setitem__(key, value)
             return
         types, default = spec
         if types is not None and not isinstance(value, types):
-            print(
+            log.warning(
                 f"[config] '{key}' in {self._name} must be {_type_name(types)}, "
                 f"got {type(value).__name__}; using the default ({default!r})."
             )

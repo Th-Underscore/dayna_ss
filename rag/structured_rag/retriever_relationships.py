@@ -42,6 +42,7 @@ from ...utils.helpers import (
 from ...utils.background_importer import (
     start_background_import,
 )
+from ...utils.log import log
 
 
 start_background_import("nltk")
@@ -128,7 +129,7 @@ class RetrieverRelationshipMixin:
                 with open(path, "r", encoding="utf-8") as f:
                     return jsonc.load(f)
             except (OSError, ValueError) as e:
-                print(f"{_ERROR}Failed to load JSON file {path}: {e}{_RESET}")
+                log.error(f"{_ERROR}Failed to load JSON file {path}: {e}{_RESET}")
                 traceback.print_exc()
         return {}
 
@@ -147,7 +148,7 @@ class RetrieverRelationshipMixin:
 
         char_rels = self._get_field_value(char_data, "Character", "relationships")
         if char_rels:
-            print(f"{_GRAY}relationships{_RESET}: {char_rels}")
+            log.info(f"{_GRAY}relationships{_RESET}: {char_rels}")
             for related_char, rel_list in char_rels.items():
                 # The dotted-name split bug (no [brackets] around "Mrs.
                 # Arbuthnot") left rel_list as a dict keyed by the second part

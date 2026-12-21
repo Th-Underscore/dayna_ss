@@ -11,6 +11,7 @@ from .entity_graph_types import (
     EntityNode,
     Relationship,
 )
+from ...utils.log import log
 
 
 class EntityGraphBuildMixin:
@@ -95,7 +96,7 @@ class EntityGraphBuildMixin:
 
     def _build_from_source_files(self):
         """Build graph from source JSON files using schema-driven approach."""
-        print(f"{_BOLD}Building entity graph from source files...{_RESET}")
+        log.info(f"{_BOLD}Building entity graph from source files...{_RESET}")
 
         if self.schema_classes:
             self._build_from_schema()
@@ -105,7 +106,7 @@ class EntityGraphBuildMixin:
             self._build_events()
             self._build_arcs()
 
-        print(f"{_SUCCESS}Built entity graph with {len(self.nodes)} nodes and {len(self.relationships)} relationships{_RESET}")
+        log.info(f"{_SUCCESS}Built entity graph with {len(self.nodes)} nodes and {len(self.relationships)} relationships{_RESET}")
 
         self.build_adjacency()
 

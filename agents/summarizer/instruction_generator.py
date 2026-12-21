@@ -42,6 +42,7 @@ from ..instruction_blocks import (
     _own_replies_block,
     _current_scene_recap,
 )
+from ...utils.log import log
 
 if False:  # forward refs only
     pass
@@ -294,7 +295,7 @@ class InstructionGeneratorMixin:
             - May persist generated instruction text to <history_path>/instructions.json.
             - Logs activity and updates phase/step tracking for UI telemetry.
         """
-        print(f"{_HILITE}generate_instr_prompt{_RESET} {kwargs}")
+        log.info(f"{_HILITE}generate_instr_prompt{_RESET} {kwargs}")
         self.log_activity("Generating Instructions", "Preparing context", "info")
 
         pm = self._phase_manager
@@ -317,7 +318,7 @@ class InstructionGeneratorMixin:
             history_path = last.history_path if last else None
 
             if runtime.stop_everything:
-                print(f"{_HILITE}Stop signal received after prepare_context in generate_instr_prompt.{_RESET}")
+                log.info(f"{_HILITE}Stop signal received after prepare_context in generate_instr_prompt.{_RESET}")
                 pm.done_phase("instr_prompt", "Stopped")
                 return user_input, state, history_path, None
 
@@ -376,16 +377,16 @@ class InstructionGeneratorMixin:
                     original_seed = state["seed"]
                     if original_seed == -1:
                         state["seed"] = random.randint(1, 2**31)
-                        print(f"{_BOLD}New seed{_RESET}: {state['seed']}")
+                        log.info(f"{_BOLD}New seed{_RESET}: {state['seed']}")
                     self.last.original_seed = original_seed
                     input_key = str(state["seed"])
 
-                    print(f"{_HILITE}input_key{_RESET}: {input_key}")
+                    log.info(f"{_HILITE}input_key{_RESET}: {input_key}")
                     instr = ""
                     prompt = ""
                     if input_key in instructions and not kwargs.get("skip_instr_cache", False):
                         instr: str = instructions[input_key]
-                        print(f"{_SUCCESS}Found cached instruction prompt{_RESET}")
+                        log.info(f"{_SUCCESS}Found cached instruction prompt{_RESET}")
                         self._prev_instruction = instr
                         self._append_instr_block(instr, known_names)
                         pm.start_step("instr_prompt", "cache_hit", "Loaded cached instructions")
@@ -393,9 +394,9 @@ class InstructionGeneratorMixin:
                     else:
                         try:
                             if model is not None:
-                                print(f"{_SUCCESS}State set{_RESET}")
+                                log.info(f"{_SUCCESS}State set{_RESET}")
                                 _reply_params = self.config.get("custom_reply_parameters", {})
-                                print(f"{_HILITE}Reply config: do_instr={_do_instr}, instr_mode={_instr_mode}, reply_params={_reply_params if _reply_params else 'none'}{_RESET}")
+                                log.info(f"{_HILITE}Reply config: do_instr={_do_instr}, instr_mode={_instr_mode}, reply_params={_reply_params if _reply_params else 'none'}{_RESET}")
 
                                 if _do_instr:
                                     prompt = self._build_instr_generation_prompt(
@@ -417,18 +418,18 @@ class InstructionGeneratorMixin:
                                         match_prefix_only=False,
                                     )
                                     if runtime.stop_everything:
-                                        print(f"{_HILITE}Stop signal received after instruction generation.{_RESET}")
+                                        log.info(f"{_HILITE}Stop signal received after instruction generation.{_RESET}")
                                         pm.done_phase("instr_prompt", "Stopped")
                                         return user_input, state, history_path, None
 
                                     if status == "error" or not instr:
-                                        print(f"{_ERROR}Instruction generation failed or returned empty result{_RESET}")
+                                        log.error(f"{_ERROR}Instruction generation failed or returned empty result{_RESET}")
                                         pm.error_phase("instr_prompt", "Failed to generate instructions")
                                         return user_input, state, history_path, None
 
                                     cleaned_instr = self._clean_generated_instructions(instr, user_input)
                                     if cleaned_instr != instr:
-                                        print(f"{_WARNING}Instruction post-check: removed degenerate repetition/echo ({len(instr) - len(cleaned_instr)} chars){_RESET}")
+                                        log.warning(f"{_WARNING}Instruction post-check: removed degenerate repetition/echo ({len(instr) - len(cleaned_instr)} chars){_RESET}")
                                     # Cross-turn repetition guard: full-ring scan.
                                     # The repetition loop re-draws props/blocks on a
                                     # 5-6 turn cadence that sits positions 3-8 of the
@@ -442,7 +443,7 @@ class InstructionGeneratorMixin:
                                         cleaned_instr, full_ring, known_names
                                     )
                                     if collides:
-                                        print(f"{_WARNING}Instruction block repeats imagery/props from the recent ring; regenerating...{_RESET}")
+                                        log.warning(f"{_WARNING}Instruction block repeats imagery/props from the recent ring; regenerating...{_RESET}")
                                         directive = _INSTR_ANTI_REPEAT_DIRECTIVE
                                         if offending_props:
                                             directive += (
@@ -477,11 +478,11 @@ class InstructionGeneratorMixin:
                                                 best = (cleaned_n, n_off)
                                                 best_score = len(n_off)
                                         if not accepted:
-                                            print(f"{_WARNING}Regenerated blocks still collide; keeping the least-colliding attempt.{_RESET}")
+                                            log.warning(f"{_WARNING}Regenerated blocks still collide; keeping the least-colliding attempt.{_RESET}")
                                             if best_score < len(offending_props):
                                                 cleaned_instr = best[0]
                                         else:
-                                            print(f"{_WARNING}Regenerated instruction block accepted (clean vs the full ring).{_RESET}")
+                                            log.warning(f"{_WARNING}Regenerated instruction block accepted (clean vs the full ring).{_RESET}")
                                     # The cleaned block is what the reply prompt actually uses; the
                                     # previous code cached the cleaned text but fed the RAW block to
                                     # the model on the generating turn, making both the cleaner and
@@ -490,11 +491,11 @@ class InstructionGeneratorMixin:
                                     instructions[input_key] = instr
                                     self._prev_instruction = instr
                                     self._append_instr_block(instr, known_names)
-                                    print(f"{_HILITE}Instruction:{_RESET} {instr}")
+                                    log.info(f"{_HILITE}Instruction:{_RESET} {instr}")
                                     save_json(instructions, instr_path)
 
                         except Exception as e:
-                            print(f"{_ERROR}Error generating instruction: {str(e)}{_RESET}")
+                            log.error(f"{_ERROR}Error generating instruction: {str(e)}{_RESET}")
                             traceback.print_exc()
                             pm.error_phase("instr_prompt", str(e))
                             return user_input, state, history_path, None
@@ -533,18 +534,18 @@ class InstructionGeneratorMixin:
                                 + "\n"
                             )
                             instr_prompt = instr_prompt.rstrip() + "\n" + highlight_block
-                            print(f"{_HILITE}highlight_relevant{_RESET}: injected {len(top)} entities")
+                            log.info(f"{_HILITE}highlight_relevant{_RESET}: injected {len(top)} entities")
 
                     encoded_instr_prompt = (
                         runtime.encode(instr_prompt, add_bos_token=True) if do_enc(model) else instr_prompt
                     )
-                    print(
+                    log.info(
                         f"{_SUCCESS}Encoded instruct prompt: {True if do_enc(model) else False}{_RESET}"
                     )
 
-                    print(f"{_SUCCESS}State set{_RESET}")
+                    log.info(f"{_SUCCESS}State set{_RESET}")
 
-                    print(f"{_SUCCESS}Generated instruction prompt{_RESET}")
+                    log.info(f"{_SUCCESS}Generated instruction prompt{_RESET}")
                     self.log_activity("Instructions Ready", f"Path: {history_path.name}", "success")
                     # Merge reply-specific LLM params (e.g. enable_thinking) into
                     # custom_state so they flow into the reply call only, not the
@@ -559,13 +560,13 @@ class InstructionGeneratorMixin:
                         current_timestamp_str,
                     )
                 except Exception as e:
-                    print(f"{_ERROR}Error in get_summary_state: {str(e)}{_RESET}")
+                    log.error(f"{_ERROR}Error in get_summary_state: {str(e)}{_RESET}")
                     self.log_activity("Instruction Gen Failed", str(e), "error")
                     traceback.print_exc()
                     pm.error_phase("instr_prompt", str(e))
                     return user_input, state, history_path, None
 
-            print(f"{_ERROR}generate_instr_prompt reached its end without a result (no history path).{_RESET}")
+            log.error(f"{_ERROR}generate_instr_prompt reached its end without a result (no history path).{_RESET}")
             pm.error_phase("instr_prompt", "No history path")
             return user_input, state, history_path, None
         finally:

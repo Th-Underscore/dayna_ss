@@ -5,6 +5,7 @@ from pathlib import Path
 import jsonc
 
 from .console import _ERROR, _RESET
+from .log import log
 
 
 def load_json(file_path: PathLike, verbose: bool = False) -> dict:
@@ -14,7 +15,7 @@ def load_json(file_path: PathLike, verbose: bool = False) -> dict:
             return jsonc.load(f)
     except FileNotFoundError:
         if verbose:
-            print(f"Warning: Could not load {file_path}, returning empty dict")
+            log.info(f"Warning: Could not load {file_path}, returning empty dict")
         return {}
     except json.JSONDecodeError as e:
         raise json.JSONDecodeError(f"{file_path}: {e.msg}", e.doc, e.pos) from None
@@ -26,7 +27,7 @@ def save_json(data: dict, file_path: PathLike) -> bool:
             json.dump(data, f, indent=2)
         return True
     except Exception as e:
-        print(f"{_ERROR}Error saving {file_path}: {str(e)}{_RESET}")
+        log.error(f"{_ERROR}Error saving {file_path}: {str(e)}{_RESET}")
         return False
 
 

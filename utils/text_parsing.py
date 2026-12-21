@@ -1,6 +1,7 @@
 import re
 
 from .console import _HILITE, _RESET
+from .log import log
 
 # --- LLM response parsing ---
 patterns = (
@@ -9,7 +10,7 @@ patterns = (
     r"({.*?^})",  # Multi-line JSON object without code blocks
 )
 # json_regex = re.compile(patterns, flags=(re.MULTILINE + re.DOTALL))
-print(f"{_HILITE}JSON regex: {_RESET}{patterns}")
+log.info(f"{_HILITE}JSON regex: {_RESET}{patterns}")
 
 
 def strip_json_response(output: str) -> str:

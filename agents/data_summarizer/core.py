@@ -49,6 +49,7 @@ from .discovery import DSDiscoveryMixin
 from .updates import DSUpdatesMixin
 from .traversal import DSTraversalMixin
 from .reidentify import DSReidentifyMixin
+from ...utils.log import log
 
 
 class DataSummarizer(DSPromptsMixin, DSDiscoveryMixin, DSUpdatesMixin, DSTraversalMixin, DSReidentifyMixin):
@@ -85,7 +86,7 @@ class DataSummarizer(DSPromptsMixin, DSDiscoveryMixin, DSUpdatesMixin, DSTravers
         self.output = exchange[1]
         self.custom_state = custom_state
         self.real_history = real_history
-        print(
+        log.info(
             f"DataSummarizer initialized with history: {_DEBUG} {json.dumps(self.custom_state['history']['internal'], indent=2)}{_RESET}"
         )
         self.history_path = history_path
@@ -361,7 +362,7 @@ class DataSummarizer(DSPromptsMixin, DSDiscoveryMixin, DSUpdatesMixin, DSTravers
                 )
             except Exception as e:
                 # Fail-open: never let a selection error skip per-entry updates.
-                print(f"{_ERROR}select_entries_to_update failed ({e}); running all entries.{_RESET}")
+                log.error(f"{_ERROR}select_entries_to_update failed ({e}); running all entries.{_RESET}")
                 self._entry_whitelists[branch_name] = None
             pm.done_step(phase_id, action_name)
 
@@ -388,18 +389,18 @@ class DataSummarizer(DSPromptsMixin, DSDiscoveryMixin, DSUpdatesMixin, DSTravers
             out (dict): Updated data with summaries, modified in place.
         """
         try:
-            print(f"{_BOLD}Summarizing {data_type}{_RESET}")
+            log.info(f"{_BOLD}Summarizing {data_type}{_RESET}")
             start = time.time()
 
             if not (data or isinstance(data, dict)):
-                print(f"{_ERROR}No {data_type} data to summarize{_RESET}")
+                log.error(f"{_ERROR}No {data_type} data to summarize{_RESET}")
                 return data
 
             self._entry_whitelists.clear()
             self._new_entry_names.clear()
 
             subject_type = self.schema_parser.subjects.get(data_type)
-            print(f"{_HILITE}Subject type for '{data_type}':{_RESET} {subject_type}")
+            log.info(f"{_HILITE}Subject type for '{data_type}':{_RESET} {subject_type}")
 
             # Repair LLM-written container shapes against the schema BEFORE any
             # update resolution runs. A model writing an empty list where the
@@ -445,12 +446,12 @@ class DataSummarizer(DSPromptsMixin, DSDiscoveryMixin, DSUpdatesMixin, DSTravers
                 clean_store(
                     peers,
                     summarizer=self.summarizer,
-                    log=lambda m: print(f"{_WARNING}{m}{_RESET}"),
+                    log=lambda m: log.warning(f"{_WARNING}{m}{_RESET}"),
                 )
             except Exception as e:
-                print(f"{_ERROR}Memory hygiene pass failed (non-fatal): {e}{_RESET}")
+                log.error(f"{_ERROR}Memory hygiene pass failed (non-fatal): {e}{_RESET}")
 
-            print(f"{_HILITE}Summary for {data_type} completed in {time.time() - start:.2f} seconds.{_RESET}")
+            log.info(f"{_HILITE}Summary for {data_type} completed in {time.time() - start:.2f} seconds.{_RESET}")
             if data:
                 _remember = getattr(self.summarizer, "remember_good_subject", None)
                 if _remember is not None:
@@ -458,7 +459,7 @@ class DataSummarizer(DSPromptsMixin, DSDiscoveryMixin, DSUpdatesMixin, DSTravers
             return data
 
         except Exception as e:
-            print(f"{_ERROR}Error in summarize_{data_type}: {e}{_RESET}")
+            log.error(f"{_ERROR}Error in summarize_{data_type}: {e}{_RESET}")
             traceback.print_exc()
             # Persist the in-memory data despite the update error. `_update_recursive`
             # mutates `data` in place, so it still holds the prior entries — dropping
@@ -469,14 +470,14 @@ class DataSummarizer(DSPromptsMixin, DSDiscoveryMixin, DSUpdatesMixin, DSTravers
             # fall back to the raw data if normalization itself is what failed.
             try:
                 save_json(data, self.history_path / f"{data_type}.json")
-                print(f"{_WARNING}Preserved prior {data_type} state despite update error.{_RESET}")
+                log.warning(f"{_WARNING}Preserved prior {data_type} state despite update error.{_RESET}")
             except Exception as e2:
-                print(f"{_ERROR}Normalized preservation failed ({e2}); saving raw data.{_RESET}")
+                log.error(f"{_ERROR}Normalized preservation failed ({e2}); saving raw data.{_RESET}")
                 try:
                     save_json(data, self.history_path / f"{data_type}.json")
-                    print(f"{_WARNING}Preserved raw {data_type} state despite update error.{_RESET}")
+                    log.warning(f"{_WARNING}Preserved raw {data_type} state despite update error.{_RESET}")
                 except Exception as e3:
-                    print(f"{_ERROR}Could not preserve {data_type} state at all: {e3}{_RESET}")
+                    log.error(f"{_ERROR}Could not preserve {data_type} state at all: {e3}{_RESET}")
             if data:
                 _remember = getattr(self.summarizer, "remember_good_subject", None)
                 if _remember is not None:
@@ -506,11 +507,11 @@ class DataSummarizer(DSPromptsMixin, DSDiscoveryMixin, DSUpdatesMixin, DSTravers
             response_text = response_text[: -len("END_OF_UPDATES")].strip()
 
         if not response_text:
-            print(f"{_GRAY}[{branch_name_for_log}] LLM response empty after stripping END_OF_UPDATES.{_RESET}")
+            log.info(f"{_GRAY}[{branch_name_for_log}] LLM response empty after stripping END_OF_UPDATES.{_RESET}")
             return []
 
         if _is_negative_verdict(response_text):
-            print(f"{_INPUT}[{branch_name_for_log}] LLM indicates no updates required ({response_text.strip()[:40]}).{_RESET}")
+            log.info(f"{_INPUT}[{branch_name_for_log}] LLM indicates no updates required ({response_text.strip()[:40]}).{_RESET}")
             return []
 
         original_response_text = response_text
@@ -527,17 +528,17 @@ class DataSummarizer(DSPromptsMixin, DSDiscoveryMixin, DSUpdatesMixin, DSTravers
                     if isinstance(item, dict) and "path" in item and "value" in item:
                         updates.append(item)
                     else:
-                        print(f"{_ERROR}[{branch_name_for_log}] Invalid item in JSON list: {item}. Skipping.{_RESET}")
+                        log.error(f"{_ERROR}[{branch_name_for_log}] Invalid item in JSON list: {item}. Skipping.{_RESET}")
             elif isinstance(parsed_json, dict) and "path" in parsed_json and "value" in parsed_json:
                 updates = [parsed_json]  # Handle single update object
-                print(f"{_GRAY}[{branch_name_for_log}] Treated single JSON object as a list of one update.{_RESET}")
+                log.info(f"{_GRAY}[{branch_name_for_log}] Treated single JSON object as a list of one update.{_RESET}")
             else:
-                print(
+                log.error(
                     f"{_ERROR}[{branch_name_for_log}] LLM response parsed as JSON but is not a list of updates or a single update object: {type(parsed_json)}{_RESET}\nRaw response: {original_response_text}\n{_DEBUG}Parsed response: {response_text}{_RESET}"
                 )
                 return []
         except json.JSONDecodeError:
-            print(
+            log.info(
                 f"{_GRAY}[{branch_name_for_log}] LLM response not valid JSON, trying line-by-line parsing. Response: '{response_text[:100]}...' {_RESET}"
             )
             line_updates_temp = []
@@ -568,9 +569,9 @@ class DataSummarizer(DSPromptsMixin, DSDiscoveryMixin, DSUpdatesMixin, DSTravers
 
             if line_updates_temp:
                 updates = line_updates_temp
-                print(f"{_GRAY}[{branch_name_for_log}] Parsed {len(updates)} updates from line-by-line format.{_RESET}")
+                log.info(f"{_GRAY}[{branch_name_for_log}] Parsed {len(updates)} updates from line-by-line format.{_RESET}")
             else:
-                print(
+                log.error(
                     f"{_ERROR}[{branch_name_for_log}] Failed to parse LLM response as JSON or line-by-line updates. Raw response: {response_text}{_RESET}"
                 )
                 return []
@@ -579,21 +580,21 @@ class DataSummarizer(DSPromptsMixin, DSDiscoveryMixin, DSUpdatesMixin, DSTravers
         valid_updates = []
         for i, update_item in enumerate(updates):
             if not isinstance(update_item, dict) or "path" not in update_item or "value" not in update_item:
-                print(
+                log.error(
                     f"{_ERROR}[{branch_name_for_log}] Invalid update item format at index {i} after parsing: {update_item}{_RESET}"
                 )
                 continue
             if not isinstance(update_item["path"], str):
-                print(
+                log.info(
                     f"{_ERROR}[{branch_name_for_log}] Path in update item is not a string: {update_item['path']}. Skipping update.{_RESET}"
                 )
                 continue
             valid_updates.append(update_item)
 
         if not valid_updates and updates:  # Some items were filtered
-            print(f"{_GRAY}[{branch_name_for_log}] Some parsed update items were invalid.{_RESET}")
+            log.info(f"{_GRAY}[{branch_name_for_log}] Some parsed update items were invalid.{_RESET}")
         elif not updates:  # No updates parsed at all
-            print(f"{_GRAY}[{branch_name_for_log}] No updates found in the parsed LLM response.{_RESET}")
+            log.info(f"{_GRAY}[{branch_name_for_log}] No updates found in the parsed LLM response.{_RESET}")
 
         return valid_updates
 
@@ -674,7 +675,7 @@ class DataSummarizer(DSPromptsMixin, DSDiscoveryMixin, DSUpdatesMixin, DSTravers
                 try:
                     subject_data = load_json(subject_path) or {}
                 except (OSError, ValueError) as e:
-                    print(f"{_ERROR}Error loading subject data for '{subject_name}': {e}{_RESET}")
+                    log.info(f"{_ERROR}Error loading subject data for '{subject_name}': {e}{_RESET}")
                     return f"[Error loading {subject_name}]"
             else:
                 # Subject file doesn't exist yet

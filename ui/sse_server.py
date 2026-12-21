@@ -12,14 +12,15 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
 from .update_queue import get_update_queue
+from ..utils.log import log
 
 _ALLOWED_ORIGINS = [
     o.strip() for o in os.environ.get("DSS_ALLOWED_ORIGIN", "http://127.0.0.1:7860").split(",") if o.strip()
 ]
 _SSE_TOKEN = os.environ.get("DSS_SSE_TOKEN", "")
 
-print(f"[DSS SSE] Allowed origins at import: {_ALLOWED_ORIGINS}")
-print(f"[DSS SSE] DSS_ALLOWED_ORIGIN env var: {os.environ.get('DSS_ALLOWED_ORIGIN', '(not set)')}")
+log.info(f"[DSS SSE] Allowed origins at import: {_ALLOWED_ORIGINS}")
+log.info(f"[DSS SSE] DSS_ALLOWED_ORIGIN env var: {os.environ.get('DSS_ALLOWED_ORIGIN', '(not set)')}")
 
 
 class SSEServer:
@@ -98,7 +99,7 @@ class SSEServer:
                     The origin to echo back in the CORS header, or None if rejected.
                 """
                 origin = self.headers.get("Origin", "")
-                print(f"[DSS SSE] _validate_request: Origin='{origin}', _ALLOWED_ORIGINS={_ALLOWED_ORIGINS}")
+                log.info(f"[DSS SSE] _validate_request: Origin='{origin}', _ALLOWED_ORIGINS={_ALLOWED_ORIGINS}")
                 allow_wildcard = "*" in _ALLOWED_ORIGINS
                 if not allow_wildcard and origin:
                     matched = False
@@ -112,7 +113,7 @@ class SSEServer:
                             matched = True
                             break
                     if not matched:
-                        print(f"[DSS SSE] Origin rejected: '{origin}' not in {_ALLOWED_ORIGINS}")
+                        log.info(f"[DSS SSE] Origin rejected: '{origin}' not in {_ALLOWED_ORIGINS}")
                         self.send_response(403)
                         self.send_header("Content-Type", "text/plain")
                         self.end_headers()
@@ -126,14 +127,14 @@ class SSEServer:
                         query_params = parse_qs(parsed.query)
                         token = query_params.get("token", [""])[0] or query_params.get("sse_token", [""])[0]
                     if token != _SSE_TOKEN:
-                        print(f"[DSS SSE] Token rejected")
+                        log.info(f"[DSS SSE] Token rejected")
                         self.send_response(403)
                         self.send_header("Content-Type", "text/plain")
                         self.end_headers()
                         self.wfile.write(b"Forbidden: invalid token")
                         return None
                 result = origin if origin else "*"
-                print(f"[DSS SSE] Origin accepted, returning '{result}'")
+                log.info(f"[DSS SSE] Origin accepted, returning '{result}'")
                 return result
 
             def _handle_sse(self):
@@ -146,7 +147,7 @@ class SSEServer:
                 if matched_origin is None:
                     return
 
-                print(f"[DSS SSE] Client connected")
+                log.info(f"[DSS SSE] Client connected")
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream")
                 self.send_header("Cache-Control", "no-cache")
@@ -156,10 +157,10 @@ class SSEServer:
 
                 # Send buffered events first (catch-up)
                 buffered = parent._queue.get_buffered_events()
-                print(f"[DSS SSE] Sending {len(buffered)} buffered events")
+                log.info(f"[DSS SSE] Sending {len(buffered)} buffered events")
                 for event_json in buffered:
                     if not self._send_event(event_json):
-                        print(f"[DSS SSE] Client disconnected during catch-up")
+                        log.info(f"[DSS SSE] Client disconnected during catch-up")
                         return
 
                 # Stream live events via polling
@@ -175,7 +176,7 @@ class SSEServer:
                     if current_count > last_event_count:
                         for event_json in events[last_event_count:]:
                             if not self._send_event(event_json):
-                                print("[DSS SSE] Client disconnected")
+                                log.info("[DSS SSE] Client disconnected")
                                 return
                         last_event_count = current_count
                         last_heartbeat = time.time()
@@ -283,7 +284,7 @@ class SSEServer:
             self.port = self._server.server_address[1]
             return self.port
         except OSError as e:
-            print(f"[DSS SSE] Failed to start on port {self.port}: {e}")
+            log.info(f"[DSS SSE] Failed to start on port {self.port}: {e}")
             self._running = False
             return -1
 

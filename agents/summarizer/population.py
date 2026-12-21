@@ -32,6 +32,7 @@ from ...utils.helpers import (
 
 from ...utils.schema_parser import SchemaParser, ParsedSchemaClass
 from .context_engine import base_state
+from ...utils.log import log
 
 if False:  # forward refs only
     pass
@@ -88,13 +89,13 @@ class PopulationMixin:
         target_file = population_config.get("target_file", f"{subject_name}.json")
         prompt_template = population_config.get("prompt_template", "")
 
-        print(f"{_DEBUG}Attempting to populate '{subject_name}' for {initial_world_data_path}{_RESET}")
+        log.info(f"{_DEBUG}Attempting to populate '{subject_name}' for {initial_world_data_path}{_RESET}")
         target_path = initial_world_data_path / target_file
 
         try:
             schema_def = schema_parser.get_subject_class(subject_name)
             if not schema_def:
-                print(f"{_ERROR}Could not retrieve schema definition for '{subject_name}'. Aborting.{_RESET}")
+                log.info(f"{_ERROR}Could not retrieve schema definition for '{subject_name}'. Aborting.{_RESET}")
                 save_json({}, target_path)
                 return
 
@@ -138,9 +139,9 @@ class PopulationMixin:
             pm = self._phase_manager
 
             for attempt in range(max_retries + 1):
-                print(f"{_DEBUG}Attempt {attempt + 1}/{max_retries + 1} to generate '{subject_name}' data...{_RESET}")
+                log.info(f"{_DEBUG}Attempt {attempt + 1}/{max_retries + 1} to generate '{subject_name}' data...{_RESET}")
                 if attempt > 0:
-                    print(f"{_INPUT}Retrying LLM prompt for '{subject_name}' with validation feedback.{_RESET}")
+                    log.info(f"{_INPUT}Retrying LLM prompt for '{subject_name}' with validation feedback.{_RESET}")
                     if phase_id and step_id:
                         pm.warn_step(phase_id, step_id, f"Retry {attempt}/{max_retries}")
 
@@ -154,11 +155,11 @@ class PopulationMixin:
                 )
 
                 if runtime.stop_everything:
-                    print(f"{_HILITE}Stop signal received during '{subject_name}' generation.{_RESET}")
+                    log.info(f"{_HILITE}Stop signal received during '{subject_name}' generation.{_RESET}")
                     save_json({}, target_path)
                     return
 
-                print(f"{_DEBUG}LLM response for '{subject_name}' (Attempt {attempt + 1}): {response_text[:300]}...{_RESET}")
+                log.info(f"{_DEBUG}LLM response for '{subject_name}' (Attempt {attempt + 1}): {response_text[:300]}...{_RESET}")
                 cleaned_response = strip_response(response_text)
 
                 try:
@@ -168,12 +169,12 @@ class PopulationMixin:
                     if not validation_errors:
                         self._set_internal_fields(current_data, message_node="1_1_1")
                         populated_data = current_data
-                        print(f"{_SUCCESS}'{subject_name}' data validated successfully on attempt {attempt + 1}.{_RESET}")
+                        log.info(f"{_SUCCESS}'{subject_name}' data validated successfully on attempt {attempt + 1}.{_RESET}")
                         break
                     else:
-                        print(f"{_ERROR}Validation errors for '{subject_name}' on attempt {attempt + 1}:{_RESET}")
+                        log.info(f"{_ERROR}Validation errors for '{subject_name}' on attempt {attempt + 1}:{_RESET}")
                         for err in validation_errors:
-                            print(f"{_ERROR}- {err}{_RESET}")
+                            log.error(f"{_ERROR}- {err}{_RESET}")
 
                         if attempt < max_retries:
                             error_feedback = f"The previous attempt to generate JSON for '{subject_name}' failed with validation errors:\n"
@@ -191,8 +192,8 @@ class PopulationMixin:
                                 retry_feedback_placeholder=error_feedback + "\n",
                             )
                 except json.JSONDecodeError as e:
-                    print(f"{_ERROR}Failed to parse LLM response for '{subject_name}' as JSON: {e}{_RESET}")
-                    print(f"{_ERROR}LLM Raw Response was: {_GRAY}{cleaned_response}{_RESET}")
+                    log.info(f"{_ERROR}Failed to parse LLM response for '{subject_name}' as JSON: {e}{_RESET}")
+                    log.error(f"{_ERROR}LLM Raw Response was: {_GRAY}{cleaned_response}{_RESET}")
                     if attempt < max_retries:
                         error_feedback = f"The previous JSON was invalid. Ensure valid JSON output.\n"
                         prompt = format_str_or_jinja(
@@ -207,22 +208,22 @@ class PopulationMixin:
                             retry_feedback_placeholder=error_feedback,
                         )
                 except Exception as e:
-                    print(f"{_ERROR}Unexpected error during '{subject_name}' processing on attempt {attempt + 1}: {e}{_RESET}")
+                    log.info(f"{_ERROR}Unexpected error during '{subject_name}' processing on attempt {attempt + 1}: {e}{_RESET}")
                     traceback.print_exc()
 
             if populated_data:
                 save_json(populated_data, target_path)
-                print(f"{_SUCCESS}Successfully populated and saved '{target_file}' at {target_path}{_RESET}")
+                log.info(f"{_SUCCESS}Successfully populated and saved '{target_file}' at {target_path}{_RESET}")
                 if phase_id and step_id:
                     pm.done_step(phase_id, step_id, f"Populated {subject_name}: {response_text}")
                 return response_text
             else:
-                print(f"{_ERROR}Failed to populate '{subject_name}' after all retries. Saving empty JSON.{_RESET}")
+                log.info(f"{_ERROR}Failed to populate '{subject_name}' after all retries. Saving empty JSON.{_RESET}")
                 save_json({}, target_path)
                 return None
 
         except Exception as e:
-            print(f"{_ERROR}Error in _populate_subject_direct for '{subject_name}': {e}{_RESET}")
+            log.info(f"{_ERROR}Error in _populate_subject_direct for '{subject_name}': {e}{_RESET}")
             traceback.print_exc()
             save_json({}, target_path)
             return None
@@ -271,12 +272,12 @@ class PopulationMixin:
                     e for e in parsed_entities if isinstance(e, dict) and "type" in e and "name" in e and "descriptor" in e
                 ]
             else:
-                print(f"{_ERROR}LLM response for entity identification was not a list.{_RESET}")
+                log.error(f"{_ERROR}LLM response for entity identification was not a list.{_RESET}")
         except json.JSONDecodeError as e:
-            print(f"{_ERROR}Failed to parse LLM response for entity identification as JSON: {e}{_RESET}")
-            print(f"{_ERROR}LLM Raw Response was: {_GRAY}{cleaned_id_response}{_RESET}")
+            log.error(f"{_ERROR}Failed to parse LLM response for entity identification as JSON: {e}{_RESET}")
+            log.error(f"{_ERROR}LLM Raw Response was: {_GRAY}{cleaned_id_response}{_RESET}")
         except Exception as e:
-            print(f"{_ERROR}An unexpected error occurred during entity identification parsing: {e}{_RESET}")
+            log.error(f"{_ERROR}An unexpected error occurred during entity identification parsing: {e}{_RESET}")
             traceback.print_exc()
 
         # Post-LLM filter: remove entities matching already-populated subjects
@@ -288,7 +289,7 @@ class PopulationMixin:
             if e.get("name", "").lower() not in all_excluded
         ]
         if len(filtered) < len(identified_entities):
-            print(f"{_DEBUG}Filtered out {len(identified_entities) - len(filtered)} entities matching already-populated subjects.{_RESET}")
+            log.info(f"{_DEBUG}Filtered out {len(identified_entities) - len(filtered)} entities matching already-populated subjects.{_RESET}")
         identified_entities = filtered
         return identified_entities
 
@@ -319,7 +320,7 @@ class PopulationMixin:
         identification_prompt_template = population_config.get("identification_prompt", "")
         population_prompt_template = population_config.get("population_prompt", "")
 
-        print(f"{_DEBUG}Attempting to populate entities via identification for '{subject_name}'{_RESET}")
+        log.info(f"{_DEBUG}Attempting to populate entities via identification for '{subject_name}'{_RESET}")
 
         # TODO: Pass in more context variables (example json, schema definitions, etc.) to the prompts
         char_context = state.get("context", "")
@@ -366,7 +367,7 @@ class PopulationMixin:
                 + "\n".join(exclusion_lines)
             )
 
-        print(f"{_DEBUG}Prompting LLM for entity identification...{_RESET}")
+        log.info(f"{_DEBUG}Prompting LLM for entity identification...{_RESET}")
         identification_response_text, _ = self.generate_with_sse(
             prompt=identification_prompt,
             state=custom_state,
@@ -377,21 +378,21 @@ class PopulationMixin:
         )
 
         if runtime.stop_everything:
-            print(f"{_HILITE}Stop signal received during entity identification.{_RESET}")
+            log.info(f"{_HILITE}Stop signal received during entity identification.{_RESET}")
             for tf in target_files:
                 save_json({}, initial_world_data_path / tf)
             return
 
-        print(f"{_DEBUG}LLM response for entity identification: {identification_response_text[:300]}...{_RESET}")
+        log.info(f"{_DEBUG}LLM response for entity identification: {identification_response_text[:300]}...{_RESET}")
 
         identified_entities = self._parse_identified_entities(identification_response_text, existing_names)
         if not identified_entities:
-            print(f"{_INPUT}No entities identified by LLM or parsing failed. Saving empty files.{_RESET}")
+            log.info(f"{_INPUT}No entities identified by LLM or parsing failed. Saving empty files.{_RESET}")
             for tf in target_files:
                 save_json({}, initial_world_data_path / tf)
             return
 
-        print(f"{_SUCCESS}Identified {len(identified_entities)} entities. Proceeding to detail extraction.{_RESET}")
+        log.info(f"{_SUCCESS}Identified {len(identified_entities)} entities. Proceeding to detail extraction.{_RESET}")
 
         # Step 2: Populate each entity
         entity_data = {tf.replace(".json", ""): {} for tf in target_files}
@@ -405,7 +406,7 @@ class PopulationMixin:
             # Determine which target file to use
             target_key = type_mapping.get(entity_type, entity_type + "s")  # "character" -> "characters", "entity" -> "entities"
             if target_key not in entity_data:
-                print(f"{_ERROR}Unknown entity type '{entity_type}' for '{entity_name}'. Skipping.{_RESET}")
+                log.info(f"{_ERROR}Unknown entity type '{entity_type}' for '{entity_name}'. Skipping.{_RESET}")
                 continue
 
             # Use plural schema name for validation (e.g., "Groups" not "Group")
@@ -456,9 +457,9 @@ class PopulationMixin:
                     detail_response_text = ""
 
                     for attempt in range(max_retries + 1):
-                        print(f"{_DEBUG}Attempt {attempt + 1}/{max_retries + 1} to generate details for {entity_type} '{entity_name}'...{_RESET}")
+                        log.info(f"{_DEBUG}Attempt {attempt + 1}/{max_retries + 1} to generate details for {entity_type} '{entity_name}'...{_RESET}")
                         if attempt > 0:
-                            print(f"{_INPUT}Retrying LLM prompt for '{entity_name}' with validation feedback.{_RESET}")
+                            log.info(f"{_INPUT}Retrying LLM prompt for '{entity_name}' with validation feedback.{_RESET}")
                             if phase_id and step_id:
                                 pm.warn_step(phase_id, step_id, f"Retry {attempt}/{max_retries}")
 
@@ -472,10 +473,10 @@ class PopulationMixin:
                         )
 
                         if runtime.stop_everything:
-                            print(f"{_HILITE}Stop signal received during detail extraction for '{entity_name}'.{_RESET}")
+                            log.info(f"{_HILITE}Stop signal received during detail extraction for '{entity_name}'.{_RESET}")
                             break
 
-                        print(f"{_DEBUG}LLM response for '{entity_name}' (Attempt {attempt+1}): {detail_response_text[:300]}...{_RESET}")
+                        log.info(f"{_DEBUG}LLM response for '{entity_name}' (Attempt {attempt+1}): {detail_response_text[:300]}...{_RESET}")
                         cleaned_detail_response = strip_response(detail_response_text)
 
                         try:
@@ -514,12 +515,12 @@ class PopulationMixin:
                             if not validation_errors:
                                 self._set_internal_fields(current_entity_data, message_node="1_1_1")
                                 entity_data_validated = current_entity_data
-                                print(f"{_SUCCESS}Details for {entity_type} '{entity_name}' validated successfully on attempt {attempt + 1}.{_RESET}")
+                                log.info(f"{_SUCCESS}Details for {entity_type} '{entity_name}' validated successfully on attempt {attempt + 1}.{_RESET}")
                                 break
                             else:
-                                print(f"{_ERROR}Validation errors for '{entity_name}' on attempt {attempt + 1}:{_RESET}")
+                                log.info(f"{_ERROR}Validation errors for '{entity_name}' on attempt {attempt + 1}:{_RESET}")
                                 for err in validation_errors:
-                                    print(f"{_ERROR}- {err}{_RESET}")
+                                    log.error(f"{_ERROR}- {err}{_RESET}")
 
                                 if attempt < max_retries:
                                     error_feedback = f"The previous attempt to generate JSON for '{entity_name}' failed validation. Correct these issues:\n"
@@ -542,8 +543,8 @@ class PopulationMixin:
                                     if ref_lines:
                                         population_prompt += "\n\n" + "\n".join(ref_lines)
                         except json.JSONDecodeError as e:
-                            print(f"{_ERROR}Failed to parse LLM response for '{entity_name}' as JSON: {e}{_RESET}")
-                            print(f"{_ERROR}LLM Raw Response was: {_GRAY}{cleaned_detail_response}{_RESET}")
+                            log.info(f"{_ERROR}Failed to parse LLM response for '{entity_name}' as JSON: {e}{_RESET}")
+                            log.error(f"{_ERROR}LLM Raw Response was: {_GRAY}{cleaned_detail_response}{_RESET}")
                             if attempt < max_retries:
                                 population_prompt = format_str_or_jinja(
                                     population_prompt_template,
@@ -562,7 +563,7 @@ class PopulationMixin:
                                 if ref_lines:
                                     population_prompt += "\n\n" + "\n".join(ref_lines)
                         except Exception as e:
-                            print(f"{_ERROR}Unexpected error processing '{entity_name}' on attempt {attempt + 1}: {e}{_RESET}")
+                            log.info(f"{_ERROR}Unexpected error processing '{entity_name}' on attempt {attempt + 1}: {e}{_RESET}")
                             traceback.print_exc()
 
                     if entity_data_validated:
@@ -570,17 +571,17 @@ class PopulationMixin:
                             entity_data[target_key].update(entity_data_validated[wrapper_key])
                         else:
                             entity_data[target_key][entity_name] = entity_data_validated
-                        print(f"{_SUCCESS}Successfully populated and stored details for {entity_type} '{entity_name}'.{_RESET}")
+                        log.info(f"{_SUCCESS}Successfully populated and stored details for {entity_type} '{entity_name}'.{_RESET}")
                         if phase_id and step_id:
                             pm.done_step(phase_id, step_id, f"Populated {entity_name}: {detail_response_text}")
                     else:
-                        print(f"{_ERROR}Failed to populate valid details for {entity_type} '{entity_name}' after all retries.{_RESET}")
+                        log.info(f"{_ERROR}Failed to populate valid details for {entity_type} '{entity_name}' after all retries.{_RESET}")
 
                 if runtime.stop_everything:
-                    print(f"{_HILITE}Stop signal received after processing for '{entity_name}'. Aborting.{_RESET}")
+                    log.info(f"{_HILITE}Stop signal received after processing for '{entity_name}'. Aborting.{_RESET}")
                     break
             except Exception as e:
-                print(f"{_ERROR}Error populating entity '{entity_name}': {e}{_RESET}")
+                log.info(f"{_ERROR}Error populating entity '{entity_name}': {e}{_RESET}")
                 traceback.print_exc()
 
         # Save all populated data with wrapper_key wrapper
@@ -589,7 +590,7 @@ class PopulationMixin:
             raw_data = entity_data.get(key, {})
             wrapped_data = {wrapper_key: raw_data} if wrapper_key else raw_data
             save_json(wrapped_data, initial_world_data_path / tf)
-            print(f"{_SUCCESS}Saved '{tf}' at {initial_world_data_path}{_RESET}")
+            log.info(f"{_SUCCESS}Saved '{tf}' at {initial_world_data_path}{_RESET}")
 
         return detail_response_text if detail_response_text else None
 
@@ -606,7 +607,7 @@ class PopulationMixin:
         'initial_population' defined in their defaults.
         """
 
-        print(f"{_DEBUG}Starting schema-driven initial population...{_RESET}")
+        log.info(f"{_DEBUG}Starting schema-driven initial population...{_RESET}")
 
         pm = self._phase_manager
         subject_names = [name for name, schema_def in schema_parser.get_subject_classes().items() if schema_def.defaults.get("initial_population")]
@@ -624,7 +625,7 @@ class PopulationMixin:
             mode = population_config.get("mode", "direct")
             phase_id = f"initial_population.{subject_name.lower().replace(' ', '_')}"
 
-            print(f"{_DEBUG}Populating '{subject_name}' using mode '{mode}'...{_RESET}")
+            log.info(f"{_DEBUG}Populating '{subject_name}' using mode '{mode}'...{_RESET}")
 
             pm.start_phase(phase_id, f"Populate {subject_name}")
             pm.start_step(phase_id, "populate", f"Populating {subject_name}...")
@@ -652,7 +653,7 @@ class PopulationMixin:
                         step_id="populate",
                     )
                 else:
-                    print(f"{_WARNING}Unknown population mode '{mode}' for '{subject_name}'. Skipping.{_RESET}")
+                    log.info(f"{_WARNING}Unknown population mode '{mode}' for '{subject_name}'. Skipping.{_RESET}")
                     pm.skip_phase(phase_id, f"Unknown mode: {mode}")
 
                 if response is not None:
@@ -662,13 +663,13 @@ class PopulationMixin:
                 pm.done_phase(phase_id)
             except Exception as e:
                 pm.error_phase(phase_id, str(e))
-                print(f"{_ERROR}Error populating '{subject_name}': {e}{_RESET}")
+                log.info(f"{_ERROR}Error populating '{subject_name}': {e}{_RESET}")
 
         pm.done_phase("initial_population")
         pm.end_turn()
         pm.end_session(publish=False)
 
-        print(f"{_SUCCESS}Schema-driven initial population complete.{_RESET}")
+        log.info(f"{_SUCCESS}Schema-driven initial population complete.{_RESET}")
 
     def _populate_from_first_scene(
         self,
@@ -737,7 +738,7 @@ class PopulationMixin:
                         step_id="populate",
                     )
                 else:
-                    print(f"{_WARNING}Unknown population mode '{mode}' for '{subject_name}'. Skipping.{_RESET}")
+                    log.info(f"{_WARNING}Unknown population mode '{mode}' for '{subject_name}'. Skipping.{_RESET}")
                     pm.skip_phase(phase_id, f"Unknown mode: {mode}")
 
                 if response is not None:
@@ -747,12 +748,12 @@ class PopulationMixin:
                 pm.done_phase(phase_id)
             except Exception as e:
                 pm.error_phase(phase_id, str(e))
-                print(f"{_ERROR}Error in first-scene population for '{subject_name}': {e}{_RESET}")
+                log.info(f"{_ERROR}Error in first-scene population for '{subject_name}': {e}{_RESET}")
 
         pm.done_phase("first_scene_population")
         pm.end_turn()
         pm.end_session(publish=False)
 
-        print(f"{_SUCCESS}First-scene population complete.{_RESET}")
+        log.info(f"{_SUCCESS}First-scene population complete.{_RESET}")
 
 

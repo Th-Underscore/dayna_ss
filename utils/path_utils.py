@@ -2,6 +2,7 @@ import traceback
 from typing import Any, Iterable
 
 from .console import _ERROR, _RESET, TypedKey
+from .log import log
 
 
 def recursive_get(data: dict | Iterable, keyList: Iterable[Any], default: Any = None):
@@ -46,7 +47,7 @@ def recursive_get(data: dict | Iterable, keyList: Iterable[Any], default: Any = 
     except (KeyError, IndexError, TypeError):
         return default
     except Exception as e:
-        print(f"{_ERROR}Error getting value:{_RESET} {e}")
+        log.error(f"{_ERROR}Error getting value:{_RESET} {e}")
         traceback.print_exc()
         return None
 

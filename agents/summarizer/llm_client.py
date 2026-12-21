@@ -22,6 +22,7 @@ from ...utils.helpers import (
     _WARNING,
     strip_thinking,
 )
+from ...utils.log import log
 
 if False:  # forward refs only
     pass
@@ -117,7 +118,7 @@ class LLMClientMixin:
 
             # Emit LLM generation started
             eval_start_time = time.time()
-            print(f"[DSS] {phase_id}/{step_id} prompt={len(prompt)}ch")
+            log.info(f"[DSS] {phase_id}/{step_id} prompt={len(prompt)}ch")
             self._update_queue.publish({
                 "type": "step_update",
                 "phase": {"id": phase_id},
@@ -162,7 +163,7 @@ class LLMClientMixin:
 
         except Exception as e:
             error_msg = f"Error in generate_with_sse: {str(e)}"
-            print(f"{_ERROR}{error_msg}{_RESET}")
+            log.error(f"{_ERROR}{error_msg}{_RESET}")
             traceback.print_exc()
             self._update_queue.publish({
                 "type": "step_update",
@@ -188,7 +189,7 @@ class LLMClientMixin:
             "step": {"id": step_id, "complete": True, "message": final_text},
         })
 
-        print(f"[DSS] {phase_id}/{step_id} done out={len(text)}ch dur={(time.time()-eval_start_time):.2f}s")
+        log.info(f"[DSS] {phase_id}/{step_id} done out={len(text)}ch dur={(time.time()-eval_start_time):.2f}s")
         return text.strip(), stop
 
     def generate_summary_with_streaming(
@@ -248,9 +249,9 @@ class LLMClientMixin:
                         yield text, ""
                     if runtime.stop_everything:
                         return
-                    print(f"{_GRAY}Generated summary length: {token_count} ({len(text)}){_RESET}")
+                    log.info(f"{_GRAY}Generated summary length: {token_count} ({len(text)}){_RESET}")
         except Exception as e:
-            print(f"{_ERROR}Error generating summary: {str(e)}{_RESET}")
+            log.error(f"{_ERROR}Error generating summary: {str(e)}{_RESET}")
             traceback.print_exc()
 
     def generate_with_tool_loop(
@@ -286,7 +287,7 @@ class LLMClientMixin:
             max_tool_calls = self.config.get("max_tool_calls_per_turn", 5)
 
         self.log_activity("Active Retrieval", "Starting tool call loop", "info")
-        print(f"{_HILITE}Starting active retrieval mode with max {max_tool_calls} tool calls{_RESET}")
+        log.info(f"{_HILITE}Starting active retrieval mode with max {max_tool_calls} tool calls{_RESET}")
 
         tool_call_stopping_strings = self.config.get("tool_call_stopping_strings", ["UNCHANGED", "NO_UPDATE"])
 
@@ -300,7 +301,7 @@ class LLMClientMixin:
                 return
 
             self.log_activity("Generation", f"Turn {tool_call_count + 1}", "info")
-            print(f"{_DEBUG}Tool call loop turn {tool_call_count + 1}{_RESET}")
+            log.info(f"{_DEBUG}Tool call loop turn {tool_call_count + 1}{_RESET}")
 
             accumulated_text = ""
             found_tool_call = False
@@ -356,7 +357,7 @@ class LLMClientMixin:
 
         if tool_call_count >= max_tool_calls:
             self.log_activity("Tool Limit", f"Reached max tool calls ({max_tool_calls})", "warning")
-            print(f"{_WARNING}Reached max tool calls ({max_tool_calls}), continuing without more tool calls{_RESET}")
+            log.warning(f"{_WARNING}Reached max tool calls ({max_tool_calls}), continuing without more tool calls{_RESET}")
 
         full_response = full_response or accumulated_text
         yield full_response, "tool_limit"

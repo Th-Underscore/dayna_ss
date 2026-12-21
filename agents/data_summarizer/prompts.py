@@ -24,6 +24,7 @@ from ...utils.schema_parser import (
 from ...utils.data_expansion import _make_comments_inline
 
 from ..formatted_data import FormattedData
+from ...utils.log import log
 
 if False:  # forward refs only
     pass
@@ -465,7 +466,7 @@ class DSPromptsMixin:
                     if k.startswith("_") or k in rel_names
                 }
                 if 0 < len(filtered) < len(current_value) and (set(filtered) & rel_names):
-                    print(f"{_DEBUG}Filtered '{item_name}': {len(current_value)} → {len(filtered)} entries (graph relevance){_RESET}")
+                    log.info(f"{_DEBUG}Filtered '{item_name}': {len(current_value)} → {len(filtered)} entries (graph relevance){_RESET}")
                     current_value = filtered
 
         schema_snippet_str = ""
@@ -477,7 +478,7 @@ class DSPromptsMixin:
 
         if target_schema_or_type:
             target_name: str = getattr(target_schema_or_type, "name", str(target_schema_or_type))
-            print(f"{_INPUT}Generating schema snippet and example JSON for {target_name}{_RESET}")
+            log.info(f"{_INPUT}Generating schema snippet and example JSON for {target_name}{_RESET}")
             try:
                 schema_snippet_str = lambda: json.dumps(
                     strip_underscore_keys(self.schema_parser.get_relevant_json_schema_definitions(target_schema_or_type)), indent=2
@@ -489,7 +490,7 @@ class DSPromptsMixin:
                 ))
                 enum_constraints = lambda: self.schema_parser.get_enum_constraints(target_schema_or_type)
             except Exception as e:
-                print(f"{_ERROR}Error generating schema snippet or example JSON for {target_name}: {e}{_RESET}")
+                log.error(f"{_ERROR}Error generating schema snippet or example JSON for {target_name}: {e}{_RESET}")
                 traceback.print_exc()
 
         if formatted_data:
@@ -561,7 +562,7 @@ class DSPromptsMixin:
         try:
             return format_str_or_jinja(prompt_template_str, **format_kwargs)
         except KeyError as e:
-            print(
+            log.info(
                 f"{_ERROR}Missing key in prompt template formatting: {e}. Template: '{prompt_template_str}', Args: {format_kwargs}{_RESET}"
             )
             return f"Update field '{field_name}' for item '{item_name}'. Current value: {current_value}"

@@ -41,6 +41,7 @@ from ...utils.helpers import (
 from ...utils.background_importer import (
     start_background_import,
 )
+from ...utils.log import log
 
 
 start_background_import("nltk")
@@ -359,10 +360,10 @@ class RetrieverRetrospectiveMixin:
             if not found:
                 return None
             _ms = (time.perf_counter() - _t0) * 1000
-            print(f"{_DEBUG}R10 retrospective: {len(hits)} units anchored, range {lo}-{hi}, +{ {k: len(v) for k, v in found.items()} } in {_ms:.0f}ms{_RESET}", flush=True)
+            log.info(f"{_DEBUG}R10 retrospective: {len(hits)} units anchored, range {lo}-{hi}, +{ {k: len(v) for k, v in found.items()} } in {_ms:.0f}ms{_RESET}")
             return found
         except Exception as e:
-            print(f"{_WARNING}R10 retrospective scan failed ({type(e).__name__}: {e}); skipping{_RESET}")
+            log.warning(f"{_WARNING}R10 retrospective scan failed ({type(e).__name__}: {e}); skipping{_RESET}")
             return None
 
     def _semantic_entity_fallback(

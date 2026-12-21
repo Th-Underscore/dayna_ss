@@ -12,6 +12,7 @@ from .entity_graph_types import (
     EntityNode,
     Relationship,
 )
+from ...utils.log import log
 
 
 class EntityGraphStorageMixin:
@@ -28,7 +29,7 @@ class EntityGraphStorageMixin:
             if self.source_fingerprint == saved_fingerprint:
                 self._load_from_disk(graph_path)
             else:
-                print(f"{_DEBUG}Source files have changed, rebuilding entity graph...{_RESET}")
+                log.info(f"{_DEBUG}Source files have changed, rebuilding entity graph...{_RESET}")
                 self._build_from_source_files()
                 self._save_to_disk(graph_path)
         else:
@@ -84,7 +85,7 @@ class EntityGraphStorageMixin:
             for r in data.get("relationships", [])
         ]
 
-        print(f"{_SUCCESS}Loaded entity graph with {len(self.nodes)} nodes and {len(self.relationships)} relationships{_RESET}")
+        log.info(f"{_SUCCESS}Loaded entity graph with {len(self.nodes)} nodes and {len(self.relationships)} relationships{_RESET}")
 
     def _compute_graph_stats(self) -> dict[str, dict]:
         node_out: dict[str, list[int]] = {}
@@ -156,7 +157,7 @@ class EntityGraphStorageMixin:
         }
 
         save_json(data, graph_path)
-        print(f"{_DEBUG}Saved entity graph to {graph_path}{_RESET}")
+        log.info(f"{_DEBUG}Saved entity graph to {graph_path}{_RESET}")
 
     def rebuild(self):
         """Rebuild the graph from source files."""

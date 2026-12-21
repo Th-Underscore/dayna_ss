@@ -162,16 +162,16 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
         self.arcs = self._load_json(self.arcs_path)
         self.knowledge = self._load_json(self.knowledge_path)
 
-        print(f"{_DEBUG}StoryContextRetriever loaded:")
-        print(f"  history_path: {history_path}")
-        print(f"  characters keys: {list(self.characters.keys()) if self.characters else 'empty'}")
-        print(f"  groups keys: {list(self.groups.keys()) if self.groups else 'empty'}")
-        print(f"  elements keys: {list(self.elements.keys()) if self.elements else 'empty'}")
-        print(f"  events keys: {list(self.events.keys()) if self.events else 'empty'}")
-        print(f"  general_info keys: {list(self.general_info.keys()) if self.general_info else 'empty'}")
-        print(f"  current_scene keys: {list(self.current_scene.keys()) if self.current_scene else 'empty'}")
-        print(f"  arcs count: {len(self.arcs) if self.arcs else 0}")
-        print(f"  knowledge count: {len(self.knowledge.get('entries', self.knowledge)) if self.knowledge else 0}{_RESET}")
+        log.info(f"{_DEBUG}StoryContextRetriever loaded:")
+        log.info(f"  history_path: {history_path}")
+        log.info(f"  characters keys: {list(self.characters.keys()) if self.characters else 'empty'}")
+        log.info(f"  groups keys: {list(self.groups.keys()) if self.groups else 'empty'}")
+        log.info(f"  elements keys: {list(self.elements.keys()) if self.elements else 'empty'}")
+        log.info(f"  events keys: {list(self.events.keys()) if self.events else 'empty'}")
+        log.info(f"  general_info keys: {list(self.general_info.keys()) if self.general_info else 'empty'}")
+        log.info(f"  current_scene keys: {list(self.current_scene.keys()) if self.current_scene else 'empty'}")
+        log.info(f"  arcs count: {len(self.arcs) if self.arcs else 0}")
+        log.info(f"  knowledge count: {len(self.knowledge.get('entries', self.knowledge)) if self.knowledge else 0}{_RESET}")
 
         # Initialize entity graph for relationship tracking
         self.schema_classes = schema_classes or {}
@@ -179,9 +179,9 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
         self.schema_wrapper = SchemaWrapper(self.schema_classes) if self.schema_classes else None
         try:
             self.entity_graph = EntityGraph(history_path, persist=True, schema_classes=schema_classes)
-            print(f"{_DEBUG}EntityGraph initialized with {len(self.entity_graph.nodes)} nodes{_RESET}")
+            log.info(f"{_DEBUG}EntityGraph initialized with {len(self.entity_graph.nodes)} nodes{_RESET}")
         except Exception as e:
-            print(f"{_ERROR}Failed to initialize EntityGraph: {e}{_RESET}")
+            log.error(f"{_ERROR}Failed to initialize EntityGraph: {e}{_RESET}")
             self.entity_graph = None
 
         # Store summarizer and pass to chunker for LLM-based speaker extraction
@@ -196,8 +196,8 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
         try:
             self.chunker = MessageChunker(history_path, characters_map, groups_map, self.elements, self.events, self.current_scene, summarizer=summarizer, use_llm_for_speakers=self.use_llm_for_speakers, persist_message_index_copies=persist_mi_copies)
         except Exception as e:
-            print(f"[RAG] MessageChunker unavailable ({e.__class__.__name__}): {e}")
-            print("[RAG] RAG similarity search disabled; entity graph traversal still active.")
+            log.info(f"[RAG] MessageChunker unavailable ({e.__class__.__name__}): {e}")
+            log.info("[RAG] RAG similarity search disabled; entity graph traversal still active.")
             self.chunker = self._build_docstore_shim(history_path, persist_mi_copies)
 
         # Create entity name patterns for recognition (from both JSON and graph)
@@ -256,7 +256,7 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
                 return None
             return _ShimChunker(_ShimIndex(_ShimDocstore(docs)))
         except Exception as e:
-            print(f"[RAG] docstore shim failed: {e}")
+            log.info(f"[RAG] docstore shim failed: {e}")
             return None
 
     # Subjects whose entries are referenced by name in prose and therefore
@@ -570,7 +570,7 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
                     break
             return chosen_messages, chosen_metadata
         except Exception as e:
-            print(f"{_WARNING}query_messages re-rank failed ({e}); falling back to raw similarity{_RESET}")
+            log.warning(f"{_WARNING}query_messages re-rank failed ({e}); falling back to raw similarity{_RESET}")
             try:
                 results = self.chunker.query_similar(query, n_results=n_results)
                 return (results.get("documents", []) or []), (results.get("metadatas", []) or [])
@@ -587,7 +587,7 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
             for char in current_scene["now"]["who"].get("characters", []):
                 if not isinstance(char, dict) or not char.get("name"):
                     continue
-                print(char["name"], "-", scene_characters)
+                log.info(char["name"], "-", scene_characters)
                 if char["name"] not in scene_characters:
                     scene_characters.append(char["name"])
         result.scene_entities["characters"] = set(scene_characters)
@@ -608,7 +608,7 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
             if char not in scene_characters:
                 scene_characters.append(char)
         if _semantic_chars:
-            print(f"{_DEBUG}semantic entity fallback: +{len(_semantic_chars)} characters {_semantic_chars}{_RESET}")
+            log.info(f"{_DEBUG}semantic entity fallback: +{len(_semantic_chars)} characters {_semantic_chars}{_RESET}")
 
         # Get elements from current scene
         scene_elements = []
@@ -633,7 +633,7 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
             if element not in scene_elements:
                 scene_elements.append(element)
         if _semantic_elems:
-            print(f"{_DEBUG}semantic entity fallback: +{len(_semantic_elems)} elements {_semantic_elems}{_RESET}")
+            log.info(f"{_DEBUG}semantic entity fallback: +{len(_semantic_elems)} elements {_semantic_elems}{_RESET}")
 
         # Get groups from current scene
         scene_groups = []
@@ -675,7 +675,7 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
                             scene_groups.append(n)
                     _anchor_map["Group"] = set(scene_groups)
                 if _names:
-                    print(f"{_DEBUG}relevance dispatcher: {_st_cap} +{len(_names)} {sorted(_names)}{_RESET}")
+                    log.info(f"{_DEBUG}relevance dispatcher: {_st_cap} +{len(_names)} {sorted(_names)}{_RESET}")
 
         return scene_characters, scene_elements, scene_groups
 
@@ -700,7 +700,7 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
             try:
                 return fn()
             except Exception as e:
-                print(f"{_ERROR}retrieve_context: {label} extraction failed ({type(e).__name__}: {e}); continuing with partial subject.{_RESET}")
+                log.error(f"{_ERROR}retrieve_context: {label} extraction failed ({type(e).__name__}: {e}); continuing with partial subject.{_RESET}")
                 traceback.print_exc()
                 return None
 
@@ -712,7 +712,7 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
                 "characters",
                 lambda: self._get_all_relevant_character_relationships(all_chars),
             ) or {}
-            print(f"{_DEBUG}characters retrieved: type={type(result.subjects.get('characters', {})).__name__}, count: {len(result.subjects.get('characters', {}).get('entries', {})) if result.subjects.get('characters') else 0}{_RESET}")
+            log.info(f"{_DEBUG}characters retrieved: type={type(result.subjects.get(SUBJECTS.characters, {})).__name__}, count: {len(result.subjects.get(SUBJECTS.characters, {}).get('entries', {})) if result.subjects.get(SUBJECTS.characters) else 0}{_RESET}")
             # Scene groups are always included; graph adds extras
             base_groups = [g for g in scene_groups if g]
             extra_groups = [g for g in unified_groups if g not in base_groups]
@@ -722,7 +722,7 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
                 "groups",
                 lambda: {"entries": {g: groups_entries.get(g, {}) for g in all_groups}},
             ) or {}
-            print(f"{_DEBUG}groups retrieved: type={type(result.subjects.get('groups', {})).__name__}, count: {len(result.subjects.get('groups', {})) if result.subjects.get('groups') else 0}{_RESET}")
+            log.info(f"{_DEBUG}groups retrieved: type={type(result.subjects.get(SUBJECTS.groups, {})).__name__}, count: {len(result.subjects.get(SUBJECTS.groups, {})) if result.subjects.get(SUBJECTS.groups) else 0}{_RESET}")
             _MAX_CONTEXT_ELEMENTS = 25
             def _graph_scored_elements():
                 entries = self.elements.get("entries", {})
@@ -742,7 +742,7 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
                 "elements",
                 _graph_scored_elements,
             ) or {}
-            print(f"{_DEBUG}elements retrieved: type={type(result.subjects.get('elements', {})).__name__}, count: {len(result.subjects.get('elements', {}).get('entries', {})) if result.subjects.get('elements') else 0}{_RESET}")
+            log.info(f"{_DEBUG}elements retrieved: type={type(result.subjects.get(SUBJECTS.elements, {})).__name__}, count: {len(result.subjects.get(SUBJECTS.elements, {}).get('entries', {})) if result.subjects.get(SUBJECTS.elements) else 0}{_RESET}")
 
             scenes = self._get_field_value(self.events, "Event", "scenes", {}) or {}
             events = self._get_field_value(self.events, "Event", "events", {}) or {}
@@ -779,20 +779,20 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
                 "offscreen": offscreen, "scenes": scenes, "events": events,
                 "chapters": full_chapters if isinstance(full_chapters, list) else (list(full_chapters.values()) if isinstance(full_chapters, dict) else []),
             }
-            print(f"{_DEBUG}events retrieved: selected={len(events_selected.get('entries', {}))}/{len(events_dict)} ({list(events_selected.get('entries', {}))[:3]}...){_RESET}")
+            log.info(f"{_DEBUG}events retrieved: selected={len(events_selected.get('entries', {}))}/{len(events_dict)} ({list(events_selected.get('entries', {}))[:3]}...){_RESET}")
 
             if self.arcs:
-                result.subjects["arcs"] = _safe_subject("arcs", lambda: self.arcs) or {}
-                print(f"{_DEBUG}arcs retrieved: type={type(result.subjects.get('arcs', {})).__name__}, count: {len(result.subjects.get('arcs', {})) if result.subjects.get('arcs') else 0}{_RESET}")
+                result.subjects[SUBJECTS.arcs] = _safe_subject(SUBJECTS.arcs, lambda: self.arcs) or {}
+                log.info(f"{_DEBUG}arcs retrieved: type={type(result.subjects.get(SUBJECTS.arcs, {})).__name__}, count: {len(result.subjects.get(SUBJECTS.arcs, {})) if result.subjects.get(SUBJECTS.arcs) else 0}{_RESET}")
                   
             if self.knowledge:
-                result.subjects["knowledge"] = _safe_subject("knowledge", lambda: self.knowledge) or {}
-                print(f"{_DEBUG}knowledge retrieved: type={type(result.subjects.get('knowledge', {})).__name__}, count: {len(result.subjects.get('knowledge', {}).get('entries', result.subjects.get('knowledge', {}))) if result.subjects.get('knowledge') else 0}{_RESET}")
+                result.subjects[SUBJECTS.knowledge] = _safe_subject(SUBJECTS.knowledge, lambda: self.knowledge) or {}
+                log.info(f"{_DEBUG}knowledge retrieved: type={type(result.subjects.get(SUBJECTS.knowledge, {})).__name__}, count: {len(result.subjects.get(SUBJECTS.knowledge, {}).get('entries', result.subjects.get(SUBJECTS.knowledge, {}))) if result.subjects.get(SUBJECTS.knowledge) else 0}{_RESET}")
 
             chapters_data = self._get_field_value(self.events, "Event", "chapters", {})
             if chapters_data:
                 result.subjects["chapters"] = _safe_subject("chapters", lambda: chapters_data) or {}
-                print(f"{_DEBUG}chapters retrieved: type={type(result.subjects.get('chapters', {})).__name__}, count: {len(result.subjects.get('chapters', {})) if result.subjects.get('chapters') else 0}{_RESET}")
+                log.info(f"{_DEBUG}chapters retrieved: type={type(result.subjects.get('chapters', {})).__name__}, count: {len(result.subjects.get('chapters', {})) if result.subjects.get('chapters') else 0}{_RESET}")
 
             # 3c: per-entity 'current state' annotation. Entries are copied so the
             # stored JSON is never polluted; each entry gains a `_recent_state`
@@ -814,7 +814,7 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
                                 edata["_recent_state"] = rs
                                 entries[ename] = edata
             except Exception as _e:
-                print(f"{_ERROR}recent-state annotation failed: {_e}{_RESET}")
+                log.error(f"{_ERROR}recent-state annotation failed: {_e}{_RESET}")
                 traceback.print_exc()
 
     def _collect_messages(
@@ -852,10 +852,10 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
         )
 
         try:
-            print(f"{_DEBUG}retrieve_context try block starting. general_info type: {type(result.subjects.get(SUBJECTS.general_info, {}))}, is empty: {not result.subjects.get(SUBJECTS.general_info, {})}{_RESET}")
-            print(f"{_DEBUG}scene_characters to look up: {scene_characters}{_RESET}")
-            print(f"{_DEBUG}scene_elements to look up: {scene_elements}{_RESET}")
-            print(f"{_DEBUG}self.characters keys: {list(self.characters.keys()) if self.characters else 'empty'}{_RESET}")
+            log.info(f"{_DEBUG}retrieve_context try block starting. general_info type: {type(result.subjects.get(SUBJECTS.general_info, {}))}, is empty: {not result.subjects.get(SUBJECTS.general_info, {})}{_RESET}")
+            log.info(f"{_DEBUG}scene_characters to look up: {scene_characters}{_RESET}")
+            log.info(f"{_DEBUG}scene_elements to look up: {scene_elements}{_RESET}")
+            log.info(f"{_DEBUG}self.characters keys: {list(self.characters.keys()) if self.characters else 'empty'}{_RESET}")
 
             _r10 = self._r10_anchor_seeds(context_to_search)
             if _r10:
@@ -887,19 +887,20 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
             result.character_status, result.character_milestones = self._get_all_relevant_status_and_milestones(
                 scene_characters, self.groups, self.characters, self.events, current_scene
             )
-            print(f"{_DEBUG}character_status retrieved: {type(result.character_status)}, count: {len(result.character_status) if result.character_status else 0}{_RESET}")
-            print(f"{_DEBUG}character_milestones retrieved: {type(result.character_milestones)}, count: {len(result.character_milestones) if result.character_milestones else 0}{_RESET}")
+            log.info(f"{_DEBUG}character_status retrieved: {type(result.character_status)}, count: {len(result.character_status) if result.character_status else 0}{_RESET}")
+            log.info(f"{_DEBUG}character_milestones retrieved: {type(result.character_milestones)}, count: {len(result.character_milestones) if result.character_milestones else 0}{_RESET}")
 
             result.messages, result.messages_metadata = self._collect_messages(
                 context_to_search, last_x_messages, current_scene, current_context
             )
 
         except Exception as e:
-            print(f"{_ERROR}EXCEPTION in retrieve_context: {str(e)}{_RESET}")
-            print(f"{_ERROR}general_info is: {result.subjects.get('general_info', {})}{_RESET}")
+            log.error(f"{_ERROR}EXCEPTION in retrieve_context: {str(e)}{_RESET}")
+            log.error(f"{_ERROR}general_info is: {result.subjects.get(SUBJECTS.general_info, {})}{_RESET}")
             traceback.print_exc()
 
         return result
 
 
 from .message_chunker import MessageChunker  # re-export (summarizer imports it from here)
+from ...utils.log import log

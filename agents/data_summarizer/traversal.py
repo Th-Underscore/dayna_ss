@@ -26,6 +26,7 @@ from ..formatted_data import FormattedData
 from .parsing import (
     defaults_to_inherit,
 )
+from ...utils.log import log
 if False:  # forward refs only
     pass
 
@@ -58,17 +59,17 @@ class DSTraversalMixin:
             return data
 
         if not isinstance(target_schema_class, ParsedSchemaClass):
-            print(f"{_ERROR}Target schema is not a ParsedSchemaClass: {type(target_schema_class)}{_RESET}")
+            log.error(f"{_ERROR}Target schema is not a ParsedSchemaClass: {type(target_schema_class)}{_RESET}")
             return data
 
         current_event_triggers = self._get_current_event_triggers(target_schema_class)
         branch_name = item_name_prefix or target_schema_class.name
 
-        print(f"{_BOLD}Processing Schema Node: {target_schema_class.name} ({target_schema_class.definition_type}) at '{branch_name}'{_RESET}")
+        log.info(f"{_BOLD}Processing Schema Node: {target_schema_class.name} ({target_schema_class.definition_type}) at '{branch_name}'{_RESET}")
 
         # Collect all triggered configs in order (respecting schema array order)
         all_triggered_configs = []
-        print(f"trigger map: {_GRAY}{target_schema_class.trigger_map}{_RESET}")
+        log.info(f"trigger map: {_GRAY}{target_schema_class.trigger_map}{_RESET}")
         for trigger in current_event_triggers:
             if trigger in target_schema_class.trigger_map:
                 for action, config in target_schema_class.trigger_map[trigger]:
@@ -204,20 +205,20 @@ class DSTraversalMixin:
                         whitelist = self._entry_whitelists.get(item_name_prefix)
                         new_this_pass = self._new_entry_names.get(item_name_prefix, set())
                         for key, val_data in data.items():
-                            print(f"{_DEBUG}[traverse_3a] branch={item_name_prefix} key='{key}' (total {len(data)} keys){_RESET}")
+                            log.info(f"{_DEBUG}[traverse_3a] branch={item_name_prefix} key='{key}' (total {len(data)} keys){_RESET}")
                             # Heal array-wrapped class instances BEFORE the
                             # whitelist check so a model-written [{...}] shape
                             # is repaired (and saved healed) rather than
                             # crashing the subject's traversal.
                             normalized = self._normalize_schema_instance(val_data)
                             if normalized is not val_data:
-                                print(f"{_GRAY}Normalized array-wrapped class instance "
+                                log.info(f"{_GRAY}Normalized array-wrapped class instance "
                                       f"at '{item_name_prefix}.{key}' "
                                       f"(model wrote the object as a list).{_RESET}")
                                 data[key] = normalized
                                 val_data = normalized
                             if whitelist is not None and key not in whitelist and key not in new_this_pass:
-                                print(
+                                log.info(
                                     f"{_GRAY}select_entries_to_update: skipping '{key}' "
                                     f"(not selected for update).{_RESET}"
                                 )
@@ -331,7 +332,7 @@ class DSTraversalMixin:
 
         # 3. Guard non-dict parent (LLM writes null/scalar for dict-of-dataclass fields)
         if not isinstance(parent_data, dict):
-            print(f"{_GRAY}Skipping '{full_path}': parent container is "
+            log.info(f"{_GRAY}Skipping '{full_path}': parent container is "
                   f"{type(parent_data).__name__}, not dict.{_RESET}")
             return
 
@@ -363,7 +364,7 @@ class DSTraversalMixin:
             if _ft_origin is not list:
                 normalized = self._normalize_schema_instance(current_value)
                 if normalized is not current_value:
-                    print(f"{_GRAY}Normalized array-wrapped class instance at "
+                    log.info(f"{_GRAY}Normalized array-wrapped class instance at "
                           f"'{full_path}' (model wrote the object as a list).{_RESET}")
                     parent_data[field_name] = normalized
                     current_value = normalized
@@ -451,7 +452,7 @@ class DSTraversalMixin:
         if not isinstance(data, dict):
             # Fail open: a malformed container (e.g. model wrote a list where
             # the schema declares an object) must never abort the whole subject.
-            print(f"{_GRAY}Skipping init of '{field_name}': parent container is "
+            log.info(f"{_GRAY}Skipping init of '{field_name}': parent container is "
                   f"{type(data).__name__}, not dict.{_RESET}")
             return
         field_type = field_def.type
@@ -476,4 +477,4 @@ class DSTraversalMixin:
             elif field_type is bool: data[field_name] = False
             else: data[field_name] = None
 
-        print(f"{_GRAY}Initialized missing field '{field_name}'{_RESET}")
+        log.info(f"{_GRAY}Initialized missing field '{field_name}'{_RESET}")

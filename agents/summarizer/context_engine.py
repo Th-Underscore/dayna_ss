@@ -36,7 +36,8 @@ from ...utils.history_delta import materialize
 from ...utils.turn_store import TurnStore
 from ...utils.schema_parser import SchemaParser
 from ..formatted_data import FormattedData
-from ...utils.subject_names import SUBJECTS
+from ...utils.log import log
+from ...utils.subject_names import SUBJECTS, configure_subject_names
 
 if False:  # forward refs only
     pass
@@ -360,10 +361,10 @@ class ContextEngineMixin:
         Returns:
             out (tuple[str, dict]): A tuple of (user_input, custom_state)
         """
-        print(f"{_BOLD}prepare_context{_RESET}")
+        log.info(f"{_BOLD}prepare_context{_RESET}")
         custom_state = self.retrieve_and_format_context(state, history, **kwargs)
         if not self.last:
-            print(f"{_ERROR}Summarizer.last not available in prepare_context.{_RESET}")
+            log.error(f"{_ERROR}Summarizer.last not available in prepare_context.{_RESET}")
             raise RuntimeError("Summarizer.last not available in prepare_context.")
 
         if runtime.persistent_ui_state.get("next_scene", False):
@@ -372,7 +373,7 @@ class ContextEngineMixin:
 
         next_scene_prefix = "NEXT SCENE:"  # NEW SCENE:
         if user_input.startswith(next_scene_prefix):
-            print(f"{_DEBUG}Found '{next_scene_prefix}' in user input in prepare_context.{_RESET}")
+            log.info(f"{_DEBUG}Found '{next_scene_prefix}' in user input in prepare_context.{_RESET}")
             user_input = user_input[len(next_scene_prefix) :].lstrip()
             self.last.is_new_scene_turn = True
             self.last.is_new_scene_auto_detected = False  # Manual trigger
@@ -387,7 +388,7 @@ class ContextEngineMixin:
         if self.last.is_new_scene_turn:
             # Message nodes are 1-indexed and user messages are at turn_idx * 2:
             self.last.new_scene_start_node = f"{len(history) * 2}_1_1"
-            print(f"{_DEBUG}New scene turn flagged. Start message node for new scene: {self.last.new_scene_start_node}{_RESET}")
+            log.info(f"{_DEBUG}New scene turn flagged. Start message node for new scene: {self.last.new_scene_start_node}{_RESET}")
 
         return user_input, custom_state
 
@@ -410,7 +411,7 @@ class ContextEngineMixin:
                 self.last.is_new_scene_turn = True
                 self.last.is_new_scene_auto_detected = False  # Manual trigger
                 ui_state[key] = False
-                print(f"{_DEBUG}Forced unit boundary consumed: {key} (scene turn flagged).{_RESET}")
+                log.info(f"{_DEBUG}Forced unit boundary consumed: {key} (scene turn flagged).{_RESET}")
 
 
     def _format_general_info_static(self, gi_data: dict) -> str:
@@ -586,7 +587,7 @@ class ContextEngineMixin:
                                 else:
                                     _history_sections.append(_sum_head + "\n" + _sum_body)
                 except Exception as e:
-                    print(f"{_WARNING}Rolling message summaries unavailable: {e}{_RESET}")
+                    log.warning(f"{_WARNING}Rolling message summaries unavailable: {e}{_RESET}")
             _sections, _pairs = self._recent_dialogue_blocks(
                 history, last_x, "", formatted_last_x, _as_messages, name1, name2
             )
@@ -656,7 +657,7 @@ class ContextEngineMixin:
         # Static full-schema prefix: injected once into the system context so
         # every DSS call sees the complete schema at a stable prefix position
         # (prefix-cache anchor). Gated by config['embed_full_schema'].
-        print(f"{_DEBUG}self.last.schema_parser: {self.last.schema_parser}")
+        log.info(f"{_DEBUG}self.last.schema_parser: {self.last.schema_parser}")
         if self.config.get("embed_full_schema", False) and self.last.schema_parser:
             custom_state["context"] += f"\n\nFULL SCHEMA (all subjects):\n```json\n{self.last.schema_parser.get_full_schema_str()}\n```"
 
@@ -686,15 +687,15 @@ class ContextEngineMixin:
         if not self.last.schema_parser:
             raise RuntimeError("Schema parser not initialized in retrieve_and_format_context.")
 
-        print(f"{_BOLD}Retrieving context for {formatted_last_x} messages:", retrieval_context, _RESET)
-        print(f"{_HILITE}RetrievalContext attributes:")
-        print(f"  general_info: {retrieval_context.subjects.get('general_info', {})}")
-        print(f"  current_scene: {retrieval_context.current_scene}")
-        print(f"  characters: {retrieval_context.subjects.get('characters', {})}")
-        print(f"  groups: {retrieval_context.subjects.get('groups', {})}")
-        print(f"  events: {retrieval_context.subjects.get('events', {})}")
-        print(f"  messages: {retrieval_context.messages}")
-        print(f"  messages_metadata: {retrieval_context.messages_metadata}{_RESET}")
+        log.info(f"{_BOLD}Retrieving context for {formatted_last_x} messages: {retrieval_context}{_RESET}")
+        log.info(f"{_HILITE}RetrievalContext attributes:")
+        log.info(f"  general_info: {retrieval_context.subjects.get(SUBJECTS.general_info, {})}")
+        log.info(f"  current_scene: {retrieval_context.current_scene}")
+        log.info(f"  characters: {retrieval_context.subjects.get(SUBJECTS.characters, {})}")
+        log.info(f"  groups: {retrieval_context.subjects.get(SUBJECTS.groups, {})}")
+        log.info(f"  events: {retrieval_context.subjects.get(SUBJECTS.events, {})}")
+        log.info(f"  messages: {retrieval_context.messages}")
+        log.info(f"  messages_metadata: {retrieval_context.messages_metadata}{_RESET}")
 
         session_id = str(self.last.history_path.resolve()) if self.last and self.last.history_path else ""
         context_order = FormattedData.get_context_order(session_id=session_id)
@@ -711,10 +712,10 @@ class ContextEngineMixin:
             custom_state["context"] = cached_prefix
             context_order = [e for e in context_order if e.get("stability") == "turn"]
             gi_template_rendered = True  # the cached head already carries its general_info
-            print(f"{_SUCCESS}Prefix head frozen for scene {scene_key}"
+            log.info(f"{_SUCCESS}Prefix head frozen for scene {scene_key}"
                   f" ({len(cached_prefix)} chars){_RESET}")
         elif scene_key and freeze_prefix:
-            print(f"{_INPUT}Prefix head will render fresh for scene {scene_key}{_RESET}")
+            log.info(f"{_INPUT}Prefix head will render fresh for scene {scene_key}{_RESET}")
         # attr is read per-item from _context_order entries; defaults to the
         # type name itself. Only entries where the retrieval attribute differs
         # from the template type (e.g. character_list→characters) need an
@@ -778,7 +779,7 @@ class ContextEngineMixin:
             if len(_SCENE_PREFIX_CACHE) > 8:
                 _SCENE_PREFIX_CACHE.clear()
             _SCENE_PREFIX_CACHE[cache_key] = custom_state["context"]
-            print(f"{_SUCCESS}Prefix head cached for scene {cache_key}"
+            log.info(f"{_SUCCESS}Prefix head cached for scene {cache_key}"
                   f" ({len(custom_state['context'])} chars){_RESET}")
 
         # Prefix C (Wave 2 Stage 2): once the head is frozen, record the relevance set it
@@ -812,7 +813,7 @@ class ContextEngineMixin:
                 ]
             )
 
-        print(f"{_HILITE}FORMATTED CONTEXT {_SUCCESS}{json.dumps(custom_history, indent=2)}{_RESET}")
+        log.info(f"{_HILITE}FORMATTED CONTEXT {_SUCCESS}{json.dumps(custom_history, indent=2)}{_RESET}")
         self.last.history_length = len(custom_history)
         return custom_state
 
@@ -908,7 +909,7 @@ class ContextEngineMixin:
             GLOBAL_FORMAT_TEMPLATES_TEMPLATE_PATH = runtime.extension_dir / "user_data" / "example" / "format_templates.json"
             GLOBAL_SCHEMA_PARSER = SchemaParser(GLOBAL_SUBJECTS_SCHEMA_TEMPLATE_PATH, include_descriptions=self.config.get("include_schema_descriptions", True))
 
-            print(f"{_BOLD}Fresh chat detected. Initializing...{_RESET}")
+            log.info(f"{_BOLD}Fresh chat detected. Initializing...{_RESET}")
 
             # Phase 0: Determine Initial World Data Path & Check Cache
             char_context = state.get("context", "")
@@ -923,7 +924,7 @@ class ContextEngineMixin:
                 if not runtime.current_character:
                     raise ValueError("runtime.current_character is not set. Cannot determine cache path.")
             initial_world_data_path = runtime.extension_dir / "user_data" / "history" / runtime.current_character / "initial_world_cache" / world_data_cache_hash
-            print(f"{_DEBUG}Initial world data cache path: {initial_world_data_path}{_RESET}")
+            log.info(f"{_DEBUG}Initial world data cache path: {initial_world_data_path}{_RESET}")
 
             required_cache_files = [
                 "subjects_schema.json",
@@ -935,7 +936,7 @@ class ContextEngineMixin:
             )
 
             if cache_hit:
-                print(f"{_SUCCESS}Cache hit for initial world data at {initial_world_data_path}{_RESET}")
+                log.info(f"{_SUCCESS}Cache hit for initial world data at {initial_world_data_path}{_RESET}")
                 # A fresh chat must STILL run first-scene population. The cache only
                 # ever holds empty placeholders + seeded general_info (population writes
                 # to the session path, never back to the cache), so a cache hit — e.g.
@@ -943,7 +944,7 @@ class ContextEngineMixin:
                 # _populate_from_first_scene and the world stays empty all run.
                 is_new_scene = True
             else:
-                print(f"{_INPUT}Cache miss for initial world data. Populating cache at {initial_world_data_path}...{_RESET}")
+                log.info(f"{_INPUT}Cache miss for initial world data. Populating cache at {initial_world_data_path}...{_RESET}")
                 initial_world_data_path.mkdir(parents=True, exist_ok=True)
 
                 # Copy global subjects_schema.json to initial_world_data_path
@@ -953,7 +954,7 @@ class ContextEngineMixin:
                         f"Global subjects schema template not found at {GLOBAL_SUBJECTS_SCHEMA_TEMPLATE_PATH}"
                     )
                 shutil.copy(GLOBAL_SUBJECTS_SCHEMA_TEMPLATE_PATH, schema_cache_path)
-                print(f"{_SUCCESS}Copied global schema to {schema_cache_path}{_RESET}")
+                log.info(f"{_SUCCESS}Copied global schema to {schema_cache_path}{_RESET}")
 
                 format_templates_cache_path = initial_world_data_path / "format_templates.json"
                 if not GLOBAL_FORMAT_TEMPLATES_TEMPLATE_PATH.exists():
@@ -965,7 +966,7 @@ class ContextEngineMixin:
                 try:
                     initial_schema_parser = SchemaParser(schema_cache_path, include_descriptions=self.config.get("include_schema_descriptions", True))
                 except Exception as e:
-                    print(f"{_ERROR}Failed to load SchemaParser for initial_world_data_path: {e}{_RESET}")
+                    log.error(f"{_ERROR}Failed to load SchemaParser for initial_world_data_path: {e}{_RESET}")
                     raise
 
                 is_new_scene = True
@@ -987,11 +988,11 @@ class ContextEngineMixin:
                         "general_info",
                         general_info_config,
                     )
-                print(f"{_SUCCESS}Initial world data (empty placeholders + seeded general_info) written to cache: {initial_world_data_path}{_RESET}")
+                log.info(f"{_SUCCESS}Initial world data (empty placeholders + seeded general_info) written to cache: {initial_world_data_path}{_RESET}")
 
             # Phase 1: Session history_path Generation & Creation
             history_path.mkdir(parents=True)
-            print(f"{_DEBUG}Session specific path for new chat: {history_path}{_RESET}")
+            log.info(f"{_DEBUG}Session specific path for new chat: {history_path}{_RESET}")
 
             # Phase 2: Initial File Population in the Session history_path
             # Copy from cache (initial_world_data_path) to session_specific_path
@@ -1000,13 +1001,13 @@ class ContextEngineMixin:
                     shutil.copy(initial_world_data_path / file_name, history_path / file_name)
                 else:
                     save_json({}, history_path / file_name)
-                    print(f"{_SUCCESS}Created initial {file_name} in {history_path}{_RESET}")
+                    log.info(f"{_SUCCESS}Created initial {file_name} in {history_path}{_RESET}")
 
             # Also copy format_templates.json to session history_path
             if GLOBAL_FORMAT_TEMPLATES_PATH.exists():
                 shutil.copy(GLOBAL_FORMAT_TEMPLATES_PATH, history_path / "format_templates.json")
 
-            print(f"{_SUCCESS}Copied initial data from cache to session path {history_path}{_RESET}")
+            log.info(f"{_SUCCESS}Copied initial data from cache to session path {history_path}{_RESET}")
 
         if not history_path.exists():
             history_path.mkdir(parents=True)
@@ -1014,10 +1015,10 @@ class ContextEngineMixin:
         # Ensure essential schema/template files exist in the history path
         if not (history_path / "subjects_schema.json").exists():
             shutil.copy(GLOBAL_SUBJECTS_SCHEMA_TEMPLATE_PATH, history_path / "subjects_schema.json")
-            print(f"{_SUCCESS}Copied fallback schema to {history_path / 'subjects_schema.json'}{_RESET}")
+            log.info(f"{_SUCCESS}Copied fallback schema to {history_path / 'subjects_schema.json'}{_RESET}")
         if not (history_path / "format_templates.json").exists() and GLOBAL_FORMAT_TEMPLATES_PATH.exists():
             shutil.copy(GLOBAL_FORMAT_TEMPLATES_PATH, history_path / "format_templates.json")
-            print(f"{_SUCCESS}Copied fallback format templates to {history_path / 'format_templates.json'}{_RESET}")
+            log.info(f"{_SUCCESS}Copied fallback format templates to {history_path / 'format_templates.json'}{_RESET}")
 
         last = getattr(self, "last", None)
         if not last or (history_path and history_path != last.history_path):
@@ -1026,7 +1027,8 @@ class ContextEngineMixin:
             custom_state = copy.deepcopy(state)
             # Initialize schema parser first to get schema classes for entity graph
             schema_parser = initial_schema_parser or SchemaParser(history_path / "subjects_schema.json", include_descriptions=self.config.get("include_schema_descriptions", True))
-            print(f"{_SUCCESS}Summarizer.schema_parser loaded for {history_path}{_RESET}")
+            configure_subject_names(schema_parser.schema.get("subjects"))
+            log.info(f"{_SUCCESS}Summarizer.schema_parser loaded for {history_path}{_RESET}")
 
             # Get schema classes for subjects (Characters, Groups, etc.) to pass to EntityGraph
             schema_classes = {
@@ -1054,7 +1056,7 @@ class ContextEngineMixin:
             original_seed = state["seed"]
             if original_seed == -1:
                 state["seed"] = random.randint(1, 2**31)
-                print(f"{_BOLD}New seed for session{_RESET}: {state['seed']}")
+                log.info(f"{_BOLD}New seed for session{_RESET}: {state['seed']}")
 
             # Deferred: SummarizationContextCache lives in .core, which imports
             # this module for ContextEngineMixin — a module-level import here
@@ -1268,11 +1270,11 @@ class ContextEngineMixin:
                 message_idx = int(str(start_node).split("_")[0])
                 scene_start_exchange = message_idx // 2
         except Exception as e:
-            print(f"{_ERROR}Could not resolve scene dialogue window: {str(e)}{_RESET}")
+            log.error(f"{_ERROR}Could not resolve scene dialogue window: {str(e)}{_RESET}")
             traceback.print_exc()
 
         if scene_start_exchange is None:
-            print(f"{_DEBUG}No scene boundary found; using flat last_x={flat}{_RESET}")
+            log.info(f"{_DEBUG}No scene boundary found; using flat last_x={flat}{_RESET}")
             return flat
 
         last_x_max = int(kwargs.get("last_x_max", 8))
@@ -1281,14 +1283,14 @@ class ContextEngineMixin:
             # Stale/inconsistent boundary at or beyond the current position:
             # nothing meaningful to bound by, so use the whole history (capped).
             last_x = min(len(history), last_x_max)
-            print(
+            log.info(
                 f"{_DEBUG}Scene boundary ({scene_start_exchange}) at/after history len ({len(history)}); "
                 f"using last_x={last_x}{_RESET}"
             )
             return last_x
         window = max(last_x_min, len(history) - scene_start_exchange)
         last_x = min(window, last_x_max, len(history))
-        print(
+        log.info(
             f"{_DEBUG}Scene-bounded last_x: scene_start_exchange={scene_start_exchange} "
             f"history_len={len(history)} -> last_x={last_x}{_RESET}"
         )
@@ -1301,8 +1303,8 @@ class ContextEngineMixin:
             runtime.extension_dir / "user_data" / "history" / runtime.current_character / state["unique_id"]
         )
         history_path = TurnStore(chat_dir).turn_dir(history)
-        print(f'{_HILITE}history_path{_RESET}: "{history_path}"')
-        print(f"{_HILITE}history_str {history_path.name}{_RESET} {history_path.name}")
+        log.info(f'{_HILITE}history_path{_RESET}: "{history_path}"')
+        log.info(f"{_HILITE}history_str {history_path.name}{_RESET} {history_path.name}")
         return history_path
 
     def hash_key(self, key: Any, precision: int = 24) -> str:
@@ -1325,7 +1327,7 @@ class ContextEngineMixin:
                 return self.current_scene
             return self.current_scene
         except Exception as e:
-            print(f"{_ERROR}Error getting current scene: {str(e)}{_RESET}")
+            log.error(f"{_ERROR}Error getting current scene: {str(e)}{_RESET}")
             return None
 
     def _check_scene_transition(
@@ -1383,7 +1385,7 @@ Respond with ONLY one of these exact responses:
 
 When in doubt, respond NO_SCENE_TRANSITION. Only answer YES when a real, textually-evident transition is present."""
 
-        print(f"{_DEBUG}Checking for scene transition...{_RESET}")
+        log.info(f"{_DEBUG}Checking for scene transition...{_RESET}")
 
         try:
             response_text, _ = self.generate_with_sse(
@@ -1405,10 +1407,10 @@ When in doubt, respond NO_SCENE_TRANSITION. Only answer YES when a real, textual
             elif "NO_SCENE_TRANSITION" in response_upper:
                 return False
             else:
-                print(f"{_DEBUG}Ambiguous scene detection response: {response_upper[:100]}, defaulting to NO{_RESET}")
+                log.info(f"{_DEBUG}Ambiguous scene detection response: {response_upper[:100]}, defaulting to NO{_RESET}")
                 return False
 
         except Exception as e:
-            print(f"{_ERROR}Error in scene transition detection: {e}{_RESET}")
+            log.error(f"{_ERROR}Error in scene transition detection: {e}{_RESET}")
             traceback.print_exc()
             return False

@@ -20,6 +20,7 @@ except ImportError:
 import jsonc
 
 from ...utils.helpers import _GRAY, _RESET, strip_response
+from ...utils.log import log
 
 ADD_NEW_MAX_PER_CALL = 4
 ADD_NEW_MIN_CONTAINED_NAME_LEN = 4
@@ -351,10 +352,10 @@ def _filter_new_entry_names(new_entry_names: list, data: dict) -> list:
                 duplicate = True
                 break
         if not duplicate and norm in existing_aliases:
-            print(f"{_GRAY}add_new: skipping '{name}' (known alias of an existing entry).{_RESET}")
+            log.info(f"{_GRAY}add_new: skipping '{name}' (known alias of an existing entry).{_RESET}")
             duplicate = True
         if duplicate:
-            print(f"{_GRAY}add_new: skipping '{name}' (near-duplicate of existing entry).{_RESET}")
+            log.info(f"{_GRAY}add_new: skipping '{name}' (near-duplicate of existing entry).{_RESET}")
             continue
         seen.add(norm)
         kept.append(name)

@@ -18,6 +18,7 @@ from .entity_graph_types import (
     Relationship,
     _trim_path_record,
 )
+from ...utils.log import log
 
 
 class EntityGraphQueryMixin:
@@ -419,7 +420,7 @@ class EntityGraphQueryMixin:
             self.adjacency[source_type][target_type].add(rel.target_id)
 
         self.adjacency_built = True
-        print(f"{_DEBUG}Built adjacency: {len(self.adjacency)} source types{_RESET}")
+        log.info(f"{_DEBUG}Built adjacency: {len(self.adjacency)} source types{_RESET}")
 
     def get_neighbors(
         self,
