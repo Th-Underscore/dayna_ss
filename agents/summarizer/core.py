@@ -189,10 +189,12 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
         # across turns in both production and the soak.
         self._recent_instr_blocks: deque[tuple[str, set[str], str]] = deque(maxlen=_INSTR_RING_MAXLEN)
         self._instr_seq = 0
-        # Last successfully-saved non-empty subject state, keyed by subject name.
-        # Load-time fallback so a wiped/missing subject file (an update exception
-        # or crashed write) can never silently empty a subject for every later turn.
-        self._last_good_subjects: dict[str, dict] = {}
+        # Last successfully-saved non-empty subject state, keyed by chat directory then
+        # subject name. Load-time fallback so a wiped/missing subject file (an update
+        # exception or crashed write) can never silently empty a subject for every later
+        # turn. Scoped per chat: the summarizer outlives a chat, so an unscoped map would
+        # restore one chat's data into another.
+        self._last_good_subjects: dict[str, dict[str, dict]] = {}
         self.dss_tool_executors: dict[str, Callable] = {}
         self.tool_registry = ToolRegistry()
         self._init_tool_registry()
@@ -367,6 +369,15 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
                 pm._total_weight += phase["weight"]
 
 
+    def _last_good_for(self, history_path: Path) -> dict[str, dict]:
+        """The remembered subject states of the chat that `history_path` (a turn dir) belongs to."""
+        return self._last_good_subjects.get(str(Path(history_path).parent), {})
+
+    def remember_good_subject(self, history_path: Path, subject: str, data: dict) -> None:
+        """Remember a subject's last non-empty state, scoped to its chat."""
+        if data:
+            self._last_good_subjects.setdefault(str(Path(history_path).parent), {})[subject] = copy.deepcopy(data)
+
     def _load_all_subjects_data(self, last_history_path: Path, history=None) -> tuple[dict, list[str]]:
         """Load every schema subject's data from disk, restoring wiped files from the last known good state."""
         all_subjects_data = {}
@@ -375,6 +386,7 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
         # Delta-mode message dirs hold no full subject copies; reconstruct from
 
         # Step 1: Dynamically load the data for every subject defined in the schema.
+        lkg = self._last_good_for(last_history_path)
         for subject_name in self.last.schema_parser.subjects:
             # Check if the schema for this subject exists before proceeding
             if not self.last.schema_parser.get_subject_class(subject_name):
@@ -389,8 +401,8 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
             # letting an empty subject propagate through the copy-forward for
             # the rest of the run (see the t13 characters wipe in
             # cozy_mystery__dded7733: 10 chars -> {} for 15+ turns).
-            if not all_subjects_data[subject_name] and self._last_good_subjects.get(subject_name):
-                all_subjects_data[subject_name] = copy.deepcopy(self._last_good_subjects[subject_name])
+            if not all_subjects_data[subject_name] and lkg.get(subject_name):
+                all_subjects_data[subject_name] = copy.deepcopy(lkg[subject_name])
                 print(
                     f"{_WARNING}RESTORED {subject_name} from last known good state "
                     f"({len(all_subjects_data[subject_name])} entries) — subject file was missing or empty."

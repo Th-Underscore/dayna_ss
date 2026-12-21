@@ -476,9 +476,9 @@ class DataSummarizer(DSPromptsMixin, DSDiscoveryMixin, DSUpdatesMixin, DSTravers
 
             print(f"{_HILITE}Summary for {data_type} completed in {time.time() - start:.2f} seconds.{_RESET}")
             if data:
-                _lkg = getattr(self.summarizer, "_last_good_subjects", None)
-                if _lkg is not None:
-                    _lkg[data_type] = copy.deepcopy(data)
+                _remember = getattr(self.summarizer, "remember_good_subject", None)
+                if _remember is not None:
+                    _remember(self.history_path, data_type, data)
             return data
 
         except Exception as e:
@@ -502,9 +502,9 @@ class DataSummarizer(DSPromptsMixin, DSDiscoveryMixin, DSUpdatesMixin, DSTravers
                 except Exception as e3:
                     print(f"{_ERROR}Could not preserve {data_type} state at all: {e3}{_RESET}")
             if data:
-                _lkg = getattr(self.summarizer, "_last_good_subjects", None)
-                if _lkg is not None:
-                    _lkg[data_type] = copy.deepcopy(data)
+                _remember = getattr(self.summarizer, "remember_good_subject", None)
+                if _remember is not None:
+                    _remember(self.history_path, data_type, data)
             return data
 
     def _parse_llm_field_updates(self, llm_response_text: str, branch_name_for_log: str) -> list[dict[str, Any]]:
