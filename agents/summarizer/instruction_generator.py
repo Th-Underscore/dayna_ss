@@ -504,7 +504,7 @@ class InstructionGeneratorMixin:
                     try:
                         gi = (retrieval_ctx.subjects.get("general_info", {}) or {}) if retrieval_ctx else {}
                         writing_style = (gi.get("writing_style") or "").strip()
-                    except Exception:
+                    except (AttributeError, TypeError):
                         writing_style = ""
                     if not writing_style:
                         writing_style = "see the writing-style directive (general_info.writing_style) in your system context"

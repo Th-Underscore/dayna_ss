@@ -127,7 +127,7 @@ class RetrieverRelationshipMixin:
             try:
                 with open(path, "r", encoding="utf-8") as f:
                     return jsonc.load(f)
-            except Exception as e:
+            except (OSError, ValueError) as e:
                 print(f"{_ERROR}Failed to load JSON file {path}: {e}{_RESET}")
                 traceback.print_exc()
         return {}

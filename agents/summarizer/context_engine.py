@@ -1213,7 +1213,7 @@ class ContextEngineMixin:
             return ""
         try:
             max_chars = int(self.config.get("rolling_summary_max_chars") or 320)
-        except Exception:
+        except (TypeError, ValueError):
             max_chars = 320
 
         def _cap(text: str) -> str:

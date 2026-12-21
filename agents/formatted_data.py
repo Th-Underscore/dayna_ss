@@ -194,7 +194,7 @@ class FormattedData:
                     try:
                         f = alias_def.get_field() if hasattr(alias_def, "get_field") else None
                         aliased_type = f.type if f is not None else None
-                    except Exception:
+                    except (AttributeError, TypeError):
                         aliased_type = None
                     is_list_alias = (
                         hasattr(aliased_type, "__origin__")
@@ -321,7 +321,7 @@ class FormattedData:
             # where a mapping was expected and the template called .items()).
             try:
                 fallback = json.dumps(data, ensure_ascii=False)[:2000]
-            except Exception:
+            except (TypeError, ValueError):
                 fallback = ""
             if fallback:
                 print(f"{_WARNING}Falling back to raw JSON dump for {data_type} ({len(fallback)} chars).{_RESET}")

@@ -673,7 +673,7 @@ class DataSummarizer(DSPromptsMixin, DSDiscoveryMixin, DSUpdatesMixin, DSTravers
             if subject_path.exists():
                 try:
                     subject_data = load_json(subject_path) or {}
-                except Exception as e:
+                except (OSError, ValueError) as e:
                     print(f"{_ERROR}Error loading subject data for '{subject_name}': {e}{_RESET}")
                     return f"[Error loading {subject_name}]"
             else:

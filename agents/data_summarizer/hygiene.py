@@ -60,7 +60,7 @@ _SENT_SPLIT_RE = re.compile(r"(?<=[.!?])\s+|\n+")
 def _cfg(summarizer, key: str, default):
     try:
         return (summarizer.config or {}).get(key, default)
-    except Exception:
+    except (AttributeError, TypeError):
         return default
 
 

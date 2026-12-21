@@ -283,7 +283,7 @@ class RetrieverRetrospectiveMixin:
         """(node, metadata) pairs from one persisted docstore file."""
         try:
             loaded = json.loads(path.read_text(encoding="utf-8"))
-        except Exception:
+        except (OSError, ValueError):
             return []
         nodes = loaded.get("docstore/data") or loaded.get("docs") or {}
         return RetrieverRetrospectiveMixin._r10_node_meta(

@@ -275,7 +275,7 @@ class RetrieverRelevanceMixin:
             try:
                 node = (data.get("start") or {}).get("_message_node", "")
                 return int(str(node).split("_")[0]) if node else -1
-            except Exception:
+            except (AttributeError, TypeError, ValueError, IndexError):
                 return -1
 
         # flattened name -> (category, data)
@@ -308,7 +308,7 @@ class RetrieverRelevanceMixin:
             if node:
                 try:
                     cs_start = int(str(node).split("_")[0])
-                except Exception:
+                except (TypeError, ValueError, IndexError):
                     cs_start = -1
         if cs_start >= 0:
             for name, cat, data in flat:
@@ -377,7 +377,7 @@ class RetrieverRelevanceMixin:
                 try:
                     node = (v.get("start") or {}).get("_message_node", "")
                     return int(str(node).split("_")[0]) if node else -1
-                except Exception:
+                except (AttributeError, TypeError, ValueError, IndexError):
                     return -1
 
             best = None
