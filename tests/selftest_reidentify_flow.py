@@ -80,11 +80,12 @@ def build(entries, events=None, gate_reply=None):
     branch_class = entries_field.type
     ds.summarizer = _Summarizer(gate_reply)
     ds._new_entry_names = {}
-    ds._scene_present_names = lambda item_name: set()
-    ds._other_subject_entries = lambda *a, **k: ""
-    ds._get_relevance_names = lambda item_name: {"masterorrelvance"}
-    ds._resolve_current_message_node = lambda: "9_1_1"
-    ds._generate_validated_entry = lambda prompt=None, schema_class=None, **kw: (
+    ds._ensure_collabs()
+    ds._prompts._scene_present_names = lambda item_name: set()
+    ds._prompts._other_subject_entries = lambda *a, **k: ""
+    ds._prompts._get_relevance_names = lambda item_name: {"masterorrelvance"}
+    ds._prompts._resolve_current_message_node = lambda: "9_1_1"
+    ds._updates._generate_validated_entry = lambda prompt=None, schema_class=None, **kw: (
         {"description": "Minted entry", "aliases": [], "status": "new"}, None)
     return ds, sp, branch_class
 

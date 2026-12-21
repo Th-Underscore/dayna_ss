@@ -1,7 +1,7 @@
 """Subject population engine (T4 extraction).
 
 First-scene and identify-based population of subject data, direct population,
-internal field stamping. Methods live on PopulationMixin mixed into Summarizer.
+internal field stamping. They live on Population, constructed with its collaborators.
 """
 from __future__ import annotations
 
@@ -39,7 +39,22 @@ if False:  # forward refs only
     pass
 
 
-class PopulationMixin:
+class Population:
+    """First-scene population: identification, detail extraction and entry minting."""
+
+    def __init__(self, config, phase_manager, generate_with_sse, get_last):
+        self.config = config
+        self.phase_manager = phase_manager
+        self._generate_with_sse = generate_with_sse
+        self._get_last = get_last
+
+    @property
+    def last(self):
+        return self._get_last()
+
+    def generate_with_sse(self, *args, **kwargs):
+        return self._generate_with_sse(*args, **kwargs)
+
     def _set_last_exchange(self, user_input: str, output: str):
         history: History = self.last.custom_state["history"]["internal"]
         current_history_length = len(history)
@@ -137,7 +152,7 @@ class PopulationMixin:
 
             max_retries = 2
             populated_data = None
-            pm = self._phase_manager
+            pm = self.phase_manager
 
             for attempt in range(max_retries + 1):
                 log.info(f"{_DEBUG}Attempt {attempt + 1}/{max_retries + 1} to generate '{subject_name}' data...{_RESET}")
@@ -337,7 +352,7 @@ class PopulationMixin:
         if self.config.get("embed_full_schema", False) and self.last.schema_parser:
             custom_state["context"] += f"\n\nFULL SCHEMA (all subjects):\n```json\n{self.last.schema_parser.get_full_schema_str()}\n```"
 
-        pm = self._phase_manager
+        pm = self.phase_manager
 
         # Step 1: Identification
         identification_prompt = format_str_or_jinja(
@@ -618,7 +633,7 @@ class PopulationMixin:
 
         log.info(f"{_DEBUG}Starting schema-driven initial population...{_RESET}")
 
-        pm = self._phase_manager
+        pm = self.phase_manager
         subject_names = [name for name, schema_def in schema_parser.get_subject_classes().items() if schema_def.defaults.get("initial_population")]
 
         pm.start_turn("Initial Population")
@@ -707,7 +722,7 @@ class PopulationMixin:
         enriched_state = copy.deepcopy(state)
         enriched_state["context"] = enriched_context
 
-        pm = self._phase_manager
+        pm = self.phase_manager
         pm.start_turn("First Scene Population")
 
         pm._phases.append({"id": "first_scene_population", "name": "First Scene Population", "weight": 1})

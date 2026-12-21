@@ -45,15 +45,16 @@ from .parsing import (
     _tolerant_json_loads,
 )
 
-from .prompts import DSPromptsMixin
-from .discovery import DSDiscoveryMixin
-from .updates import DSUpdatesMixin
-from .traversal import DSTraversalMixin
-from .reidentify import DSReidentifyMixin
+from .prompts import Prompts
+from .discovery import Discovery
+from .updates import Updates
+from .traversal import Traversal
+from .reidentify import Reidentify
+from .turn import DataTurn
 from ...utils.log import log
 
 
-class DataSummarizer(DSPromptsMixin, DSDiscoveryMixin, DSUpdatesMixin, DSTraversalMixin, DSReidentifyMixin):
+class DataSummarizer:
     def __init__(
         self,
         summarizer: Summarizer,
@@ -104,11 +105,210 @@ class DataSummarizer(DSPromptsMixin, DSDiscoveryMixin, DSUpdatesMixin, DSTravers
         # Snapshot of _{unit}_number fields at turn start, used to detect
         # which units were archived this turn (for dynamic on_{unit}_archived triggers).
         self._turn_start_numbers: dict[str, int] = {}
+        self._turn = DataTurn(
+            summarizer=summarizer,
+            exchange=exchange,
+            custom_state=custom_state,
+            history_path=history_path,
+            schema_parser=schema_parser,
+            all_subjects_data=all_subjects_data,
+            phase_manager=phase_manager,
+            real_history=real_history,
+            entry_whitelists=self._entry_whitelists,
+            new_entry_names=self._new_entry_names,
+            turn_start_numbers=self._turn_start_numbers,
+        )
+        self._collabs = None
         cs = all_subjects_data.get(SUBJECTS.current_scene, {})
         if isinstance(cs, dict):
             for k, v in cs.items():
                 if k.startswith("_") and k.endswith("_number") and isinstance(v, int):
                     self._turn_start_numbers[k] = v
+    def _ensure_collabs(self):
+        """Build the collaborators on first use (also for __new__-built stubs)."""
+        if getattr(self, "_collabs", None) is not None:
+            return self
+        turn = getattr(self, "_turn", None)
+        if turn is None:
+            turn = DataTurn(
+                summarizer=getattr(self, "summarizer", None),
+                exchange=(getattr(self, "user_input", ""), getattr(self, "output", "")),
+                custom_state=getattr(self, "custom_state", {}),
+                history_path=getattr(self, "history_path", None),
+                schema_parser=getattr(self, "schema_parser", None),
+                all_subjects_data=getattr(self, "all_subjects_data", {}),
+                phase_manager=getattr(self, "_phase_manager", None),
+                real_history=getattr(self, "real_history", None),
+                entry_whitelists=getattr(self, "_entry_whitelists", {}),
+                new_entry_names=getattr(self, "_new_entry_names", {}),
+                turn_start_numbers=getattr(self, "_turn_start_numbers", {}),
+            )
+            self._turn = turn
+        self._prompts = Prompts(
+            turn,
+            inherit_defaults_from_parent=self._inherit_defaults_from_parent,
+            resolve_cross_branch_reference=self._resolve_cross_branch_reference,
+        )
+        self._reidentify = Reidentify(turn, self._prompts, self._get_effective_setting)
+        self._updates = Updates(
+            turn, self._prompts, self._get_effective_setting, self._parse_llm_field_updates
+        )
+        self._discovery = Discovery(
+            turn, self._prompts, self._updates, self._reidentify, self._get_effective_setting
+        )
+        self._traversal = Traversal(
+            turn, self._updates, self._execute_action, self._get_current_event_triggers,
+            self._inherit_defaults_from_parent,
+        )
+        self._collabs = True
+        return self
+
+    # --- Collaborator delegation (prompts, updates, discovery, traversal, reidentify) ---
+
+    def _get_relevance_names(self, *args, **kwargs):
+        return self._ensure_collabs()._prompts._get_relevance_names(*args, **kwargs)
+
+    def _other_subject_entries(self, *args, **kwargs):
+        return self._ensure_collabs()._prompts._other_subject_entries(*args, **kwargs)
+
+    def _branch_has_relevance_presence(self, *args, **kwargs):
+        return self._ensure_collabs()._prompts._branch_has_relevance_presence(*args, **kwargs)
+
+    def _scene_present_names(self, *args, **kwargs):
+        return self._ensure_collabs()._prompts._scene_present_names(*args, **kwargs)
+
+    def _build_subject_routing_guide(self, *args, **kwargs):
+        return self._ensure_collabs()._prompts._build_subject_routing_guide(*args, **kwargs)
+
+    def _context_restatement(self, *args, **kwargs):
+        return self._ensure_collabs()._prompts._context_restatement(*args, **kwargs)
+
+    def _retrieve_nested_field(self, *args, **kwargs):
+        return self._ensure_collabs()._prompts._retrieve_nested_field(*args, **kwargs)
+
+    def _retrieve_nested_dataclass(self, *args, **kwargs):
+        return self._ensure_collabs()._prompts._retrieve_nested_dataclass(*args, **kwargs)
+
+    def _format_for_llm(self, *args, **kwargs):
+        return self._ensure_collabs()._prompts._format_for_llm(*args, **kwargs)
+
+    def _extract_cross_branch_references(self, *args, **kwargs):
+        return self._ensure_collabs()._prompts._extract_cross_branch_references(*args, **kwargs)
+
+    def _resolve_current_message_node(self, *args, **kwargs):
+        return self._ensure_collabs()._prompts._resolve_current_message_node(*args, **kwargs)
+
+    def _scene_recap_text(self, *args, **kwargs):
+        return self._ensure_collabs()._prompts._scene_recap_text(*args, **kwargs)
+
+    def _scene_events_text(self, *args, **kwargs):
+        return self._ensure_collabs()._prompts._scene_events_text(*args, **kwargs)
+
+    def _create_update_prompt(self, *args, **kwargs):
+        return self._ensure_collabs()._prompts._create_update_prompt(*args, **kwargs)
+
+    def _record_history(self, *args, **kwargs):
+        return self._ensure_collabs()._updates._record_history(*args, **kwargs)
+
+    def _perform_gate_check(self, *args, **kwargs):
+        return self._ensure_collabs()._updates._perform_gate_check(*args, **kwargs)
+
+    def _perform_full_branch_update(self, *args, **kwargs):
+        return self._ensure_collabs()._updates._perform_full_branch_update(*args, **kwargs)
+
+    def _perform_branch_query(self, *args, **kwargs):
+        return self._ensure_collabs()._updates._perform_branch_query(*args, **kwargs)
+
+    def _branch_update_only(self, *args, **kwargs):
+        return self._ensure_collabs()._updates._branch_update_only(*args, **kwargs)
+
+    def _path_terminal_default(self, *args, **kwargs):
+        return self._ensure_collabs()._updates._path_terminal_default(*args, **kwargs)
+
+    def _get_valid_schema_fields(self, *args, **kwargs):
+        return self._ensure_collabs()._updates._get_valid_schema_fields(*args, **kwargs)
+
+    def _coerce_value_to_schema_type(self, *args, **kwargs):
+        return self._ensure_collabs()._updates._coerce_value_to_schema_type(*args, **kwargs)
+
+    def _path_targets_entry(self, *args, **kwargs):
+        return self._ensure_collabs()._updates._path_targets_entry(*args, **kwargs)
+
+    def _validate_branch_updates(self, *args, **kwargs):
+        return self._ensure_collabs()._updates._validate_branch_updates(*args, **kwargs)
+
+    def _apply_validated_updates(self, *args, **kwargs):
+        return self._ensure_collabs()._updates._apply_validated_updates(*args, **kwargs)
+
+    def _generate_branch_updates_with_retry(self, *args, **kwargs):
+        return self._ensure_collabs()._updates._generate_branch_updates_with_retry(*args, **kwargs)
+
+    def _generate_validated_entry(self, *args, **kwargs):
+        return self._ensure_collabs()._updates._generate_validated_entry(*args, **kwargs)
+
+    def _generate_field_update(self, *args, **kwargs):
+        return self._ensure_collabs()._updates._generate_field_update(*args, **kwargs)
+
+    def _update_field(self, *args, **kwargs):
+        return self._ensure_collabs()._updates._update_field(*args, **kwargs)
+
+    def _scene_exchange_text(self, *args, **kwargs):
+        return self._ensure_collabs()._discovery._scene_exchange_text(*args, **kwargs)
+
+    def _resolve_reidentify_value(self, *args, **kwargs):
+        return self._ensure_collabs()._discovery._resolve_reidentify_value(*args, **kwargs)
+
+    def _execute_mint_reidentify(self, *args, **kwargs):
+        return self._ensure_collabs()._discovery._execute_mint_reidentify(*args, **kwargs)
+
+    def _detect_and_add_new_entries_to_branch(self, *args, **kwargs):
+        return self._ensure_collabs()._discovery._detect_and_add_new_entries_to_branch(*args, **kwargs)
+
+    def _archive_boundary_entry(self, *args, **kwargs):
+        return self._ensure_collabs()._discovery._archive_boundary_entry(*args, **kwargs)
+
+    def _resolve_boundary_start_node(self, *args, **kwargs):
+        return self._ensure_collabs()._discovery._resolve_boundary_start_node(*args, **kwargs)
+
+    def _handle_check_archive(self, *args, **kwargs):
+        return self._ensure_collabs()._discovery._handle_check_archive(*args, **kwargs)
+
+    def _check_force_override(self, *args, **kwargs):
+        return self._ensure_collabs()._discovery._check_force_override(*args, **kwargs)
+
+    def _select_entries_to_update(self, *args, **kwargs):
+        return self._ensure_collabs()._discovery._select_entries_to_update(*args, **kwargs)
+
+    def _update_recursive(self, *args, **kwargs):
+        return self._ensure_collabs()._traversal._update_recursive(*args, **kwargs)
+
+    def _traverse_structure(self, *args, **kwargs):
+        return self._ensure_collabs()._traversal._traverse_structure(*args, **kwargs)
+
+    def _normalize_schema_instance(self, *args, **kwargs):
+        return self._ensure_collabs()._traversal._normalize_schema_instance(*args, **kwargs)
+
+    def _process_field(self, *args, **kwargs):
+        return self._ensure_collabs()._traversal._process_field(*args, **kwargs)
+
+    def _initialize_field(self, *args, **kwargs):
+        return self._ensure_collabs()._traversal._initialize_field(*args, **kwargs)
+
+    def _brief_entry_view(self, *args, **kwargs):
+        return self._ensure_collabs()._reidentify._brief_entry_view(*args, **kwargs)
+
+    def _reidentify_candidate_set(self, *args, **kwargs):
+        return self._ensure_collabs()._reidentify._reidentify_candidate_set(*args, **kwargs)
+
+    def _reidentify_check(self, *args, **kwargs):
+        return self._ensure_collabs()._reidentify._reidentify_check(*args, **kwargs)
+
+    def _apply_reidentify(self, *args, **kwargs):
+        return self._ensure_collabs()._reidentify._apply_reidentify(*args, **kwargs)
+
+    def _post_mint_identity_merge(self, *args, **kwargs):
+        return self._ensure_collabs()._reidentify._post_mint_identity_merge(*args, **kwargs)
+
 
     def _get_effective_setting(
         self,

@@ -77,7 +77,8 @@ def stub_retrieval(engine, current_scene, subjects):
 
 def run_turn(engine, scene, subjects):
     """One full render pass, with retrieval stubbed to fixed state."""
-    original = type(engine).get_retrieval_context
+    ctx = engine._ctx()
+    original = type(ctx).get_retrieval_context
 
     def fake(self, state, history, ctx, **kw):
         # production semantics: one custom_state per turn, memoised on self.last,
@@ -88,17 +89,18 @@ def run_turn(engine, scene, subjects):
         engine.last.history_length = None
         return (engine.last.custom_state, (rc, eng_ret, 3, ""))
 
-    type(engine).get_retrieval_context = fake
+    type(ctx).get_retrieval_context = fake
     try:
         out = engine.retrieve_and_format_context({"context": "", "history": {}}, history=FakeHistory(3))
     finally:
-        type(engine).get_retrieval_context = original
+        type(ctx).get_retrieval_context = original
     return out.get("context", "")
 
 
 def run_turn_full(engine, scene, subjects):
     """The same render pass, but returns the whole custom_state (context + history)."""
-    original = type(engine).get_retrieval_context
+    ctx = engine._ctx()
+    original = type(ctx).get_retrieval_context
 
     def fake(self, state, history, ctx, **kw):
         rc = stub_retrieval(engine, scene, subjects)
@@ -107,11 +109,11 @@ def run_turn_full(engine, scene, subjects):
         engine.last.history_length = None
         return (engine.last.custom_state, (rc, eng_ret, 3, ""))
 
-    type(engine).get_retrieval_context = fake
+    type(ctx).get_retrieval_context = fake
     try:
         out = engine.retrieve_and_format_context({"context": "", "history": {}}, history=FakeHistory(3))
     finally:
-        type(engine).get_retrieval_context = original
+        type(ctx).get_retrieval_context = original
     return out
 
 

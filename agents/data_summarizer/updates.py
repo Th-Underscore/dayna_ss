@@ -41,12 +41,21 @@ from .parsing import (
     _is_schema_echo,
 )
 from ...utils.log import log
+from .turn import TurnCollaborator
 
 if False:  # forward refs only
     pass
 
 
-class DSUpdatesMixin:
+class Updates(TurnCollaborator):
+    """Gate checks, branch queries, full updates and validated entry generation."""
+
+    def __init__(self, turn, prompts, get_effective_setting, parse_llm_field_updates):
+        super().__init__(turn)
+        self._prompts = prompts
+        self._get_effective_setting = get_effective_setting
+        self._parse_llm_field_updates = parse_llm_field_updates
+
     _HISTORY_CAP = 20
 
     def _record_history(self, data: dict, path_str: str, old_value, new_value):
@@ -89,7 +98,7 @@ class DSUpdatesMixin:
         Returns:
             `true` if the branch should be processed, `false` otherwise.
         """
-        gate_check_prompt = self._create_update_prompt(
+        gate_check_prompt = self._prompts._create_update_prompt(
             item_name=branch_name,
             field_name="",  # Not a sub-field, but the branch itself
             formatted_data=formatted_data,
@@ -107,7 +116,7 @@ class DSUpdatesMixin:
         phase_id = branch_name.lower().replace(" ", "_")
 
         # Contextualize the prompt
-        gate_check_full_prompt = gate_check_prompt + self._context_restatement(formatted_data, branch_name, keys)
+        gate_check_full_prompt = gate_check_prompt + self._prompts._context_restatement(formatted_data, branch_name, keys)
 
         current_custom_state = self.custom_state or {}
         stopping_strings = ["NO", "UNCHANGED", "YES"]
@@ -276,7 +285,7 @@ class DSUpdatesMixin:
             keys (list): Path keys identifying this branch within the larger data structure (used when constructing prompts).
         """
         # --- Step 1: Query ---
-        branch_query_prompt = self._create_update_prompt(
+        branch_query_prompt = self._prompts._create_update_prompt(
             item_name=branch_name,
             field_name="",
             formatted_data=formatted_data,
@@ -304,7 +313,7 @@ class DSUpdatesMixin:
         log.info(f"{_GRAY}Querying LLM: Does branch '{branch_name}' need updates?{_RESET}")
         pm.start_step(phase_id, "query_changes", "Checking for changes...")
 
-        branch_query_full_prompt = branch_query_prompt + self._context_restatement(formatted_data, branch_name, keys)
+        branch_query_full_prompt = branch_query_prompt + self._prompts._context_restatement(formatted_data, branch_name, keys)
 
         current_custom_state = self.custom_state or {}
         query_stopping_strings = ["NO", "UNCHANGED", "YES"]
@@ -705,7 +714,7 @@ class DSUpdatesMixin:
         """
         current_custom_state = state if state is not None else (self.custom_state or {})
 
-        base_prompt = self._create_update_prompt(
+        base_prompt = self._prompts._create_update_prompt(
             item_name=branch_name,
             field_name="",
             formatted_data=formatted_data,
@@ -716,7 +725,7 @@ class DSUpdatesMixin:
         if not base_prompt:
             return True
 
-        full_prompt = base_prompt + self._context_restatement(formatted_data, branch_name, keys)
+        full_prompt = base_prompt + self._prompts._context_restatement(formatted_data, branch_name, keys)
         stopping_strings = ["NO", "END"]
 
         llm_response_text = ""
@@ -913,7 +922,7 @@ class DSUpdatesMixin:
                     effective_prompt = base_prompt
                     pm.update_step(field_phase_id, "perform_update", "Assembling prompt...")
 
-                prompt = self._create_update_prompt(
+                prompt = self._prompts._create_update_prompt(
                     item_name=item_name_prefix,
                     field_name=field_name,
                     formatted_data=formatted_data,
@@ -925,7 +934,7 @@ class DSUpdatesMixin:
                 )
 
                 current_custom_state = self.custom_state or {}
-                llm_interaction_prompt = prompt + self._context_restatement(
+                llm_interaction_prompt = prompt + self._prompts._context_restatement(
                     formatted_data, item_name_prefix, keys, marker_paths=(item_name_prefix, context_path_for_marker)
                 )
 

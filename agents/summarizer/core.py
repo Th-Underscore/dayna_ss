@@ -8,7 +8,6 @@ chunk saving, and the shared support classes below.
 from typing import Any, Callable, TextIO
 from os import PathLike
 import copy
-from collections import deque
 import threading
 import traceback
 from pathlib import Path
@@ -51,9 +50,6 @@ from ...tools.tool_registry import Tool, ToolRegistry
 
 # Instruction-block engine (repetition guard, rings, context blocks) lives in
 # ./instruction_blocks.py (T3 extraction; pure functions).
-from ..instruction_blocks import (  # noqa: E402
-    _INSTR_RING_MAXLEN,
-)
 
 
 class DualStream:
@@ -133,15 +129,15 @@ def _build_worker_all_subjects(all_subjects_data: dict, subject_name: str) -> di
     return snap
 
 
-from .llm_client import LLMClientMixin
-from .instruction_generator import InstructionGeneratorMixin
-from .context_engine import ContextEngineMixin, base_state  # noqa: F401 (re-export)
-from .population import PopulationMixin
+from .llm_client import LLMClient
+from .instruction_generator import InstructionGenerator
+from .context_engine import ContextEngine, base_state  # noqa: F401 (re-export)
+from .population import Population
 from ..formatted_data import FormattedData, MessageSummarizer  # noqa: F401 (re-export)
 from ...utils.log import log
 
 
-class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, PopulationMixin):
+class Summarizer:
     def __init__(self, config_path: PathLike | None = None, phase_manager: PhaseManager | None = None):
         """
         Create a Summarizer and initialize its configuration, tool registry, and UI integration.
@@ -167,16 +163,8 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
         #     persist_directory=EXTENSION_DIR / "storage" / "vectors"
         # )
         self.last: SummarizationContextCache | None = None
-        # Previous turn's instruction block (cross-turn repetition guard in
-        # generate_instr_prompt). Lives on the long-lived singleton so the
-        # comparison survives across turns in both production and the soak.
-        self._prev_instruction: str | None = None
-        # Ring of the last few instruction blocks' extracted props (P1/P2:
-        # recently-used-imagery list + semantic overlap check). Tuples of
-        # (label, props). Single-instance like _prev_instruction so it survives
-        # across turns in both production and the soak.
-        self._recent_instr_blocks: deque[tuple[str, set[str], str]] = deque(maxlen=_INSTR_RING_MAXLEN)
-        self._instr_seq = 0
+        # Cross-turn instruction state (previous block + recent-imagery ring)
+        # lives on the InstructionGenerator collaborator, which outlives a turn.
         # Last successfully-saved non-empty subject state, keyed by chat directory then
         # subject name. Load-time fallback so a wiped/missing subject file (an update
         # exception or crashed write) can never silently empty a subject for every later
@@ -190,6 +178,13 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
         # Real-time UI update system
         self._update_queue = get_update_queue()
         self._phase_manager = phase_manager or PhaseManager(queue=self._update_queue)
+        self.llm = LLMClient(
+            config=self.config,
+            update_queue=self._update_queue,
+            tool_registry=self.tool_registry,
+            log_activity=self.log_activity,
+            hash_key=self.hash_key,
+        )
 
     def _init_tool_registry(self) -> None:
         """Initialize DSS tool executors for TGWUI's native tool system."""
@@ -228,6 +223,158 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
             result_preview = str(result)[:100] + "..." if len(str(result)) > 100 else str(result)
             self.log_activity("Tool Result", f"{tool_name}: {result_preview}", "success")
             log.info(f"{_DEBUG}Tool result: {tool_name}: {result_preview}{_RESET}")
+
+    # --- Context engine (delegated to the ContextEngine collaborator) ---
+
+    @property
+    def last(self):
+        return self._ctx().last
+
+    @last.setter
+    def last(self, value):
+        self._ctx().last = value
+
+
+    def _ctx(self) -> ContextEngine:
+        obj = self.__dict__.get("_ctx_collab")
+        if obj is None:
+            obj = ContextEngine(
+                config=getattr(self, "config", None) or {},
+                format_dialogue=lambda *a, **k: self.format_dialogue(*a, **k),
+                format_number=lambda *a, **k: self.format_number(*a, **k),
+                generate_with_sse=lambda *a, **k: self.generate_with_sse(*a, **k),
+                populate_subject_direct=lambda *a, **k: self._populate_subject_direct(*a, **k),
+            )
+            self.__dict__["_ctx_collab"] = obj
+        return obj
+
+    def prepare_context(self, *args, **kwargs):
+        return self._ctx().prepare_context(*args, **kwargs)
+
+    def retrieve_and_format_context(self, *args, **kwargs):
+        return self._ctx().retrieve_and_format_context(*args, **kwargs)
+
+    def get_retrieval_context(self, *args, **kwargs):
+        return self._ctx().get_retrieval_context(*args, **kwargs)
+
+    def retrieve_history_path(self, *args, **kwargs):
+        return self._ctx().retrieve_history_path(*args, **kwargs)
+
+    def hash_key(self, *args, **kwargs):
+        return self._ctx().hash_key(*args, **kwargs)
+
+    def _check_scene_transition(self, *args, **kwargs):
+        return self._ctx()._check_scene_transition(*args, **kwargs)
+
+    def get_current_scene(self, *args, **kwargs):
+        return self._ctx().get_current_scene(*args, **kwargs)
+
+    def _consume_forced_unit_boundaries(self, *args, **kwargs):
+        return self._ctx()._consume_forced_unit_boundaries(*args, **kwargs)
+
+    def _render_context_order(self, *args, **kwargs):
+        return self._ctx()._render_context_order(*args, **kwargs)
+
+    def _assemble_history(self, *args, **kwargs):
+        return self._ctx()._assemble_history(*args, **kwargs)
+
+    def _format_general_info_static(self, *args, **kwargs):
+        return self._ctx()._format_general_info_static(*args, **kwargs)
+
+    def _recent_dialogue_blocks(self, *args, **kwargs):
+        return self._ctx()._recent_dialogue_blocks(*args, **kwargs)
+
+    def _collect_scene_boundaries(self, *args, **kwargs):
+        return self._ctx()._collect_scene_boundaries(*args, **kwargs)
+
+    def _rolling_summary_window(self, *args, **kwargs):
+        return self._ctx()._rolling_summary_window(*args, **kwargs)
+
+    def _load_summary_nodes(self, *args, **kwargs):
+        return self._ctx()._load_summary_nodes(*args, **kwargs)
+
+    def _format_rolling_summaries(self, *args, **kwargs):
+        return self._ctx()._format_rolling_summaries(*args, **kwargs)
+
+    def _scene_dialogue_window(self, *args, **kwargs):
+        return self._ctx()._scene_dialogue_window(*args, **kwargs)
+
+    def _current_scene_key(self, *args, **kwargs):
+        return self._ctx()._current_scene_key(*args, **kwargs)
+
+    # --- Population (delegated to the Population collaborator) ---
+
+    def _pop(self) -> Population:
+        obj = self.__dict__.get("_pop_collab")
+        if obj is None:
+            obj = Population(
+                config=getattr(self, "config", None) or {},
+                phase_manager=getattr(self, "_phase_manager", None),
+                generate_with_sse=lambda *a, **k: self.generate_with_sse(*a, **k),
+                get_last=lambda: getattr(self, "last", None),
+            )
+            self.__dict__["_pop_collab"] = obj
+        return obj
+
+    def _populate_from_first_scene(self, *args, **kwargs):
+        return self._pop()._populate_from_first_scene(*args, **kwargs)
+
+    def _populate_subject_direct(self, *args, **kwargs):
+        return self._pop()._populate_subject_direct(*args, **kwargs)
+
+    def _populate_from_schema(self, *args, **kwargs):
+        return self._pop()._populate_from_schema(*args, **kwargs)
+
+    def _set_internal_fields(self, *args, **kwargs):
+        return self._pop()._set_internal_fields(*args, **kwargs)
+
+    # --- Instruction generation (delegated to the InstructionGenerator collaborator) ---
+
+    def _instr(self) -> InstructionGenerator:
+        obj = self.__dict__.get("_instr_collab")
+        if obj is None:
+            obj = InstructionGenerator(
+                config=getattr(self, "config", None) or {},
+                phase_manager=getattr(self, "_phase_manager", None),
+                log_activity=getattr(self, "log_activity", lambda *a, **k: None),
+                generate_with_sse=lambda *a, **k: self.generate_with_sse(*a, **k),
+                prepare_context=lambda *a, **k: self.prepare_context(*a, **k),
+                get_last=lambda: getattr(self, "last", None),
+            )
+            self.__dict__["_instr_collab"] = obj
+        return obj
+
+    def generate_instr_prompt(self, *args, **kwargs):
+        return self._instr().generate_instr_prompt(*args, **kwargs)
+
+    def _build_instr_generation_prompt(self, *args, **kwargs):
+        return self._instr()._build_instr_generation_prompt(*args, **kwargs)
+
+    def _build_reply_prompt(self, *args, **kwargs):
+        return self._instr()._build_reply_prompt(*args, **kwargs)
+
+    def _clean_generated_instructions(self, *args, **kwargs):
+        return self._instr()._clean_generated_instructions(*args, **kwargs)
+
+    def _append_instr_block(self, *args, **kwargs):
+        return self._instr()._append_instr_block(*args, **kwargs)
+
+    # --- LLM generation (delegated to the LLMClient collaborator) ---
+
+    def generate_using_tgwui(self, *args, **kwargs):
+        return self.llm.generate_using_tgwui(*args, **kwargs)
+
+    def generate_with_sse(self, *args, **kwargs):
+        return self.llm.generate_with_sse(*args, **kwargs)
+
+    def generate_summary_with_streaming(self, *args, **kwargs):
+        return self.llm.generate_summary_with_streaming(*args, **kwargs)
+
+    def generate_with_tool_loop(self, *args, **kwargs):
+        return self.llm.generate_with_tool_loop(*args, **kwargs)
+
+    def execute_tool_result(self, *args, **kwargs):
+        return self.llm.execute_tool_result(*args, **kwargs)
 
     def log_activity(self, event: str, details: str = "", level: str = "info") -> None:
         """Log an activity to the activity logger.

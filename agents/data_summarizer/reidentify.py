@@ -32,6 +32,7 @@ from .parsing import (
     _rewrite_entity_references,
 )
 from ...utils.log import log
+from .turn import TurnCollaborator
 
 BRIEF_ENTRY_CHARS = 400
 CANONICAL_NAME_MAX_CHARS = 64
@@ -60,7 +61,14 @@ def _canonical_name_from(response: str) -> str:
     return " ".join(first.split())
 
 
-class DSReidentifyMixin:
+class Reidentify(TurnCollaborator):
+    """Identity re-identification and post-mint merge for newly added entries."""
+
+    def __init__(self, turn, prompts, get_effective_setting):
+        super().__init__(turn)
+        self._prompts = prompts
+        self._get_effective_setting = get_effective_setting
+
     """Rename/merge arbitration for minted entry names (rename and merge are one primitive)."""
 
     def _brief_entry_view(self, entry: dict) -> str:
@@ -155,7 +163,7 @@ class DSReidentifyMixin:
                     f"{_GRAY}reidentify: '{entry_name}' content-overlaps '{candidate}' "
                     f"(score {gate_note:.3f}, description scan){_RESET}"
                 )
-            prompt = self._create_update_prompt(
+            prompt = self._prompts._create_update_prompt(
                 item_name=branch_name,
                 field_name="",
                 formatted_data=formatted_data,
@@ -302,7 +310,7 @@ class DSReidentifyMixin:
             return None
 
         candidate = candidates[0]
-        prompt = self._create_update_prompt(
+        prompt = self._prompts._create_update_prompt(
             item_name=branch_name,
             field_name="",
             formatted_data=formatted_data,

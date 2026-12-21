@@ -27,11 +27,22 @@ from .parsing import (
     defaults_to_inherit,
 )
 from ...utils.log import log
+from .turn import TurnCollaborator
 if False:  # forward refs only
     pass
 
 
-class DSTraversalMixin:
+class Traversal(TurnCollaborator):
+    """Recursive schema traversal that drives the configured per-branch actions."""
+
+    def __init__(self, turn, updates, execute_action, get_current_event_triggers,
+                 inherit_defaults_from_parent):
+        super().__init__(turn)
+        self._updates = updates
+        self._execute_action = execute_action
+        self._get_current_event_triggers = get_current_event_triggers
+        self._inherit_defaults_from_parent = inherit_defaults_from_parent
+
     def _update_recursive(
         self,
         item_name_prefix: str,
@@ -254,7 +265,7 @@ class DSTraversalMixin:
                         dummy_field.type = value_type
 
                         for key, val_data in data.items():
-                            self._update_field(
+                            self._updates._update_field(
                                 parent_item_name_prefix=item_name_prefix,  # Path up to dict
                                 parent_data_object=data,                   # The dict itself
                                 field_name=key,
@@ -437,7 +448,7 @@ class DSTraversalMixin:
             return
 
         # 6. Handle Leaf Nodes (Primitives, or Lists/Dicts of Primitives)
-        self._update_field(
+        self._updates._update_field(
             parent_path,
             parent_data,
             field_name,

@@ -3,11 +3,12 @@
 generate_instr_prompt builds the per-turn instruction block using the
 instruction-block engine in ../instruction_blocks.py; _clean_generated_instructions
 post-checks the generated instructions against the latest exchange.
-Methods live on InstructionGeneratorMixin mixed into Summarizer.
+They live on InstructionGenerator, constructed with its collaborators.
 """
 from __future__ import annotations
 
 import copy
+from collections import deque
 import difflib
 import random
 import re
@@ -45,6 +46,7 @@ from ..instruction_blocks import (
     _current_scene_recap,
 )
 from ...utils.log import log
+from ..instruction_blocks import _INSTR_RING_MAXLEN
 
 if False:  # forward refs only
     pass
@@ -77,7 +79,34 @@ def _collect_own_replies(history: History, limit: int = 3) -> list[tuple[int, st
     return own_replies
 
 
-class InstructionGeneratorMixin:
+class InstructionGenerator:
+    """Builds the per-turn instruction/reply prompts and generates instructions."""
+
+    def __init__(self, config, phase_manager, log_activity, generate_with_sse,
+                 prepare_context, get_last):
+        self.config = config
+        self.phase_manager = phase_manager
+        self._log_activity = log_activity
+        self._generate_with_sse = generate_with_sse
+        self._prepare_context = prepare_context
+        self._get_last = get_last
+        self._prev_instruction: str | None = None
+        self._recent_instr_blocks = deque(maxlen=_INSTR_RING_MAXLEN)
+        self._instr_seq = 0
+
+    @property
+    def last(self):
+        return self._get_last()
+
+    def log_activity(self, event: str, details: str = "", level: str = "info") -> None:
+        self._log_activity(event, details, level)
+
+    def generate_with_sse(self, *args, **kwargs):
+        return self._generate_with_sse(*args, **kwargs)
+
+    def prepare_context(self, *args, **kwargs):
+        return self._prepare_context(*args, **kwargs)
+
     def _append_instr_block(self, block: str, known_names: list[str]) -> None:
         """Record an accepted instruction block (fresh or cache-hit) into the
         recently-used ring for P1/P2. The label tracks order only.
@@ -300,7 +329,7 @@ class InstructionGeneratorMixin:
         log.info(f"{_HILITE}generate_instr_prompt{_RESET} {kwargs}")
         self.log_activity("Generating Instructions", "Preparing context", "info")
 
-        pm = self._phase_manager
+        pm = self.phase_manager
         pm.start_turn("Instruction Generation")
         if "instr_prompt" not in pm._phase_lookup:
             phase = {"id": "instr_prompt", "name": "Instruction Generation", "weight": 1}

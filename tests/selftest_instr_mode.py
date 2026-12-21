@@ -7,7 +7,6 @@ composition logic against fixture data and asserts:
   - each focus variant carries its own clauses and not the other's
   - the writer-side composition (INSTRUCTIONS TO FOLLOW) applies to both
 """
-import re
 import sys
 from pathlib import Path
 
@@ -27,7 +26,7 @@ if "_tier_clause" not in raw or "_focus_rules" not in raw:
 
 # ---- execute the real composition with stubs -------------------------------
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from dayna_ss.agents.summarizer.instruction_generator import InstructionGeneratorMixin  # noqa: E402
+from dayna_ss.agents.summarizer.instruction_generator import InstructionGenerator  # noqa: E402
 
 
 class _StubCtx:
@@ -52,7 +51,7 @@ class _Stub:
 def render(focus: str) -> str:
     stub = _Stub()
     stub.last = type("_Last", (), {"context": [_StubCtx()]})()
-    return InstructionGeneratorMixin._build_instr_generation_prompt(
+    return InstructionGenerator._build_instr_generation_prompt(
         stub, _StubCtx(), 2, focus, "", "This is the latest user input: x",
         "Soren Hakari", "Kira Hakari",
     )

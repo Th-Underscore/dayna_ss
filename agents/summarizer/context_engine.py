@@ -2,8 +2,8 @@
 
 prepare_context, retrieve_and_format_context, get_retrieval_context, the
 scene-boundary / rolling-summary window helpers, history-path lookup and
-scene-transition detection. Methods live on ContextEngineMixin mixed into
-Summarizer.
+scene-transition detection. They live on ContextEngine, constructed with its
+collaborators; Summarizer holds one instance and delegates to it.
 """
 from __future__ import annotations
 
@@ -354,7 +354,32 @@ def _context_delta(base: dict[str, set[str]], ctx) -> dict[str, set[str]]:
     return delta
 
 
-class ContextEngineMixin:
+class ContextEngine:
+    """Context retrieval, scene transition handling and prompt-context assembly."""
+
+    def __init__(self, config, format_dialogue, format_number, generate_with_sse,
+                 populate_subject_direct):
+        self.config = config
+        self.last = None
+        self._format_dialogue = format_dialogue
+        self._format_number = format_number
+        self._generate_with_sse = generate_with_sse
+        self._populate_subject_direct_cb = populate_subject_direct
+        self._locked_summary_start = 0
+        self._locked_summary_scene = None
+
+    def generate_with_sse(self, *args, **kwargs):
+        return self._generate_with_sse(*args, **kwargs)
+
+    def _populate_subject_direct(self, *args, **kwargs):
+        return self._populate_subject_direct_cb(*args, **kwargs)
+
+    def format_dialogue(self, *args, **kwargs):
+        return self._format_dialogue(*args, **kwargs)
+
+    def format_number(self, *args, **kwargs):
+        return self._format_number(*args, **kwargs)
+
     def prepare_context(self, user_input: str, state: dict, history: History, **kwargs):
         """Retrieve and format context for the prompt, as well as detecting a new scene turn.
 
@@ -1060,7 +1085,7 @@ class ContextEngineMixin:
                 log.info(f"{_BOLD}New seed for session{_RESET}: {state['seed']}")
 
             # Deferred: SummarizationContextCache lives in .core, which imports
-            # this module for ContextEngineMixin — a module-level import here
+            # this module for ContextEngine — a module-level import here
             # would be circular.
             from .core import SummarizationContextCache
 

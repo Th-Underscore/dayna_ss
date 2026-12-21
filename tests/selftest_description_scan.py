@@ -142,6 +142,7 @@ chk("all three entity maps declare identity_fields",
 import importlib as _ilu
 
 _ri = _ilu.import_module(f"{_ROOT_NAME}.agents.data_summarizer.reidentify")
+_turn = _ilu.import_module(f"{_ROOT_NAME}.agents.data_summarizer.turn")
 
 
 class _StubCfg:
@@ -154,9 +155,16 @@ class _StubSummarizer(_StubCfg):
 
 
 def _candidate_set(roster, flag, fields=None):
-    obj = _ri.DSReidentifyMixin()
-    obj.summarizer = _StubSummarizer({"reidentify_description_scan": flag})
-    obj._get_effective_setting = lambda data, cls, key: (fields if fields is not None else None)
+    turn = _turn.DataTurn(
+        summarizer=_StubSummarizer({"reidentify_description_scan": flag}),
+        exchange=("", ""), custom_state={}, history_path=None, schema_parser=None,
+        all_subjects_data={}, phase_manager=None,
+    )
+    obj = _ri.Reidentify(
+        turn,
+        prompts=None,
+        get_effective_setting=lambda data, cls, key: (fields if fields is not None else None),
+    )
     return obj._reidentify_candidate_set(roster, None, "Old Ash")
 
 

@@ -26,6 +26,7 @@ from ...utils.data_expansion import _make_comments_inline
 
 from ..formatted_data import FormattedData
 from ...utils.log import log
+from .turn import TurnCollaborator
 
 if False:  # forward refs only
     pass
@@ -34,7 +35,14 @@ if False:  # forward refs only
 RESTATE_MAP_THRESHOLD_CHARS = 10000
 
 
-class DSPromptsMixin:
+class Prompts(TurnCollaborator):
+    """Prompt construction for every DataSummarizer LLM call."""
+
+    def __init__(self, turn, inherit_defaults_from_parent, resolve_cross_branch_reference):
+        super().__init__(turn)
+        self._inherit_defaults_from_parent = inherit_defaults_from_parent
+        self._resolve_cross_branch_reference = resolve_cross_branch_reference
+
     def _get_relevance_names(self, branch_name: str) -> set[str] | None:
         """Return the set of relevant entry names for a branch, or None if no
         relevance data is available (meaning: don't filter)."""

@@ -39,6 +39,7 @@ from .parsing import (
     _extract_entry_records,
 )
 from ...utils.log import log
+from .turn import TurnCollaborator
 
 if False:  # forward refs only
     pass
@@ -47,7 +48,16 @@ if False:  # forward refs only
 ADD_NEW_MAX_TOTAL_ENTRIES = 1000
 
 
-class DSDiscoveryMixin:
+class Discovery(TurnCollaborator):
+    """Entry discovery: add_new, archive checks and entry selection."""
+
+    def __init__(self, turn, prompts, updates, reidentify, get_effective_setting):
+        super().__init__(turn)
+        self._prompts = prompts
+        self._updates = updates
+        self._reidentify = reidentify
+        self._get_effective_setting = get_effective_setting
+
     def _scene_exchange_text(self) -> str:
         """The exchanges since the current scene's start message, as dialogue text.
 
@@ -130,12 +140,12 @@ class DSDiscoveryMixin:
             # Both names are already entries, so the query caught a duplicate pair
             # after the fact. Keep the established entry and absorb the other name
             # as an alias rather than re-keying onto a taken key.
-            self._apply_reidentify(
+            self._reidentify._apply_reidentify(
                 branch_name, data, branch_schema_class, formatted_data, keys,
                 old_key=old_key, canonical=old_key, proposed=new_name,
             )
             return True
-        self._apply_reidentify(
+        self._reidentify._apply_reidentify(
             branch_name, data, branch_schema_class, formatted_data, keys,
             old_key=old_key, canonical=new_name, proposed=new_name,
         )
@@ -181,7 +191,7 @@ class DSDiscoveryMixin:
 
         # Gate: skip the query if the entity type has zero presence in the
         # relevance graph — no connected entities means no new ones to discover.
-        if not self._branch_has_relevance_presence(branch_name):
+        if not self._prompts._branch_has_relevance_presence(branch_name):
             log.info(f"{_GRAY}add_new_query: no {branch_name} entities in relevance graph; skipping query.{_RESET}")
             return
 
@@ -194,8 +204,8 @@ class DSDiscoveryMixin:
         # authoritative one — custom_state's internal history is artificial).
         scene_exchanges = self._scene_exchange_text()
         subject_name = branch_name.split(".")[0]
-        routing_guide = self._build_subject_routing_guide(subject_name)
-        query_prompt = self._create_update_prompt(
+        routing_guide = self._prompts._build_subject_routing_guide(subject_name)
+        query_prompt = self._prompts._create_update_prompt(
             item_name=branch_name,
             field_name="",  # Not specific to a field
             formatted_data=formatted_data,
@@ -306,7 +316,7 @@ class DSDiscoveryMixin:
                     check_stop()
                 except StopRequested:
                     return
-                if self._reidentify_check(
+                if self._reidentify._reidentify_check(
                     branch_name, data, branch_schema_class, formatted_data, keys, entry_name
                 ) is None:
                     merged.append(entry_name)
@@ -333,7 +343,7 @@ class DSDiscoveryMixin:
                 return
             log.info(f"{_INPUT}Generating data for new entry '{entry_name}' in '{branch_name}'...{_RESET}")
 
-            entry_generation_prompt = self._create_update_prompt(
+            entry_generation_prompt = self._prompts._create_update_prompt(
                 item_name=branch_name,
                 field_name="",
                 formatted_data=formatted_data,
@@ -352,7 +362,7 @@ class DSDiscoveryMixin:
                 "JSON, or any other text from this prompt."
             )
 
-            new_entry_data, last_error = self._generate_validated_entry(
+            new_entry_data, last_error = self._updates._generate_validated_entry(
                 prompt=entry_generation_prompt,
                 schema_class=value_schema_class,
                 phase_id=str(branch_name).lower().replace(" ", "_"),
@@ -377,7 +387,7 @@ class DSDiscoveryMixin:
                     log.info(f"{_DEBUG}Unwrapping parent key '{wrapper_key}' from new entry '{entry_name}'.{_RESET}")
                     new_entry_data = new_entry_data[wrapper_key]
 
-            current_message_node = self._resolve_current_message_node()
+            current_message_node = self._prompts._resolve_current_message_node()
             if "start" in new_entry_data:
                 new_entry_data["start"]["_message_node"] = current_message_node
             if is_list_branch and not any(
@@ -408,7 +418,7 @@ class DSDiscoveryMixin:
             # bridge between two names sharing no tokens, so the identity check
             # for that class of duplicate can only run after the write.
             if not is_list_branch:
-                survivor = self._post_mint_identity_merge(
+                survivor = self._reidentify._post_mint_identity_merge(
                     branch_name, data, branch_schema_class, formatted_data, keys, entry_name, new_entry_data
                 )
                 if survivor is not None:
@@ -501,7 +511,7 @@ class DSDiscoveryMixin:
             if hasattr(wrapped, "__origin__") and wrapped.__origin__ is dict:
                 value_schema_class = wrapped.__args__[1] if wrapped.__args__ else None
 
-        refine_prompt = self._create_update_prompt(
+        refine_prompt = self._prompts._create_update_prompt(
             item_name=branch_name,
             field_name="",
             formatted_data=formatted_data,
@@ -514,7 +524,7 @@ class DSDiscoveryMixin:
         )
 
         # LLM refine with validation retry; fail-open to programmatic entry
-        refined, _ = self._generate_validated_entry(
+        refined, _ = self._updates._generate_validated_entry(
             prompt=refine_prompt,
             schema_class=value_schema_class,
             phase_id=str(branch_name).lower().replace(" ", "_"),
@@ -561,7 +571,7 @@ class DSDiscoveryMixin:
         # never can, and stamping start with the current node collapsed every scene range
         # to a single message, leaving the anchor hop with nothing to scan.
         if _defaults.get("stamp_message_node"):
-            current_message_node = self._resolve_current_message_node()
+            current_message_node = self._prompts._resolve_current_message_node()
             if "start" in refined and isinstance(refined["start"], dict):
                 start_node = self._resolve_boundary_start_node(data, current_scene)
                 refined["start"]["_message_node"] = start_node or current_message_node
@@ -806,7 +816,7 @@ class DSDiscoveryMixin:
             self._entry_whitelists[branch_name] = None
             return
 
-        selection_prompt = self._create_update_prompt(
+        selection_prompt = self._prompts._create_update_prompt(
             item_name=branch_name,
             field_name="",
             formatted_data=formatted_data,
