@@ -25,6 +25,7 @@ from ...rag.structured_rag.context_retriever import (
     StoryContextRetriever,
 )
 
+from ...utils.config import ConfigDict
 from ...utils.turn_store import TurnStore
 from ...utils.helpers import (
     _ERROR,
@@ -235,24 +236,9 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
         """
         runtime.activity_logger.log(event, details, level)
 
-    def _load_config(self, config_path: PathLike) -> dict:
+    def _load_config(self, config_path: PathLike) -> ConfigDict:
         """Load summarizer configuration from a JSON file at `config_path`."""
-        config = load_json(config_path) or {}
-        defaults = {
-            "retrieval_mode": "passive",
-            "max_tool_calls_per_turn": 5,
-            "tool_call_stopping_strings": ["UNCHANGED", "NO_UPDATE"],
-            "default_summarization_params": {"max_length": 150},
-            "max_subject_workers": 3,
-            "max_scene_part_messages": 12,
-            "min_scene_part_messages": 4,
-            "persist_message_index_copies": True,
-            "checkpoint_interval": 30,
-        }
-        for key, value in defaults.items():
-            if key not in config:
-                config[key] = value
-        return config
+        return ConfigDict(load_json(config_path) or {}, name=str(config_path))
 
     @property
     def retrieval_mode(self) -> str:
