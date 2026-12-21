@@ -8,13 +8,16 @@ from .console import _ERROR, _RESET
 
 
 def load_json(file_path: PathLike, verbose: bool = False) -> dict:
+    """Load a JSON file. A missing file yields {}, a corrupt one raises."""
     try:
         with open(file_path, "r", encoding="utf-8") as f:
             return jsonc.load(f)
-    except (FileNotFoundError, json.JSONDecodeError):
+    except FileNotFoundError:
         if verbose:
             print(f"Warning: Could not load {file_path}, returning empty dict")
         return {}
+    except json.JSONDecodeError as e:
+        raise json.JSONDecodeError(f"{file_path}: {e.msg}", e.doc, e.pos) from None
 
 
 def save_json(data: dict, file_path: PathLike) -> bool:
