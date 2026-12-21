@@ -30,6 +30,7 @@ from ..utils.helpers import (
     _get_jinja_env,
 )
 from ..utils.log import log
+from ..utils.subject_names import struct_for
 
 if TYPE_CHECKING:  # forward refs only (annotations are lazy)
     from .summarizer import Summarizer, SummarizationContextCache  # noqa: F401
@@ -126,6 +127,7 @@ class FormattedData:
         all_subjects_data: dict | None = None,
         extra_context: dict | None = None,
         schema_type: str | None = None,
+        schema_class: str | None = None,
     ):
         """Initialize and process data for LLM formatting.
 
@@ -148,6 +150,7 @@ class FormattedData:
         self.last = self.context_cache
         self.all_subjects_data = all_subjects_data
         self.extra_context = extra_context or {}
+        self.schema_class = schema_class
 
         # Template-driven shape normalization (no key maps): a subject whose
         # template LOOPs the data sequence (`{% for x in data %}`) must receive
@@ -167,31 +170,27 @@ class FormattedData:
                 pass
 
         if self.parser:
-            # TODO: Make dynamic
+            schema_hints = (FormattedData._load_format_templates(
+                session_id=getattr(context_cache, "session_id", "")) or {}).get("_schema_hints") or {}
             # schema_type is the retrieval attribute name (from _context_order
-            # "attr" field); used for schema-hint lookup so that template
-            # variants (e.g. current_scene_now) resolve the same schema class
-            # as their data source (current_scene).
+            # "attr" field); the schema hint comes from the entry's declared
+            # "schema", the subject map, or the template file's _schema_hints.
             st = schema_type or data_type
             actual_data_schema_hint = None
-            if st == "current_scene":
-                actual_data_schema_hint = self.parser.get_subject_class("current_scene")
-            elif st == "character_list" or st == "characters":
-                actual_data_schema_hint = self.parser.get_subject_class("characters")
-            elif st == "groups":
-                actual_data_schema_hint = self.parser.get_subject_class("groups")
-            elif st == "events":
-                actual_data_schema_hint = self.parser.get_subject_class("events")
-            elif st == "scene" or st == "event":
-                actual_data_schema_hint = self.parser.definitions.get("StoryEvent")
-            elif st == "general_info":
-                actual_data_schema_hint = self.parser.get_subject_class("general_info")
-            elif not self.parser.get_subject_class(st):
+            if self.schema_class:
+                actual_data_schema_hint = self.parser.definitions.get(self.schema_class)
+            if actual_data_schema_hint is None:
+                actual_data_schema_hint = self.parser.get_subject_class(st)
+            if actual_data_schema_hint is None:
+                hint_name = (schema_hints or {}).get(st)
+                if hint_name:
+                    actual_data_schema_hint = self.parser.definitions.get(hint_name)
+            if actual_data_schema_hint is None:
                 # Render targets backed by an ALIAS definition (chapters ->
                 # Chapters, arcs -> Arcs): hand the expander the alias class so
                 # the list shape survives (list-iterating templates must see
                 # entries, not stringified {"0": ...} keys).
-                alias_def = self.parser.definitions.get(data_type.capitalize())
+                alias_def = self.parser.definitions.get(struct_for(data_type))
                 if alias_def is not None and getattr(alias_def, "definition_type", "") == "alias":
                     aliased_type = None
                     try:

@@ -30,6 +30,7 @@ from ...utils.helpers import (
     save_json,
 )
 from ...utils.phase_reporting import phase_step
+from ...utils.subject_names import SUBJECTS
 
 from ..instruction_blocks import (
     _SENT_SPLIT_RE,
@@ -508,7 +509,7 @@ class InstructionGeneratorMixin:
                     instr_prompt = ""
                     writing_style = ""
                     try:
-                        gi = (retrieval_ctx.subjects.get("general_info", {}) or {}) if retrieval_ctx else {}
+                        gi = (retrieval_ctx.subjects.get(SUBJECTS.general_info, {}) or {}) if retrieval_ctx else {}
                         writing_style = (gi.get("writing_style") or "").strip()
                     except (AttributeError, TypeError):
                         writing_style = ""

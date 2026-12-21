@@ -27,6 +27,7 @@ from ...runtime import check_stop, StopRequested
 from ...utils.schema_parser import (
     ParsedSchemaClass,
 )
+from ...utils.subject_names import SUBJECTS
 
 from ..formatted_data import FormattedData
 
@@ -53,7 +54,7 @@ class DSDiscoveryMixin:
         Used by the new-entry query so content narrated between scene turns is
         still offered for minting. Empty when no scene boundary is recorded.
         """
-        cs = self.all_subjects_data.get("current_scene") or {}
+        cs = self.all_subjects_data.get(SUBJECTS.current_scene) or {}
         start_msg = cs.get("_scene_start_message")
         history = getattr(self, "real_history", None) or []
         if not isinstance(start_msg, int) or start_msg <= 0 or not history:
@@ -431,7 +432,7 @@ class DSDiscoveryMixin:
         pass: the entry is passed as `{{ temp_data }}` in the prompt; the LLM
         names it and fills narrative fields.
         """
-        current_scene = self.all_subjects_data.get("current_scene", {})
+        current_scene = self.all_subjects_data.get(SUBJECTS.current_scene, {})
         if not current_scene:
             log.warning(f"{_WARNING}_archive_boundary: no current_scene data; skipping.{_RESET}")
             return data
@@ -471,7 +472,7 @@ class DSDiscoveryMixin:
         span_end_field = _defaults.get("span_end_field")
         if span_source and span_end_field:
             span_start_field = span_end_field.replace("_ending_", "_starting_")
-            span_entries = self.all_subjects_data.get("events", {}).get(span_source, {})
+            span_entries = self.all_subjects_data.get(SUBJECTS.events, {}).get(span_source, {})
             if not isinstance(span_entries, dict):
                 span_entries = {}
             span_list = list(span_entries.values())
@@ -661,7 +662,7 @@ class DSDiscoveryMixin:
 
             # Current position in the span source (e.g. _scene_number for chapters, _chapter_number for arcs)
             span_num_field = f"_{span_source.removesuffix('s')}_number"
-            current_scene_data = self.all_subjects_data.get("current_scene", {})
+            current_scene_data = self.all_subjects_data.get(SUBJECTS.current_scene, {})
             current_num = int(current_scene_data.get(span_num_field, 1))
 
             # Last boundary from the most recent entry in THIS branch (e.g. last chapter's ending_scene)
@@ -676,7 +677,7 @@ class DSDiscoveryMixin:
             span_count = max(0, current_num - last_boundary)
 
             # Build span digest: last N entries from the span source
-            source_data = self.all_subjects_data.get("events", {}).get(span_source, {})
+            source_data = self.all_subjects_data.get(SUBJECTS.events, {}).get(span_source, {})
             if isinstance(source_data, dict):
                 entries = [(k, v) for k, v in source_data.items() if not k.startswith("_")]
             elif isinstance(source_data, list):
@@ -704,7 +705,7 @@ class DSDiscoveryMixin:
         elif gate_template and span_source and span_count < hard_max:
             # Render gate prompt with span data
             unit_label = span_source  # "scenes" or "chapters"
-            total_count = len([k for k in self.all_subjects_data.get("events", {}).get(unit_label, {}) if not k.startswith("_")])
+            total_count = len([k for k in self.all_subjects_data.get(SUBJECTS.events, {}).get(unit_label, {}) if not k.startswith("_")])
             digest_key = "span_digest" if unit_label == "scenes" else "chapters_digest"
             gate_vars = {
                 f"{unit_label}_in_" + ("arc" if unit_label == "chapters" else "chapter"): span_count,
@@ -743,7 +744,7 @@ class DSDiscoveryMixin:
         # 4. Numbering increment (only on successful archive)
         num_field = d.get("numbering_field")
         if num_field and len(data) > prev_len:
-            current_scene = self.all_subjects_data.get("current_scene", {})
+            current_scene = self.all_subjects_data.get(SUBJECTS.current_scene, {})
             current_scene[num_field] = current_scene.get(num_field, 1) + 1
             # Track where the new unit starts, so templates can derive
             # relative counts (e.g. scenes_in_chapter) without Python.

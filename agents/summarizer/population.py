@@ -33,6 +33,7 @@ from ...utils.helpers import (
 from ...utils.schema_parser import SchemaParser, ParsedSchemaClass
 from .context_engine import base_state
 from ...utils.log import log
+from ...utils.subject_names import struct_for
 
 if False:  # forward refs only
     pass
@@ -414,7 +415,7 @@ class PopulationMixin:
                 continue
 
             # Use plural schema name for validation (e.g., "Groups" not "Group")
-            schema_name = target_key.capitalize()  # "groups" -> "Groups"
+            schema_name = struct_for(target_key)
             try:
                 # Get the schema from definitions (e.g., "Groups" which has "entries" field)
                 schema_to_use = schema_parser.definitions.get(schema_name)

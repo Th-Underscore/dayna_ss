@@ -130,7 +130,7 @@ _R10_MAX_RANGE = 400
 
 
 class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin, RetrieverRetrospectiveMixin):
-    def __init__(self, history_path: PathLike, schema_classes: dict | None = None, summarizer: 'Summarizer' | None = None, rag_anchor_count: int | None = None, retrieval_order: list[str] | None = None):
+    def __init__(self, history_path: PathLike, schema_classes: dict | None = None, summarizer: 'Summarizer' | None = None, rag_anchor_count: int | None = None, retrieval_order: list[str] | None = None, subject_structs: dict | None = None):
         """Initialize the context retriever with a history path.
 
         Args:
@@ -142,25 +142,15 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
         if not history_path.exists():
             raise ValueError(f"History path does not exist: {history_path}")
         self.history_path = history_path
+        self.subject_structs = subject_structs or {}
 
-        # Load static data
-        self.characters_path = history_path / "characters.json"
-        self.events_path = history_path / "events.json"
-        self.groups_path = history_path / "groups.json"
-        self.elements_path = history_path / "elements.json"
-        self.general_info_path = history_path / "general_info.json"
-        self.current_scene_path = history_path / "current_scene.json"
-        self.arcs_path = history_path / "arcs.json"
-        self.knowledge_path = history_path / "knowledge.json"
-
-        self.characters = self._load_json(self.characters_path)
-        self.groups = self._load_json(self.groups_path)
-        self.elements = self._load_json(self.elements_path)
-        self.events = self._load_json(self.events_path)
-        self.general_info = self._load_json(self.general_info_path)
-        self.current_scene = self._load_json(self.current_scene_path)
-        self.arcs = self._load_json(self.arcs_path)
-        self.knowledge = self._load_json(self.knowledge_path)
+        # Subject storage keyed by role; the named attributes are views over it.
+        self.subjects: dict[str, dict] = {}
+        for _role, _key in SUBJECTS.mapping().items():
+            _path = history_path / f"{_key}.json"
+            setattr(self, f"{_role}_path", _path)
+            self.subjects[_role] = self._load_json(_path)
+            setattr(self, _role, self.subjects[_role])
 
         log.info(f"{_DEBUG}StoryContextRetriever loaded:")
         log.info(f"  history_path: {history_path}")
@@ -178,7 +168,7 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
         self.retrieval_order = retrieval_order or []
         self.schema_wrapper = SchemaWrapper(self.schema_classes) if self.schema_classes else None
         try:
-            self.entity_graph = EntityGraph(history_path, persist=True, schema_classes=schema_classes)
+            self.entity_graph = EntityGraph(history_path, persist=True, schema_classes=schema_classes, subject_structs=subject_structs)
             log.info(f"{_DEBUG}EntityGraph initialized with {len(self.entity_graph.nodes)} nodes{_RESET}")
         except Exception as e:
             log.error(f"{_ERROR}Failed to initialize EntityGraph: {e}{_RESET}")
@@ -204,7 +194,7 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
         self._entity_patterns: dict[str, dict[str, re.Pattern]] = {}
         self._entity_alias_maps: dict[str, dict[str, str]] = {}
         for _st in self.retrieval_order:
-            _st_cap = _st.capitalize()
+            _st_cap = struct_for(_st)
             self._entity_patterns[_st_cap], self._entity_alias_maps[_st_cap] = self._create_entity_patterns(_st_cap)
 
         self.rag_anchor_count = int(rag_anchor_count) if rag_anchor_count else _RAG_ANCHOR_COUNT_DEFAULT
@@ -654,7 +644,7 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
                 "Group": set(scene_groups),
             }
             for _st in self.retrieval_order:
-                _st_cap = _st.capitalize()
+                _st_cap = struct_for(_st)
                 _rel = self._get_relevant_entries(_st_cap, _anchor_map, context_to_search)
                 if not _rel:
                     continue
@@ -708,8 +698,8 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
             base_chars = [c for c in scene_characters if c]
             extra_chars = [c for c in unified_chars if c not in base_chars]
             all_chars = base_chars + extra_chars
-            result.subjects["characters"] = _safe_subject(
-                "characters",
+            result.subjects[SUBJECTS.characters] = _safe_subject(
+                SUBJECTS.characters,
                 lambda: self._get_all_relevant_character_relationships(all_chars),
             ) or {}
             log.info(f"{_DEBUG}characters retrieved: type={type(result.subjects.get(SUBJECTS.characters, {})).__name__}, count: {len(result.subjects.get(SUBJECTS.characters, {}).get('entries', {})) if result.subjects.get(SUBJECTS.characters) else 0}{_RESET}")
@@ -718,8 +708,8 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
             extra_groups = [g for g in unified_groups if g not in base_groups]
             all_groups = base_groups + extra_groups
             groups_entries = self._get_entries(self.groups, "Group")
-            result.subjects["groups"] = _safe_subject(
-                "groups",
+            result.subjects[SUBJECTS.groups] = _safe_subject(
+                SUBJECTS.groups,
                 lambda: {"entries": {g: groups_entries.get(g, {}) for g in all_groups}},
             ) or {}
             log.info(f"{_DEBUG}groups retrieved: type={type(result.subjects.get(SUBJECTS.groups, {})).__name__}, count: {len(result.subjects.get(SUBJECTS.groups, {})) if result.subjects.get(SUBJECTS.groups) else 0}{_RESET}")
@@ -738,8 +728,8 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
                 if not selected:
                     return {"entries": {}}
                 return {"entries": {n: entries[n] for n in selected}}
-            result.subjects["elements"] = _safe_subject(
-                "elements",
+            result.subjects[SUBJECTS.elements] = _safe_subject(
+                SUBJECTS.elements,
                 _graph_scored_elements,
             ) or {}
             log.info(f"{_DEBUG}elements retrieved: type={type(result.subjects.get(SUBJECTS.elements, {})).__name__}, count: {len(result.subjects.get(SUBJECTS.elements, {}).get('entries', {})) if result.subjects.get(SUBJECTS.elements) else 0}{_RESET}")
@@ -749,10 +739,10 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
             offscreen = self._get_field_value(self.events, "Event", "offscreen", {}) or {}
             events_dict = {**scenes, **events, **offscreen}
             events_selected = _safe_subject(
-                "events",
+                SUBJECTS.events,
                 lambda: self._select_relevant_events(
                     context_to_search, scene_characters,
-                    result.subjects.get('groups', {}), current_scene,
+                    result.subjects.get(SUBJECTS.groups, {}), current_scene,
                 ),
             ) or {}
             # Union with the graph-aggregation picks so edges never drop a
@@ -771,7 +761,7 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
                         continue
                     events_selected.setdefault(_cat, {})[e] = events_dict[e]
                     events_selected["entries"][e] = events_dict[e]
-            result.subjects["events"] = events_selected
+            result.subjects[SUBJECTS.events] = events_selected
             # Uncapped bucketed view for boundary/scene-key consumers (the capped
             # ``events`` block must not lose far-away archived scenes to them).
             full_chapters = self._get_field_value(self.events, "Event", "chapters", {}) or {}
@@ -802,7 +792,7 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
                 recent_names = [str(n) for n in scene_characters + scene_elements]
                 recent_map = self._recent_state_map(recent_names)
                 if recent_map:
-                    for subject_key in ("characters", "elements", "groups"):
+                    for subject_key in (SUBJECTS.characters, SUBJECTS.elements, SUBJECTS.groups):
                         subj = result.subjects.get(subject_key, {})
                         entries = subj.get("entries") if isinstance(subj, dict) else None
                         if not isinstance(entries, dict):
@@ -904,3 +894,4 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
 
 from .message_chunker import MessageChunker  # re-export (summarizer imports it from here)
 from ...utils.log import log
+from ...utils.subject_names import struct_for

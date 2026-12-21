@@ -20,6 +20,7 @@ from ...utils.helpers import (
 from ...utils.schema_parser import (
     ParsedSchemaClass,
 )
+from ...utils.subject_names import SUBJECTS
 
 from ...utils.data_expansion import _make_comments_inline
 
@@ -393,7 +394,7 @@ class DSPromptsMixin:
         events/chapters) for scene-aggregation (Type 2) schema prompts.
         Only rendered when a template references {{ scene_events }}.
         """
-        events = self.all_subjects_data.get("events", {})
+        events = self.all_subjects_data.get(SUBJECTS.events, {})
         if not isinstance(events, dict):
             return "(no events recorded yet)"
         sections = []

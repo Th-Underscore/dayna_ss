@@ -7,6 +7,7 @@ and their relationships. Designed to be extensible for schema-driven configurati
 
 
 from ...utils.helpers import load_json, _SUCCESS, _RESET, _BOLD
+from ...utils.subject_names import SUBJECTS
 from .entity_graph_types import (
     EntityNode,
     Relationship,
@@ -112,31 +113,27 @@ class EntityGraphBuildMixin:
 
     def _build_from_schema(self):
         """Build graph using schema-defined relationship formats."""
-        # Map subject names to entity types and JSON files
-        subject_mapping = {
-            "characters": ("character", "characters.json"),
-            "groups": ("group", "groups.json"),
-            "elements": ("element", "elements.json"),
-            "events": ("event", "events.json"),
-            "arcs": ("arc", "arcs.json"),
-            "knowledge": ("knowledge", "knowledge.json"),
-        }
-
-        for subject_name, (entity_type, filename) in subject_mapping.items():
-            # Get schema class for this subject (e.g., Character, Group)
-            schema_class = self.schema_classes.get(subject_name.capitalize())
+        # Subject key -> struct name comes from the schema's subjects map; the
+        # entity type is the struct name singularized.
+        structs = self.subject_structs or SUBJECTS.default_structs()
+        for subject_name, struct_name in structs.items():
+            filename = f"{subject_name}.json"
+            schema_class = self.schema_classes.get(struct_name)
             if not schema_class:
                 continue
 
             rel_fields = schema_class.get_relationship_fields()
 
             # Use specialized builders for event-like schemas that have nested structure
-            if subject_name == "events":
+            if subject_name == SUBJECTS.events:
                 self._build_events()
-            elif subject_name == "arcs":
+            elif subject_name == SUBJECTS.arcs:
                 self._build_arcs(schema_rel_fields=rel_fields)
             else:
-                self._build_entities_from_schema(entity_type, filename, rel_fields)
+                path = self.history_path / filename
+                if not path.exists() or "entries" not in (load_json(path) or {}):
+                    continue
+                self._build_entities_from_schema(self._singularize(struct_name), filename, rel_fields)
 
         # Apply bidirectional rules based on schema config
         self._apply_bidirectional_rules_from_schema()
@@ -360,8 +357,8 @@ class EntityGraphBuildMixin:
     def _singularize(name: str) -> str:
         """Singularize an entity type name, matching subject_mapping convention."""
         subject_mapping = {
-            "characters": "character", "groups": "group",
-            "events": "event", "arcs": "arc",
+            SUBJECTS.characters: "character", SUBJECTS.groups: "group",
+            SUBJECTS.events: "event", SUBJECTS.arcs: "arc",
         }
         lower = name.lower()
         result = subject_mapping.get(lower)
@@ -402,7 +399,7 @@ class EntityGraphBuildMixin:
 
     def _build_characters(self):
         """Parse characters.json to build character nodes and their relationships."""
-        characters_path = self.history_path / "characters.json"
+        characters_path = self.history_path / f"{SUBJECTS.characters}.json"
         if not characters_path.exists():
             return
 
@@ -457,7 +454,7 @@ class EntityGraphBuildMixin:
 
     def _build_groups(self):
         """Parse groups.json to build group nodes and their relationships."""
-        groups_path = self.history_path / "groups.json"
+        groups_path = self.history_path / f"{SUBJECTS.groups}.json"
         if not groups_path.exists():
             return
 
@@ -505,7 +502,7 @@ class EntityGraphBuildMixin:
 
     def _build_events(self):
         """Parse events.json to build event/scene nodes."""
-        events_path = self.history_path / "events.json"
+        events_path = self.history_path / f"{SUBJECTS.events}.json"
         if not events_path.exists():
             return
 
@@ -612,7 +609,7 @@ class EntityGraphBuildMixin:
             schema_rel_fields: Optional relationship field config from schema,
                                passed when called from schema mode.
         """
-        arcs_path = self.history_path / "arcs.json"
+        arcs_path = self.history_path / f"{SUBJECTS.arcs}.json"
         if not arcs_path.exists():
             return
 

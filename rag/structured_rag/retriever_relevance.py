@@ -46,6 +46,7 @@ start_background_import("llama_index.embeddings.huggingface", "HuggingFaceEmbedd
 
 
 from .decay_config import DecayConfig
+from ...utils.subject_names import struct_for
 
 
 def _alias_key(term) -> str:
@@ -121,7 +122,7 @@ class RetrieverRelevanceMixin:
         """
         if not self.schema_wrapper:
             return []
-        fields = self.schema_wrapper.get_entity_fields(subject_type.capitalize())
+        fields = self.schema_wrapper.get_entity_fields(struct_for(subject_type))
         rel = fields.get("relevance", {}).get("default", [])
         return rel if isinstance(rel, list) else []
 
@@ -139,14 +140,14 @@ class RetrieverRelevanceMixin:
         """
         if not self.schema_wrapper:
             return set()
-        rel_fields = self.schema_wrapper.get_relationship_fields(subject_type.capitalize())
+        rel_fields = self.schema_wrapper.get_relationship_fields(struct_for(subject_type))
         matched: set[str] = set()
         for field_name, config in rel_fields.items():
             raw_target = config.get("target_type", "")
             if isinstance(raw_target, list):
-                target_types = [t.capitalize() for t in raw_target]
+                target_types = [struct_for(t) for t in raw_target]
             else:
-                target_types = [raw_target.capitalize()]
+                target_types = [struct_for(raw_target)]
             for target_type in target_types:
                 anchor_names = anchors.get(target_type, set())
                 if not anchor_names:
@@ -460,7 +461,7 @@ class RetrieverRelevanceMixin:
             The entries dict or the data itself if no entries wrapper
         """
         if self.schema_wrapper:
-            entity_type = subject_type.capitalize()
+            entity_type = struct_for(subject_type)
             all_fields = self.schema_wrapper.get_entity_fields(entity_type)
             if "entries" in all_fields or "entries" in data:
                 return data.get("entries", data)

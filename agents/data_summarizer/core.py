@@ -31,6 +31,7 @@ from ...utils.schema_parser import (
     Action,
     Trigger,
 )
+from ...utils.subject_names import SUBJECTS
 from ..formatted_data import FormattedData
 from ..summarizer import Summarizer
 from ...ui import PhaseManager
@@ -103,7 +104,7 @@ class DataSummarizer(DSPromptsMixin, DSDiscoveryMixin, DSUpdatesMixin, DSTravers
         # Snapshot of _{unit}_number fields at turn start, used to detect
         # which units were archived this turn (for dynamic on_{unit}_archived triggers).
         self._turn_start_numbers: dict[str, int] = {}
-        cs = all_subjects_data.get("current_scene", {})
+        cs = all_subjects_data.get(SUBJECTS.current_scene, {})
         if isinstance(cs, dict):
             for k, v in cs.items():
                 if k.startswith("_") and k.endswith("_number") and isinstance(v, int):
@@ -193,7 +194,7 @@ class DataSummarizer(DSPromptsMixin, DSDiscoveryMixin, DSUpdatesMixin, DSTravers
 
         # Dynamic on_{unit}_archived triggers: fire when a unit's number field
         # was incremented this turn (i.e., that unit was archived).
-        cs = self.all_subjects_data.get("current_scene", {})
+        cs = self.all_subjects_data.get(SUBJECTS.current_scene, {})
         if isinstance(cs, dict):
             for num_field, start_val in self._turn_start_numbers.items():
                 current_val = cs.get(num_field)
@@ -430,7 +431,7 @@ class DataSummarizer(DSPromptsMixin, DSDiscoveryMixin, DSUpdatesMixin, DSTravers
             # only copies to now ~31% of the time; see scene_start_to_now_copy.md).
             # Delta-check variant: only copy if start actually changed; skip when
             # start is the empty NO_UPDATES shell and now is already populated.
-            if data_type == "current_scene" and self.summarizer.last and self.summarizer.last.is_new_scene_turn:
+            if data_type == SUBJECTS.current_scene and self.summarizer.last and self.summarizer.last.is_new_scene_turn:
                 if data.get("start") is not None:
                     data["now"] = copy.deepcopy(data["start"])
 

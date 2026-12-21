@@ -40,7 +40,7 @@ class EntityGraph(EntityGraphBuildMixin, EntityGraphStorageMixin, EntityGraphQue
     otherwise falls back to hardcoded parsing.
     """
 
-    def __init__(self, history_path: Path, persist: bool = True, schema_classes: dict | None = None):
+    def __init__(self, history_path: Path, persist: bool = True, schema_classes: dict | None = None, subject_structs: dict | None = None):
         """
         Initialize the entity graph.
 
@@ -52,6 +52,7 @@ class EntityGraph(EntityGraphBuildMixin, EntityGraphStorageMixin, EntityGraphQue
         self.history_path = Path(history_path)
         self.persist = persist
         self.schema_classes = schema_classes or {}
+        self.subject_structs = subject_structs or {}
 
         self.nodes: dict[str, EntityNode] = {}
         self.relationships: list[Relationship] = []

@@ -8,6 +8,7 @@ and their relationships. Designed to be extensible for schema-driven configurati
 from pathlib import Path
 
 from ...utils.helpers import load_json, save_json, _DEBUG, _SUCCESS, _RESET
+from ...utils.subject_names import SUBJECTS
 from .entity_graph_types import (
     EntityNode,
     Relationship,
@@ -41,7 +42,13 @@ class EntityGraphStorageMixin:
     def _compute_source_fingerprint(self) -> dict:
         """Compute fingerprint of source files based on modification times."""
         fingerprint = {}
-        source_files = ["characters.json", "groups.json", "elements.json", "events.json", "arcs.json"]
+        source_files = [
+            f"{SUBJECTS.characters}.json",
+            f"{SUBJECTS.groups}.json",
+            f"{SUBJECTS.elements}.json",
+            f"{SUBJECTS.events}.json",
+            f"{SUBJECTS.arcs}.json",
+        ]
 
         for filename in source_files:
             file_path = self.history_path / filename
