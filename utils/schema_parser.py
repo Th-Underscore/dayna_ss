@@ -40,6 +40,7 @@ class Action(IntEnum):
     PERFORM_UPDATE = 4
     CHECK_ARCHIVE = 5
     SELECT_ENTRIES_TO_UPDATE = 6
+    CRYSTALLIZE = 7
 
 
 class Trigger(IntEnum):

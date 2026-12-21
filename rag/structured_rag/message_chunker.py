@@ -55,6 +55,16 @@ start_background_import("llama_index.embeddings.huggingface", "HuggingFaceEmbedd
 from typing import Any
 
 
+def message_index_dir(history_path: PathLike, persist_copies: bool = True) -> Path:
+    """Resolve the message_index docstore dir for a message dir.
+
+    persist_copies=True keeps the per-message copy (current behavior); False
+    hoists the single canonical docstore to the history root (message dir's parent).
+    """
+    history_path = Path(history_path)
+    return history_path / "message_index" if persist_copies else history_path.parent / "message_index"
+
+
 class MessageChunker:
     # Class-level singletons to avoid reloading heavy resources
     _embed_model = None
@@ -149,6 +159,7 @@ class MessageChunker:
         current_scene_data: dict[str, Any],
         summarizer: 'Summarizer' | None = None,
         use_llm_for_speakers: bool = True,
+        persist_message_index_copies: bool = True,
     ):
         print(f"{_BOLD}Initializing MessageChunker...{_RESET}")
 
@@ -161,7 +172,7 @@ class MessageChunker:
         self.use_llm_for_speakers = use_llm_for_speakers
 
         self.history_path = Path(history_path)
-        self.storage_dir = self.history_path / "message_index"
+        self.storage_dir = message_index_dir(self.history_path, persist_message_index_copies)
         self.storage_dir.mkdir(parents=True, exist_ok=True)
 
         # Store provided data

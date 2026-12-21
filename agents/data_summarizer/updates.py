@@ -239,7 +239,8 @@ class DSUpdatesMixin:
             return False
 
         if (
-            updated_branch_data is not None
+            data is not None
+            and updated_branch_data is not None
             and isinstance(updated_branch_data, dict)
             and updated_branch_data is not data
         ):

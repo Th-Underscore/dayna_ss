@@ -112,7 +112,7 @@ Here is the message: """\n{message_content.strip()}\n"""'''
                     "is_summary": True,
                 }
                 if self.chunker:
-                    self.chunker.store_chunks([summary_chunk_data], persist_dir=(self.history_path / "message_index"))
+                    self.chunker.store_chunks([summary_chunk_data], persist_dir=self.chunker.storage_dir)
                 print(f"{_SUCCESS}Stored summary for message_idx {current_message_idx}{_RESET}")
             except Exception as e:
                 print(f"{_ERROR}Error generating message summary for message_idx {current_message_idx}: {e}{_RESET}")

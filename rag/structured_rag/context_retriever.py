@@ -197,12 +197,15 @@ class StoryContextRetriever:
         self.use_llm_for_speakers = True  # Toggle: True to always use LLM, False to use regex/spaCy
         characters_map = self.characters.get("entries", self.characters)
         groups_map = self.groups.get("entries", self.groups)
+        persist_mi_copies = True
+        if summarizer is not None:
+            persist_mi_copies = bool(summarizer.config.get("persist_message_index_copies", True))
         try:
-            self.chunker = MessageChunker(history_path, characters_map, groups_map, self.elements, self.events, self.current_scene, summarizer=summarizer, use_llm_for_speakers=self.use_llm_for_speakers)
+            self.chunker = MessageChunker(history_path, characters_map, groups_map, self.elements, self.events, self.current_scene, summarizer=summarizer, use_llm_for_speakers=self.use_llm_for_speakers, persist_message_index_copies=persist_mi_copies)
         except Exception as e:
             print(f"[RAG] MessageChunker unavailable ({e.__class__.__name__}): {e}")
             print("[RAG] RAG similarity search disabled; entity graph traversal still active.")
-            self.chunker = self._build_docstore_shim(history_path)
+            self.chunker = self._build_docstore_shim(history_path, persist_mi_copies)
 
         # Create entity name patterns for recognition (from both JSON and graph)
         self._entity_patterns: dict[str, dict[str, re.Pattern]] = {}
@@ -214,7 +217,7 @@ class StoryContextRetriever:
         self.rag_anchor_count = int(rag_anchor_count) if rag_anchor_count else _RAG_ANCHOR_COUNT_DEFAULT
 
     @staticmethod
-    def _build_docstore_shim(history_path: PathLike):
+    def _build_docstore_shim(history_path: PathLike, persist_copies: bool = True):
         """Build a minimal chunker shim that exposes index.docstore.docs.
 
         When MessageChunker cannot be constructed (e.g. llama_index import
@@ -222,7 +225,9 @@ class StoryContextRetriever:
         persisted docstore.json. This shim provides just enough interface for
         ``_load_summary_nodes`` to read them.
         """
-        docstore_path = Path(history_path) / "message_index" / "docstore.json"
+        from .message_chunker import message_index_dir
+
+        docstore_path = message_index_dir(history_path, persist_copies) / "docstore.json"
         if not docstore_path.exists():
             return None
 
@@ -402,7 +407,9 @@ class StoryContextRetriever:
         in_mem = list(getattr(docs, "docs", {}).values()) if docs is not None else []
         storage_dir = getattr(self.chunker, "storage_dir", None)
         persisted: list[Path] = []
-        if storage_dir:
+        # Hoisted docstore (storage_dir at the history root) is already in the
+        # chunker's in-memory index; only per-message copies need the glob.
+        if storage_dir and Path(storage_dir).parent != self.history_path.parent:
             seed_dir = Path(storage_dir).parent.parent
             persisted = sorted(seed_dir.glob("*/message_index/docstore.json"))
         for node, meta in self._r10_node_meta(in_mem) + [

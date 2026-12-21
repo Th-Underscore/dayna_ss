@@ -46,7 +46,7 @@ from ...utils.helpers import (
     _get_jinja_env,
 )
 
-from ...utils.schema_parser import SchemaParser, ParsedSchemaClass
+from ...utils.schema_parser import SchemaParser, ParsedSchemaClass, Trigger, Action
 
 from ...tools.definitions.dynamic_tools import create_dss_tool_executors, create_dss_tool_definitions
 from ...tools.tool_registry import Tool, ToolRegistry
@@ -259,6 +259,7 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
             "max_subject_workers": 3,
             "max_scene_part_messages": 12,
             "min_scene_part_messages": 4,
+            "persist_message_index_copies": True,
         }
         for key, value in defaults.items():
             if key not in config:
@@ -363,10 +364,13 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
                 pm._phase_steps[p["id"]] = []
                 pm._total_weight += phase["weight"]
 
-    def _load_all_subjects_data(self, last_history_path: Path) -> tuple[dict, list[str]]:
+
+    def _load_all_subjects_data(self, last_history_path: Path, history=None) -> tuple[dict, list[str]]:
         """Load every schema subject's data from disk, restoring wiped files from the last known good state."""
         all_subjects_data = {}
         missing_schemas = []
+
+        # Delta-mode message dirs hold no full subject copies; reconstruct from
 
         # Step 1: Dynamically load the data for every subject defined in the schema.
         for subject_name in self.last.schema_parser.subjects:
@@ -376,7 +380,8 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
                 continue
 
             subject_path = last_history_path / f"{subject_name}.json"
-            all_subjects_data[subject_name] = load_json(subject_path) or {}
+            subject_data = load_json(subject_path)
+            all_subjects_data[subject_name] = subject_data or {}
             # Wipe guard: if the file is missing/empty but a previous turn
             # saved non-empty data for this subject, restore it instead of
             # letting an empty subject propagate through the copy-forward for
@@ -462,6 +467,7 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
     def _stamp_new_scene_meta(self, all_subjects_data: dict, history: History) -> None:
         """On a scene turn, advance scene numbering and stamp scene-start/chapter/arc metadata."""
         if self.last and self.last.is_new_scene_turn:
+            self._crystallize_scene_state(all_subjects_data)
             if "current_scene" in all_subjects_data:
                 # Track the message index where this scene part begins so the
                 # hard message-budget split can count messages per part.
@@ -487,6 +493,51 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
                     _start_block["when"] = _start_when
                 _start_when["_message_node"] = f"{max(0, (len(history) * 2) - 2)}_1_1"
                 print(f"{_DEBUG}Stamped current_scene.start.when._message_node = {_start_when['_message_node']}{_RESET}")
+
+    def _crystallize_scene_state(self, all_subjects_data: dict) -> None:
+        """At a scene boundary, promote each Scene* cast entry's crystallize source
+        field onto its entity's private target field. One-way copy: the source stays
+        in the (outgoing, about-to-be-archived) scene; the target is the entity."""
+        who = (all_subjects_data.get("current_scene") or {}).get("who") or {}
+        parser = self.last.schema_parser if self.last else None
+        if not parser:
+            return
+
+        def _set_path(root: dict, path: str, value: Any) -> None:
+            import re
+            parts: list[str] = []
+            for seg in path.split("."):
+                m = re.match(r'^([^\[]*)((?:\[[^\]]*\])*)$', seg)
+                base, brackets = (m.group(1), m.group(2)) if m else (seg, "")
+                if base:
+                    parts.append(base)
+                parts.extend(re.findall(r'\[([^\]]*)\]', brackets))
+            cur = root
+            for part in parts[:-1]:
+                cur = cur.setdefault(part, {})
+            cur[parts[-1]] = value
+
+        for who_key, cast in who.items():
+            if not isinstance(cast, list):
+                continue
+            scene_cls = parser.definitions.get("Scene" + who_key.rstrip("s").capitalize())
+            if not scene_cls:
+                continue
+            for action, cfg in scene_cls.trigger_map.get(Trigger.ON_NEW_SCENE, []):
+                if action != Action.CRYSTALLIZE or not cfg:
+                    continue
+                src, target_tmpl = cfg.get("from"), cfg.get("target")
+                if not src or not target_tmpl:
+                    continue
+                for entry in cast:
+                    if not isinstance(entry, dict):
+                        continue
+                    value, name = entry.get(src), entry.get("name", "")
+                    if value is None or not name:
+                        continue
+                    target = target_tmpl.replace("{{ name }}", name).replace("{{name}}", name)
+                    _set_path(all_subjects_data, target, value)
+                    print(f"{_DEBUG}Crystallized {who_key} '{name}'.{src} -> {target}{_RESET}")
 
 
     def _maybe_populate_first_scene(self, user_input: str, output: str, state: dict, last_history_path: Path, new_history_path: Path, all_subjects_data: dict, has_archived_scenes: bool) -> dict:
@@ -532,11 +583,7 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
             cs_data = all_subjects_data.get("current_scene")
             if cs_data is not None and "_scene_start_message" not in cs_data:
                 cs_data["_scene_start_message"] = max(0, (len(state["history"]["internal"]) * 2) - 2)
-
-            # Persist the population marker inside general_info.json so it
-            # survives history-dir rotation (the marker file itself is not
-            # copied forward each turn). The DataSummarizer's GeneralInfo
-            # processing carries this key into every subsequent history dir.
+            # into every subsequent history dir.
             gi_data = all_subjects_data.get("general_info")
             if gi_data is not None:
                 gi_data["_populated_from_first_scene"] = True
@@ -670,8 +717,8 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
         pm.start_step("chunking", "update_metadata", "Updating chunk metadata...")
         if self.last and self.last.context:
             context_retriever = self.last.context[1]
-            persist_dir = context_retriever.history_path / "message_index"
             chunker_instance = context_retriever.chunker
+            persist_dir = getattr(chunker_instance, "storage_dir", None) or (context_retriever.history_path / "message_index")
             events_data = processed_subjects_data.get("events", {})
             pending_stamps: dict[int, dict] = {}
 
@@ -782,7 +829,7 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
             )
             has_archived_scenes = bool(events_data.get("scenes", {}))
 
-            all_subjects_data, missing_schemas = self._load_all_subjects_data(last_history_path)
+            all_subjects_data, missing_schemas = self._load_all_subjects_data(last_history_path, history)
 
             if missing_schemas:
                 print(
@@ -817,9 +864,9 @@ class Summarizer(LLMClientMixin, InstructionGeneratorMixin, ContextEngineMixin, 
             )
             if stopped:
                 return None
-
             for name, data in all_subjects_data.items():
                 save_json(data, new_history_path / f"{name}.json")
+
 
             # --- Summarize New Messages ---
             pm.start_phase("message_summary", "Message Summarization")

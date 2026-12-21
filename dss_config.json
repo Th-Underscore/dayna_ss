@@ -6,5 +6,6 @@
     "enable_thinking": false
   },
   "custom_instr_prompt_parameters": {},
-  "instr_focus": "none"
+  "instr_focus": "none",
+  "persist_message_index_copies": false
 }
