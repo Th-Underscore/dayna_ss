@@ -13,7 +13,6 @@ from __future__ import annotations
 
 from ...utils.helpers import (
     recursive_get,
-    _ERROR,
     _GRAY,
     _HILITE,
     _RESET,

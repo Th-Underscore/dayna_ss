@@ -15,20 +15,16 @@ from ...runtime import runtime
 
 from ...utils.helpers import (
     _ERROR,
-    _SUCCESS,
     _GRAY,
     _HILITE,
-    _BOLD,
     _RESET,
     _DEBUG,
     _WARNING,
-    History,
     strip_thinking,
-    strip_response,
 )
 
 if False:  # forward refs only
-    from .core import Summarizer
+    pass
 
 
 class LLMClientMixin:

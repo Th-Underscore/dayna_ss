@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import copy
 import json
 import jsonc
 import re
@@ -12,14 +11,8 @@ from .path_utils import strip_underscore_keys
 
 from .helpers import (
     _ERROR,
-    _SUCCESS,
-    _INPUT,
-    _GRAY,
     _HILITE,
-    _BOLD,
     _RESET,
-    _DEBUG,
-    _WARNING,
     split_keys_to_list,
 )
 

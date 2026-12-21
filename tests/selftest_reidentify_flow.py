@@ -7,7 +7,6 @@ so the wiring itself (filter -> gate -> mint) is exercised rather than assumed.
 """
 
 import copy
-import json
 import sys
 import tempfile
 from pathlib import Path

@@ -7,7 +7,6 @@ with scripted add_new_query replies over the real schema, so the wiring itself
 """
 
 import copy
-import json
 import sys
 import tempfile
 from pathlib import Path

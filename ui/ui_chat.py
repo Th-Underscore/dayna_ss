@@ -1,4 +1,3 @@
-import json
 from pathlib import Path
 
 import gradio as gr
@@ -11,7 +10,7 @@ from ..agents.summarizer import Summarizer
 from . import utils
 from .utils import gradio
 
-from ..utils.helpers import _HILITE, _INPUT, _RESET, History
+from ..utils.helpers import _INPUT, _RESET, History
 
 
 def get_summarizer() -> Summarizer:

@@ -20,7 +20,6 @@ from ...utils.helpers import (
     _INPUT,
     _GRAY,
     _HILITE,
-    _BOLD,
     _RESET,
     _DEBUG,
     _WARNING,
@@ -28,7 +27,6 @@ from ...utils.helpers import (
     History,
     load_json,
     save_json,
-    strip_thinking,
     strip_response,
 )
 
@@ -36,7 +34,7 @@ from ...utils.schema_parser import SchemaParser, ParsedSchemaClass
 from .context_engine import base_state
 
 if False:  # forward refs only
-    from .core import Summarizer
+    pass
 
 
 class PopulationMixin:
@@ -750,4 +748,3 @@ class PopulationMixin:
         print(f"{_SUCCESS}First-scene population complete.{_RESET}")
 
 
-from ..formatted_data import FormattedData, MessageSummarizer  # re-export (data_summarizer + tests import from here)

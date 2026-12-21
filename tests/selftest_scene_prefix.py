@@ -8,7 +8,6 @@ loop only renders strings from snapshots.
 Expected failures while writing: a stale head served across a scene boundary, and a tail
 that renders empty (which would cache the whole context and freeze it entirely).
 """
-import json
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -78,7 +77,6 @@ def stub_retrieval(engine, current_scene, subjects):
 
 def run_turn(engine, scene, subjects):
     """One full render pass, with retrieval stubbed to fixed state."""
-    import dayna_ss.agents.summarizer.context_engine as ce
     original = type(engine).get_retrieval_context
 
     def fake(self, state, history, ctx, **kw):

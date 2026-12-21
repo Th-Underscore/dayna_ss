@@ -5,7 +5,7 @@ context engine and population follow) and retains orchestration:
 summarization turn phases, subject processing, scene-transition bookkeeping,
 chunk saving, and the shared support classes below.
 """
-from typing import Any, Callable, Generator, TextIO
+from typing import Any, Callable, TextIO
 from os import PathLike
 import copy
 from collections import deque
@@ -29,8 +29,6 @@ from ...utils.history_delta import commit, prune, unseal
 from ...utils.helpers import (
     _ERROR,
     _SUCCESS,
-    _INPUT,
-    _GRAY,
     _HILITE,
     _BOLD,
     _WARNING,
@@ -39,12 +37,7 @@ from ...utils.helpers import (
     History,
     load_json,
     save_json,
-    to_jsonc,
-    get_values,
     strip_thinking,
-    strip_response,
-    format_str_or_jinja,
-    _get_jinja_env,
 )
 
 from ...utils.schema_parser import SchemaParser, ParsedSchemaClass, Trigger, Action
@@ -56,16 +49,7 @@ from ...tools.tool_registry import Tool, ToolRegistry
 # Instruction-block engine (repetition guard, rings, context blocks) lives in
 # ./instruction_blocks.py (T3 extraction; pure functions).
 from ..instruction_blocks import (  # noqa: E402
-    _SENT_SPLIT_RE,
     _INSTR_RING_MAXLEN,
-    _INSTR_ANTI_REPEAT_DIRECTIVE,
-    _block_collides,
-    _ring_blocks,
-    _extract_props,
-    _recently_used_block,
-    _collect_known_names,
-    _own_replies_block,
-    _current_scene_recap,
 )
 
 

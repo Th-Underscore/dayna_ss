@@ -5,7 +5,6 @@ struct under on_new_scene with from/target; (2) Character/Group/Element carry
 the underscore-private _last_state target; (3) the engine's
 _crystallize_scene_state promotes a cast entry's state onto the entity.
 """
-import json
 import sys
 import types
 from pathlib import Path

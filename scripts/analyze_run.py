@@ -19,7 +19,7 @@ import re
 import statistics
 import sys
 from collections import Counter, OrderedDict
-from run_paths import RUNS_ROOT, resolve_run
+from run_paths import resolve_run
 from pathlib import Path
 
 STATE_FILES = [

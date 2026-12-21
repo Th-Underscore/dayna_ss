@@ -2,13 +2,7 @@
 """
 from __future__ import annotations
 
-import copy
 import json
-import jsonc
-import re
-import time
-import traceback
-from typing import Any
 
 from ...utils.helpers import (
     _ERROR,
@@ -22,14 +16,8 @@ from ...utils.helpers import (
     render_jinja_template,
     _DEBUG,
     _WARNING,
-    load_json,
-    save_json,
-    split_keys_to_list,
     recursive_set,
     recursive_get,
-    to_jsonc,
-    coerce_container_types,
-    strip_thinking,
     strip_response,
     format_str_or_jinja,
 )
@@ -37,32 +25,21 @@ from ...utils.helpers import (
 from ...runtime import runtime
 
 from ...utils.schema_parser import (
-    SchemaParser,
     ParsedSchemaClass,
-    ParsedSchemaField,
-    Action,
-    Trigger,
 )
 
 from ..formatted_data import FormattedData
 
 from .parsing import (
-    _entries_as_list,
-    _safe_int,
     _normalize_entry_name,
-    _collect_entry_aliases,
     _resolve_dict_key,
-    _resolve_path_keys,
-    _is_negative_verdict,
     _tolerant_json_loads,
-    _is_schema_echo,
     _filter_new_entry_names,
-    _extract_entry_names,
     _extract_entry_records,
 )
 
 if False:  # forward refs only
-    from .core import DataSummarizer
+    pass
 
 
 ADD_NEW_MAX_TOTAL_ENTRIES = 1000

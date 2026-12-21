@@ -32,7 +32,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Speed profiles (tokens/sec). Replace with numbers measured on your hardware:

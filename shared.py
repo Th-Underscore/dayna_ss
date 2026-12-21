@@ -20,12 +20,6 @@ if TYPE_CHECKING:
 import modules.shared as shared
 
 from .utils.helpers import (
-    _ERROR,
-    _SUCCESS,
-    _INPUT,
-    _GRAY,
-    _HILITE,
-    _BOLD,
     _WARNING,
     _RESET,
     _DEBUG,

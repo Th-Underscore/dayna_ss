@@ -5,9 +5,7 @@ import copy
 import json
 import jsonc
 import time
-import logging
 import re
-import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
 import traceback
@@ -41,11 +39,7 @@ else:
 
 from ...utils.helpers import (
     _ERROR,
-    _SUCCESS,
-    _INPUT,
     _GRAY,
-    _HILITE,
-    _BOLD,
     _RESET,
     _DEBUG,
     _WARNING,
@@ -54,7 +48,6 @@ from ...utils.helpers import (
 
 from ...utils.background_importer import (
     start_background_import,
-    get_imported_attribute,
 )
 
 from .entity_graph import EntityGraph
@@ -546,7 +539,6 @@ class StoryContextRetriever:
                 return []
             # HuggingFaceEmbedding wraps a SentenceTransformer in ._model
             sf_model = embed_model._model
-            import numpy as np
             text_emb = sf_model.encode(text, normalize_embeddings=True)
             name_embs = sf_model.encode(unmatched, normalize_embeddings=True)
             # Cosine similarity (vectors are already normalized → dot product)

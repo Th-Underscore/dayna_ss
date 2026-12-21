@@ -64,7 +64,7 @@ for path in (SCENEAGG, NOSCHEMA):
           f"{tag}: setpieces points at EventSetpiece")
     check("participants" in rf and "setpieces" in rf,
           f"{tag}: participants preserved alongside setpieces")
-    check(s.count if False else "setpieces_placeholder" in path.read_text(encoding="utf-8"),
+    check("setpieces_placeholder" in path.read_text(encoding="utf-8"),
           f"{tag}: setpieces_placeholder declared")
 
 # --- archive template ------------------------------------------------------

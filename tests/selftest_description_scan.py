@@ -140,7 +140,6 @@ chk("all three entity maps declare identity_fields",
 # The bug class this covers: a call site that reads the keys wrongly (the first version of
 # scan() never passed them, so the veto silently never fired). Drive the real method.
 import importlib as _ilu
-import types as _t
 
 _ri = _ilu.import_module(f"{_ROOT_NAME}.agents.data_summarizer.reidentify")
 

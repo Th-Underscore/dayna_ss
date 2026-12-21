@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import copy
 import difflib
-import json
 import random
 import re
 import traceback
@@ -22,24 +21,18 @@ from ...runtime import runtime
 from ...utils.helpers import (
     _ERROR,
     _SUCCESS,
-    _INPUT,
-    _GRAY,
     _HILITE,
     _BOLD,
     _RESET,
-    _DEBUG,
     _WARNING,
     History,
     load_json,
     save_json,
-    strip_thinking,
-    strip_response,
 )
 
 from ..instruction_blocks import (
     _SENT_SPLIT_RE,
     _INSTR_REGEN_MAX,
-    _INSTR_RING_MAXLEN,
     _INSTR_ANTI_REPEAT_DIRECTIVE,
     _block_collides,
     _ring_blocks,
@@ -51,7 +44,7 @@ from ..instruction_blocks import (
 )
 
 if False:  # forward refs only
-    from .core import Summarizer
+    pass
 
 
 class InstructionGeneratorMixin:

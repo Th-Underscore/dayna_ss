@@ -1,7 +1,6 @@
-"""
 from sentence_transformers import CrossEncoder
+
 model = CrossEncoder("cross-encoder/ms-marco-MiniLM-L6-v2", device="cpu")
-"""
 
 query = "Which planet is known as the Red Planet?"
 passages = [
