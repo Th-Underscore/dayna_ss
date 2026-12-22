@@ -102,10 +102,7 @@ class EntityGraphBuildMixin:
         if self.schema_classes:
             self._build_from_schema()
         else:
-            self._build_characters()
-            self._build_groups()
-            self._build_events()
-            self._build_arcs()
+            log.warning(f"No schema classes provided; entity graph stays empty")
 
         log.info(f"{_SUCCESS}Built entity graph with {len(self.nodes)} nodes and {len(self.relationships)} relationships{_RESET}")
 
@@ -408,109 +405,6 @@ class EntityGraphBuildMixin:
                 if source_type == src and target_type == tgt:
                     rel.bidirectional = True
                     break
-
-    def _build_characters(self):
-        """Parse characters.json to build character nodes and their relationships."""
-        characters_path = self.history_path / f"{SUBJECTS.key_for_struct('Character')}.json"
-        if not characters_path.exists():
-            return
-
-        characters_data = load_json(characters_path)
-        entries = characters_data.get("entries", characters_data)
-
-        for char_name, char_data in entries.items():
-            node_id = f"character:{char_name}"
-            node = EntityNode(
-                id=node_id,
-                type="character",
-                name=char_name,
-                data=char_data
-            )
-
-            # Store relationships
-            relationships = char_data.get("relationships", {})
-            node.relationships = relationships
-            self.nodes[node_id] = node
-
-            # Add relationships to graph
-            for target_name, rel_list in relationships.items():
-                if not isinstance(rel_list, list):
-                    continue
-
-                for rel in rel_list:
-                    if not isinstance(rel, dict):
-                        continue
-
-                    importance_data = rel.get("importance", {})
-                    if isinstance(importance_data, dict):
-                        importance = importance_data.get("score", 0)
-                        importance_reason = importance_data.get("reason", "")
-                        faction = importance_data.get("faction", "neutral")
-                    else:
-                        importance = importance_data if isinstance(importance_data, int) else 0
-                        importance_reason = ""
-                        faction = "neutral"
-
-                    relationship = Relationship(
-                        source_id=node_id,
-                        target_id=f"character:{target_name}",
-                        relation=rel.get("relation", ""),
-                        status=rel.get("status", ""),
-                        importance=importance,
-                        importance_reason=importance_reason,
-                        faction=faction,
-                        aliases=rel.get("aliases", []),
-                        events=rel.get("events", [])
-                    )
-                    self.relationships.append(relationship)
-
-    def _build_groups(self):
-        """Parse groups.json to build group nodes and their relationships."""
-        groups_path = self.history_path / f"{SUBJECTS.key_for_struct('Group')}.json"
-        if not groups_path.exists():
-            return
-
-        groups_data = load_json(groups_path)
-        entries = groups_data.get("entries", groups_data)
-
-        for group_name, group_data in entries.items():
-            node_id = f"group:{group_name}"
-            node = EntityNode(
-                id=node_id,
-                type="group",
-                name=group_name,
-                data=group_data
-            )
-
-            # Store character membership
-            characters = group_data.get("characters", {})
-            node.relationships = {"members": list(characters.keys())}
-
-            # Add group->character relationships
-            for char_name, char_info in characters.items():
-                relationship = Relationship(
-                    source_id=node_id,
-                    target_id=f"character:{char_name}",
-                    relation="member",
-                    status="group_membership",
-                    importance=50,  # Default importance for group membership
-                    events=char_info.get("events", []) if isinstance(char_info, dict) else []
-                )
-                self.relationships.append(relationship)
-
-            # Add group->group relationships
-            group_rels = group_data.get("relationships", {})
-            for target_group, rel_data in group_rels.items():
-                relationship = Relationship(
-                    source_id=node_id,
-                    target_id=f"group:{target_group}",
-                    relation="related",
-                    status=rel_data.get("position", [""])[0] if isinstance(rel_data, dict) else "",
-                    importance=50
-                )
-                self.relationships.append(relationship)
-
-            self.nodes[node_id] = node
 
     def _build_events(self):
         """Parse events.json to build event/scene nodes."""

@@ -54,6 +54,7 @@ start_background_import("llama_index.embeddings.huggingface", "HuggingFaceEmbedd
 
 from typing import Any
 from ...utils.log import log
+from ...utils.subject_names import SUBJECTS
 
 
 def message_index_dir(history_path: PathLike, persist_copies: bool = True) -> Path:
@@ -153,11 +154,7 @@ class MessageChunker:
     def __init__(
         self,
         history_path: PathLike,
-        characters_data: dict[str, Any],
-        groups_data: dict[str, Any],
-        elements_data: dict[str, Any],
-        events_data: dict[str, Any],
-        current_scene_data: dict[str, Any],
+        subjects: dict[str, Any],
         summarizer: 'Summarizer' | None = None,
         use_llm_for_speakers: bool = True,
         persist_message_index_copies: bool = True,
@@ -176,12 +173,17 @@ class MessageChunker:
         self.storage_dir = message_index_dir(self.history_path, persist_message_index_copies)
         self.storage_dir.mkdir(parents=True, exist_ok=True)
 
-        # Store provided data
-        self.characters_data = characters_data
-        self.groups_data = groups_data
-        self.elements_data = elements_data
-        self.events_data = events_data
-        self.current_scene_data = current_scene_data
+        # Store provided data; every subject comes from the schema descriptor
+        self.subjects = subjects
+        self.cast_data = {
+            desc.key: self._subject_entries(desc.key)
+            for desc in SUBJECTS.cast_subjects()
+        }
+        self.characters_data = self.cast_data.get(SUBJECTS.key_for_struct('Character'), {})
+        self.groups_data = self.cast_data.get(SUBJECTS.key_for_struct('Group'), {})
+        self.elements_data = self.cast_data.get(SUBJECTS.key_for_struct('Element'), {})
+        self.events_data = self._subject(SUBJECTS.archive_key())
+        self.current_scene_data = self._subject(SUBJECTS.scene_key())
 
         # Initialize or load existing index
         if not TYPE_CHECKING:
@@ -205,10 +207,23 @@ class MessageChunker:
         self.pronoun_character_patterns = self._load_pronoun_character_patterns()
 
         # Create simpler name/alias patterns for direct entity matching
-        self.character_name_patterns = self._create_name_alias_patterns(self.characters_data, main_name_key_is_dict_key=True)
-        self.group_name_patterns = self._create_name_alias_patterns(self.groups_data, main_name_key_is_dict_key=True)
-        self.element_name_patterns = self._create_name_alias_patterns(self.elements_data, main_name_key_is_dict_key=True)
+        self.name_patterns = {
+            key: self._create_name_alias_patterns(data, main_name_key_is_dict_key=True)
+            for key, data in self.cast_data.items()
+        }
+        self.character_name_patterns = self.name_patterns.get(SUBJECTS.key_for_struct('Character'), {})
+        self.group_name_patterns = self.name_patterns.get(SUBJECTS.key_for_struct('Group'), {})
+        self.element_name_patterns = self.name_patterns.get(SUBJECTS.key_for_struct('Element'), {})
         self.event_name_patterns = self._create_event_name_patterns(self.events_data)
+
+    def _subject(self, key: str | None) -> dict:
+        data = (self.subjects or {}).get(key or "")
+        return data if isinstance(data, dict) else {}
+
+    def _subject_entries(self, key: str | None) -> dict:
+        data = self._subject(key)
+        entries = data.get("entries", data)
+        return entries if isinstance(entries, dict) else {}
 
     DIALOGUE_VERBS = {
         "say",

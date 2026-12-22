@@ -175,13 +175,11 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
         self.summarizer = summarizer
         # TODO: Make this configurable via UI toggle
         self.use_llm_for_speakers = True  # Toggle: True to always use LLM, False to use regex/spaCy
-        characters_map = self.subject(SUBJECTS.key_for_struct('Character')).get("entries", self.subject(SUBJECTS.key_for_struct('Character')))
-        groups_map = self.subject(SUBJECTS.key_for_struct('Group')).get("entries", self.subject(SUBJECTS.key_for_struct('Group')))
         persist_mi_copies = True
         if summarizer is not None:
             persist_mi_copies = bool(summarizer.config.get("persist_message_index_copies", True))
         try:
-            self.chunker = MessageChunker(history_path, characters_map, groups_map, self.subject(SUBJECTS.key_for_struct('Element')), self.subject(SUBJECTS.archive_key()), self.subject(SUBJECTS.scene_key()), summarizer=summarizer, use_llm_for_speakers=self.use_llm_for_speakers, persist_message_index_copies=persist_mi_copies)
+            self.chunker = MessageChunker(history_path, self.subjects, summarizer=summarizer, use_llm_for_speakers=self.use_llm_for_speakers, persist_message_index_copies=persist_mi_copies)
         except Exception as e:
             log.info(f"[RAG] MessageChunker unavailable ({e.__class__.__name__}): {e}")
             log.info("[RAG] RAG similarity search disabled; entity graph traversal still active.")
