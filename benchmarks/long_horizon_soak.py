@@ -419,10 +419,13 @@ def _reply_echoes(reply: str, user_input: str, prev_reply: str) -> str:
 
 
 def _reply_flags(reply: str, user_input: str, prev_reply: str) -> list[str]:
-    """Deterministic per-reply defect flags, independent of the judge cadence: a residual
-    reasoning tag in the published reply, a copied word run from the co-author's turn, a
-    copied word run from the reply's own previous turn."""
+    """Deterministic per-reply defect flags, independent of the judge cadence: an empty
+    reply (the reasoning strip consumed the whole draw), a residual reasoning tag in the
+    published reply, a copied word run from the co-author's turn, a copied word run from
+    the reply's own previous turn."""
     flags: list[str] = []
+    if not (reply or "").strip():
+        flags.append("empty")
     if re.search(r"</?\s*(?:[A-Za-z0-9_-]+:)?think(?:ing)?\b", reply or "", re.IGNORECASE):
         flags.append("thinking_tag")
     axis = _reply_echoes(reply, user_input, prev_reply)
@@ -542,11 +545,17 @@ class LocalModel:
             messages.append({"role": "user", "content": self._wrap(prompt, state)})
         else:
             messages.append({"role": "user", "content": prompt})
+        # The engine merges dss_config's custom_reply_parameters into the reply
+        # state; honour them on the reply call only (reasoning + its token budget).
+        reply_params: dict = {}
+        if phase_id == "reply" and isinstance(state, dict):
+            reply_params = {k: state[k] for k in ("enable_thinking", "reasoning_effort", "max_tokens")
+                            if state.get(k) is not None}
         payload = {
             "model": self.model,
             "messages": messages,
             "temperature": self.temperature,
-            "max_tokens": self.max_tokens,
+            "max_tokens": reply_params.get("max_tokens", self.max_tokens),
             # Qwen's recommended sampling: top_p 0.80, top_k 20, min_p 0.0,
             # repetition_penalty 1.0. presence_penalty is NOT sent: lmdeploy
             # 0.15's GenerationConfig has no such field, so it is a no-op on
@@ -561,12 +570,11 @@ class LocalModel:
             "stream": True,
             "stream_options": {"include_usage": True},
         }
-        if _thinking_enabled():
-            payload["enable_thinking"] = True
-            if self.reasoning_effort:
-                payload["reasoning_effort"] = self.reasoning_effort
-        else:
-            payload["enable_thinking"] = False
+        thinking = bool(reply_params.get("enable_thinking", _thinking_enabled()))
+        payload["enable_thinking"] = thinking
+        effort = reply_params.get("reasoning_effort") or self.reasoning_effort
+        if thinking and effort:
+            payload["reasoning_effort"] = effort
         req = urllib.request.Request(
             self.base_url + "/chat/completions",
             data=json.dumps(payload).encode("utf-8"),
@@ -594,12 +602,15 @@ class LocalModel:
             self.prompt_tokens += pt
             self.completion_tokens += ct
             self.max_prompt_tokens = max(self.max_prompt_tokens, pt)
-            if content or reasoning:
+            # A reasoning-only reply (no prose) must not be published as the
+            # reply: the reply path keeps content only, and retries a blank.
+            text = content if phase_id == "reply" else (content or reasoning)
+            if text:
                 _soak_log_call(phase_id, step_id, ttft, total, pt, ct, cached_pt)
                 self.local_time_s += total
                 self.last_content = content
                 self.last_reasoning = reasoning
-                return content or reasoning
+                return text
             if attempt < 2:
                 time.sleep(0.5 * (attempt + 1))
         _soak_log_call(phase_id, step_id, ttft, total, pt, ct, cached_pt)
@@ -3266,7 +3277,9 @@ class SoakRun:
         """
         reply = strip_output_wrappers(strip_thinking(self.local.complete(prompt, state)))
         reason = ""
-        if _reply_transcribes_prompt(reply, prompt):
+        if not reply.strip():
+            reason = "was empty after stripping reasoning"
+        elif _reply_transcribes_prompt(reply, prompt):
             reason = "transcribed the instruction block"
         elif _reply_self_anchors(reply, self._last_reply or ""):
             reason = "re-anchored on its own previous reply"
@@ -3278,7 +3291,7 @@ class SoakRun:
                 reason = "copied its own previous reply"
         if reason:
             soak_log(f"  reply post-check: draft {reason}; regenerating once ...")
-            reply2 = strip_thinking(self.local.complete(prompt + _REPLY_ANTI_REPEAT_DIRECTIVE, state)).strip()
+            reply2 = strip_output_wrappers(strip_thinking(self.local.complete(prompt + _REPLY_ANTI_REPEAT_DIRECTIVE, state)).strip())
             if reply2:
                 # Prefer the anti-repeat draft: even a draft that still collides
                 # breaks the byte-anchoring loop better than the verbatim original.

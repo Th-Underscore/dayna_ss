@@ -3,7 +3,9 @@
   "do_instr": false,
   "instr_mode": 0,
   "custom_reply_parameters": {
-    "enable_thinking": false
+    "enable_thinking": true,
+    "reasoning_effort": "xhigh",
+    "max_tokens": 8192
   },
   "custom_instr_prompt_parameters": {},
   "instr_focus": "none",

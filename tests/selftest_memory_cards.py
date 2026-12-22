@@ -439,6 +439,32 @@ def main():
     test_composed_memory_note()
     test_strip_memory_sentence()
 
+    # ---- reply flags: an empty reply is flagged, not silently published ----
+    check("an empty reply is flagged", S._reply_flags("", "u", "") == ["empty"])
+    check("a non-empty reply carries no empty flag", "empty" not in S._reply_flags("hello there", "u", ""))
+
+    # ---- reply call honours dss_config's custom_reply_parameters; DSS calls do not ----
+    _lm = S.LocalModel("http://127.0.0.1:1/v1", "k", "m", top_p=0.95, top_k=20)
+    _cap = {}
+
+    def _fake_stream(req, t0):
+        _cap["body"] = json.loads(req.data.decode())
+        return 0.1, 0.2, "<thinking>x</thinking>\n\nProse.", "", 10, 20, 0
+
+    _lm._stream_post = _fake_stream
+    _lm.complete("p", {"context": "c", "enable_thinking": True,
+                       "reasoning_effort": "xhigh", "max_tokens": 8192})
+    check("reply honours custom_reply_parameters",
+          (_cap["body"].get("max_tokens"), _cap["body"].get("enable_thinking"),
+           _cap["body"].get("reasoning_effort")) == (8192, True, "xhigh"), str(_cap["body"])[:200])
+    list(_lm.generate_with_streaming("p", {"enable_thinking": True, "max_tokens": 8192,
+                                           "_dss_phase_id": "characters", "_dss_step_id": "update"}))
+    check("DSS calls ignore the reply parameters",
+          (_cap["body"].get("max_tokens"), _cap["body"].get("enable_thinking")) == (2048, False))
+    _lm._stream_post = lambda req, t0: (0.1, 0.2, "", "<thinking>only</thinking>", 10, 20, 0)
+    check("a reasoning-only reply is not published as the reply",
+          _lm.complete("p", {"enable_thinking": True, "max_tokens": 8192}) == "")
+
     for name, ok, detail in CHECKS:
         print(("PASS  " if ok else "FAIL  ") + name + ((" | " + detail) if detail and not ok else ""))
     bad = [c for c in CHECKS if not c[1]]
