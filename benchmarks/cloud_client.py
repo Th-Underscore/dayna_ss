@@ -27,7 +27,6 @@ from __future__ import annotations
 
 import json
 import os
-import random
 import time
 import urllib.error
 import urllib.parse
@@ -276,13 +275,13 @@ class CloudModel:
         temperature: float = 0.8,
         max_retries: int = 4,
         base_delay: float = 90.0,
-    max_delay: float = 120.0,
+        max_delay: float = 120.0,
         fallback_cooldown: float = 300.0,
         timeout: int = 120,
         thinking: bool = False,
         reasoning_effort: str | None = None,
         fallback_reasoning: bool = True,
-        max_retry_budget: int = 32768,
+        max_retry_budget: int = 65536,
         max_empty_retries: int = 3,
         empty_cooldown: float = 300.0,
         request_interval: float = 5.0,

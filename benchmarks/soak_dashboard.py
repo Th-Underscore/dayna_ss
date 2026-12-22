@@ -717,7 +717,7 @@ class Run:
         latest: dict[str, str] = {}
         for _n, s_ in turns:
             for a in s_["audit"]:
-                if a.get("id") and a.get("status") != "error":
+                if isinstance(a.get("id"), (str, int)) and a.get("status") != "error":
                     latest[a["id"]] = a.get("status")
         score_pct = lambda v: None if v is None else v * 100.0
         stats = {
