@@ -47,6 +47,38 @@ class EntityGraphQueryMixin:
             if r.source_id == character_id and r.importance >= min_importance
         ]
 
+    def get_relationships_for(
+        self,
+        entity_type: str,
+        name: str,
+        field_name: str | None = None,
+        min_importance: int = 0,
+    ) -> list[Relationship]:
+        """Outgoing relationships of an entity of any type, optionally by field."""
+        source_id = f"{entity_type}:{name}"
+        return [
+            r for r in self.relationships
+            if r.source_id == source_id
+            and (field_name is None or r.field_name == field_name)
+            and r.importance >= min_importance
+        ]
+
+    def get_pair_relationship(
+        self,
+        entity_type: str,
+        name1: str,
+        name2: str,
+        field_name: str | None = None,
+    ) -> Relationship | None:
+        """Outgoing edge name1 -> name2 between two entities of the same type."""
+        source_id = f"{entity_type}:{name1}"
+        target_id = f"{entity_type}:{name2}"
+        for r in self.relationships:
+            if r.source_id == source_id and r.target_id == target_id:
+                if field_name is None or r.field_name == field_name:
+                    return r
+        return None
+
     def get_important_relationships(self, character_name: str, threshold: int = 75) -> list[Relationship]:
         """Get important relationships for a character (importance >= threshold)."""
         return self.get_character_relationships(character_name, min_importance=threshold)

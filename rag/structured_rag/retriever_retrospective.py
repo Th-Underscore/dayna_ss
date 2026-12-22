@@ -134,13 +134,15 @@ class RetrieverRetrospectiveMixin:
         patterns: dict[str, re.Pattern] = {}
         alias_map: dict[str, str] = {}
 
-        data = getattr(self, subject_type.lower(), {})
+        desc = SUBJECTS.get(SUBJECTS.key_for_struct(subject_type) or "")
+        data = self.subject(desc.key) if desc is not None else {}
         entries = self._get_entries(data, subject_type)
+        entity_type = desc.entity_type if desc is not None else subject_type.lower()
 
         # Names: JSON entries first, then any graph-only names
         names = list(entries.keys())
         if self.entity_graph:
-            graph_nodes = self.entity_graph.get_nodes_by_type(subject_type.lower())
+            graph_nodes = self.entity_graph.get_nodes_by_type(entity_type)
             for node in graph_nodes:
                 if node.name not in names:
                     names.append(node.name)

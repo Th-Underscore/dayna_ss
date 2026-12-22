@@ -584,123 +584,73 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
                 return [], []
 
 
-    def _collect_scene_entities(self, result, current_scene: dict, context_to_search: str) -> tuple[list, list, list]:
-        """Scene cast plus mentions, semantic fallback and the relevance dispatcher.
-        Populates result.scene_entities and returns the three anchor name lists."""
-        # Get characters from current scene and context
-        scene_characters = []
-        if current_scene and "who" in current_scene.get("now", {}):
-            for char in current_scene["now"]["who"].get("characters", []):
-                if not isinstance(char, dict) or not char.get("name"):
-                    continue
-                log.info(f'{char["name"]} - {scene_characters}')
-                if char["name"] not in scene_characters:
-                    scene_characters.append(char["name"])
-        result.scene_entities["characters"] = set(scene_characters)
+    def _collect_scene_entities(self, result, current_scene: dict, context_to_search: str) -> dict[str, list[str]]:
+        """Scene cast plus mentions, semantic fallback and the relevance dispatcher,
+        for every cast subject the schema declares. Populates result.scene_entities
+        and returns {subject_key: [names]}."""
+        who = ((current_scene or {}).get("now") or {}).get("who") or {}
+        entities: dict[str, list[str]] = {}
+        for desc in SUBJECTS.cast_subjects():
+            names: list[str] = []
+            for item in who.get(desc.key, []) or []:
+                name = item.get("name") if isinstance(item, dict) else item if isinstance(item, str) else None
+                if name and name not in names:
+                    names.append(name)
+            mentioned = self._extract_entity_names(
+                self._entity_patterns.get(desc.entry, {}),
+                self._entity_alias_maps.get(desc.entry, {}),
+                context_to_search,
+            )
+            for name in mentioned:
+                if name not in names:
+                    names.append(name)
+            all_names = list(self.subject_entries(desc.key).keys())
+            semantic = self._semantic_entity_fallback(context_to_search, set(names), all_names)
+            for name in semantic:
+                if name not in names:
+                    names.append(name)
+            if semantic:
+                log.info(f"{_DEBUG}semantic entity fallback: +{len(semantic)} {desc.key} {semantic}{_RESET}")
+            entities[desc.key] = names
+            result.scene_entities[desc.key] = set(names)
 
-        # Add characters mentioned in context and last messages
-        mentioned_characters = self._extract_entity_names(self._entity_patterns.get("Character", {}), self._entity_alias_maps.get("Character", {}), context_to_search)
-        for char in mentioned_characters:
-            if char not in scene_characters:
-                scene_characters.append(char)
-
-        # Semantic fallback: catch characters referred to descriptively
-        # that the regex stage missed (e.g. "the security captain" → "Captain Kael")
-        _all_char_names = list(self._get_entries(self.subject(SUBJECTS.key_for_struct('Character')), "Character").keys())
-        _semantic_chars = self._semantic_entity_fallback(
-            context_to_search, set(scene_characters), _all_char_names
-        )
-        for char in _semantic_chars:
-            if char not in scene_characters:
-                scene_characters.append(char)
-        if _semantic_chars:
-            log.info(f"{_DEBUG}semantic entity fallback: +{len(_semantic_chars)} characters {_semantic_chars}{_RESET}")
-
-        # Get elements from current scene
-        scene_elements = []
-        if current_scene and "who" in current_scene.get("now", {}):
-            for element in current_scene["now"]["who"].get("elements", []):
-                if isinstance(element, dict) and element.get("name") and element["name"] not in scene_elements:
-                    scene_elements.append(element["name"])
-        result.scene_entities["elements"] = set(scene_elements)
-
-        # Add elements mentioned in context and last messages
-        mentioned_elements = self._extract_entity_names(self._entity_patterns.get("Element", {}), self._entity_alias_maps.get("Element", {}), context_to_search)
-        for element in mentioned_elements:
-            if element not in scene_elements:
-                scene_elements.append(element)
-
-        # Semantic fallback for elements (same rationale as characters)
-        _all_elem_names = list(self.subject(SUBJECTS.key_for_struct('Element')).get("entries", self.subject(SUBJECTS.key_for_struct('Element'))).keys())
-        _semantic_elems = self._semantic_entity_fallback(
-            context_to_search, set(scene_elements), _all_elem_names
-        )
-        for element in _semantic_elems:
-            if element not in scene_elements:
-                scene_elements.append(element)
-        if _semantic_elems:
-            log.info(f"{_DEBUG}semantic entity fallback: +{len(_semantic_elems)} elements {_semantic_elems}{_RESET}")
-
-        # Get groups from current scene
-        scene_groups = []
-        if current_scene and "who" in current_scene.get("now", {}):
-            for grp in current_scene["now"]["who"].get("groups", []):
-                if isinstance(grp, dict) and grp.get("name") and grp["name"] not in scene_groups:
-                    scene_groups.append(grp["name"])
-                elif isinstance(grp, str) and grp and grp not in scene_groups:
-                    scene_groups.append(grp)
-        result.scene_entities["groups"] = set(scene_groups)
-
-        # Dedup guards make this a no-op for subjects already fully covered
-        # (Character: text+semantic); it adds new signals for the rest.
+        # Dedup guards make this a no-op for subjects already fully covered;
+        # it adds new signals for the rest.
         if self.retrieval_order:
-            _anchor_map: dict[str, set[str]] = {
-                "Character": set(scene_characters),
-                "Element": set(scene_elements),
-                "Group": set(scene_groups),
+            anchor_map = {
+                desc.entry: set(entities.get(desc.key, []))
+                for desc in SUBJECTS.cast_subjects()
+                if desc.entry
             }
             for _st in self.retrieval_order:
                 _st_cap = struct_for(_st)
-                _rel = self._get_relevant_entries(_st_cap, _anchor_map, context_to_search)
+                _rel = self._get_relevant_entries(_st_cap, anchor_map, context_to_search)
                 if not _rel:
                     continue
-                _names = set(_rel.keys())
-                if _st_cap == "Character":
-                    for n in _names:
-                        if n not in scene_characters:
-                            scene_characters.append(n)
-                    _anchor_map["Character"] = set(scene_characters)
-                elif _st_cap == "Element":
-                    for n in _names:
-                        if n not in scene_elements:
-                            scene_elements.append(n)
-                    _anchor_map["Element"] = set(scene_elements)
-                elif _st_cap == "Group":
-                    for n in _names:
-                        if n not in scene_groups:
-                            scene_groups.append(n)
-                    _anchor_map["Group"] = set(scene_groups)
-                if _names:
-                    log.info(f"{_DEBUG}relevance dispatcher: {_st_cap} +{len(_names)} {sorted(_names)}{_RESET}")
+                desc = SUBJECTS.get(SUBJECTS.key_for_struct(_st_cap) or "")
+                if desc is None:
+                    continue
+                names = entities.setdefault(desc.key, [])
+                for name in _rel:
+                    if name not in names:
+                        names.append(name)
+                anchor_map[_st_cap] = set(names)
+                result.scene_entities[desc.key] = set(names)
+                log.info(f"{_DEBUG}relevance dispatcher: {_st_cap} +{len(_rel)} {sorted(_rel)}{_RESET}")
 
-        return scene_characters, scene_elements, scene_groups
+        return entities
 
     def _assemble_subjects(
         self,
         result,
         context_to_search: str,
         current_scene: dict,
-        scene_characters: list,
-        scene_elements: list,
-        scene_groups: list,
+        scene_entities: dict[str, list[str]],
         unified_result: dict,
     ) -> None:
         """Build every subject payload on result from the scene anchors and the
         unified relevance aggregation."""
-        unified_chars = list(unified_result.get("character", {}).keys())
-        unified_groups = list(unified_result.get("group", {}).keys())
         unified_events = list(unified_result.get("event", {}).keys())
-        unified_elements = unified_result.get("element", {})
 
         def _safe_subject(label: str, fn):
             try:
@@ -710,118 +660,89 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
                 traceback.print_exc()
                 return None
 
-            # Scene characters are always included; graph adds extras
-            base_chars = [c for c in scene_characters if c]
-            extra_chars = [c for c in unified_chars if c not in base_chars]
-            all_chars = base_chars + extra_chars
-            result.subjects[SUBJECTS.key_for_struct('Character')] = _safe_subject(
-                SUBJECTS.key_for_struct('Character'),
-                lambda: self._get_all_relevant_character_relationships(all_chars),
-            ) or {}
-            log.info(f"{_DEBUG}characters retrieved: type={type(result.subjects.get(SUBJECTS.key_for_struct('Character'), {})).__name__}, count: {len(result.subjects.get(SUBJECTS.key_for_struct('Character'), {}).get('entries', {})) if result.subjects.get(SUBJECTS.key_for_struct('Character')) else 0}{_RESET}")
-            # Scene groups are always included; graph adds extras
-            base_groups = [g for g in scene_groups if g]
-            extra_groups = [g for g in unified_groups if g not in base_groups]
-            all_groups = base_groups + extra_groups
-            groups_entries = self._get_entries(self.subject(SUBJECTS.key_for_struct('Group')), "Group")
-            result.subjects[SUBJECTS.key_for_struct('Group')] = _safe_subject(
-                SUBJECTS.key_for_struct('Group'),
-                lambda: {"entries": {g: groups_entries.get(g, {}) for g in all_groups}},
-            ) or {}
-            log.info(f"{_DEBUG}groups retrieved: type={type(result.subjects.get(SUBJECTS.key_for_struct('Group'), {})).__name__}, count: {len(result.subjects.get(SUBJECTS.key_for_struct('Group'), {})) if result.subjects.get(SUBJECTS.key_for_struct('Group')) else 0}{_RESET}")
-            _MAX_CONTEXT_ELEMENTS = 25
-            def _graph_scored_elements():
-                entries = self.subject(SUBJECTS.key_for_struct('Element')).get("entries", {})
-                # Scene elements are always included (they're directly present)
-                base = {n for n in scene_elements if n in entries}
-                # Graph-scored elements add relevance beyond the scene
-                extras = []
-                if unified_elements:
-                    ranked = sorted(unified_elements.items(), key=lambda x: x[1], reverse=True)
-                    extras = [n for n, _ in ranked if n not in base and n in entries]
-                # Scene elements first, then graph-scored extras, capped
-                selected = list(base) + extras[:_MAX_CONTEXT_ELEMENTS - len(base)]
-                if not selected:
-                    return {"entries": {}}
-                return {"entries": {n: entries[n] for n in selected}}
-            result.subjects[SUBJECTS.key_for_struct('Element')] = _safe_subject(
-                SUBJECTS.key_for_struct('Element'),
-                _graph_scored_elements,
-            ) or {}
-            log.info(f"{_DEBUG}elements retrieved: type={type(result.subjects.get(SUBJECTS.key_for_struct('Element'), {})).__name__}, count: {len(result.subjects.get(SUBJECTS.key_for_struct('Element'), {}).get('entries', {})) if result.subjects.get(SUBJECTS.key_for_struct('Element')) else 0}{_RESET}")
+        # Every cast subject runs the same assembly pipeline: scene anchors,
+        # graph-scored extras, graph enrichment of its declared relationship
+        # fields, one-hop expansion and its declared cap.
+        for desc in SUBJECTS.cast_subjects():
+            _unified = unified_result.get(desc.entity_type, {})
+            _entries = self.subject_entries(desc.key)
+            _assembled, _names = self._assemble_cast_entries(
+                desc, scene_entities.get(desc.key, []), list(_unified.keys()), _entries
+            )
+            result.subjects[desc.key] = _safe_subject(desc.key, lambda: _assembled) or {}
+            result.scene_entities[desc.key] = set(_names)
+            _count = len(result.subjects.get(desc.key, {}).get("entries", {}))
+            log.info(f"{_DEBUG}{desc.key} retrieved: {_count} entries{_RESET}")
 
-            scenes = self._get_field_value(self.subject(SUBJECTS.archive_key()), "Event", "scenes", {}) or {}
-            events = self._get_field_value(self.subject(SUBJECTS.archive_key()), "Event", "events", {}) or {}
-            offscreen = self._get_field_value(self.subject(SUBJECTS.archive_key()), "Event", "offscreen", {}) or {}
-            events_dict = {**scenes, **events, **offscreen}
-            events_selected = _safe_subject(
-                SUBJECTS.archive_key(),
-                lambda: self._select_relevant_events(
-                    context_to_search, scene_characters,
-                    result.subjects.get(SUBJECTS.key_for_struct('Group'), {}), current_scene,
-                ),
-            ) or {}
-            # Union with the graph-aggregation picks so edges never drop a
-            # relevant stored event, but the data-driven selection is primary.
-            if isinstance(events_selected, dict):
-                cat_of: dict[str, str] = {}
-                for _cat, _src in (("scenes", scenes), ("events", events), ("offscreen", offscreen)):
-                    if isinstance(_src, dict):
-                        for k in _src:
-                            cat_of[k] = _cat
-                for e in unified_events:
-                    if e in events_selected.get("entries", {}) or e not in events_dict or not isinstance(events_dict[e], dict):
-                        continue
-                    _cat = cat_of.get(e)
-                    if not _cat:
-                        continue
-                    events_selected.setdefault(_cat, {})[e] = events_dict[e]
-                    events_selected["entries"][e] = events_dict[e]
-            result.subjects[SUBJECTS.archive_key()] = events_selected
-            # Uncapped bucketed view for boundary/scene-key consumers (the capped
-            # ``events`` block must not lose far-away archived scenes to them).
-            full_chapters = self._get_field_value(self.subject(SUBJECTS.archive_key()), "Event", "chapters", {}) or {}
-            result.events_full = {
-                "offscreen": offscreen, "scenes": scenes, "events": events,
-                "chapters": full_chapters if isinstance(full_chapters, list) else (list(full_chapters.values()) if isinstance(full_chapters, dict) else []),
-            }
-            log.info(f"{_DEBUG}events retrieved: selected={len(events_selected.get('entries', {}))}/{len(events_dict)} ({list(events_selected.get('entries', {}))[:3]}...){_RESET}")
+        scenes = self._get_field_value(self.subject(SUBJECTS.archive_key()), "Event", "scenes", {}) or {}
+        events = self._get_field_value(self.subject(SUBJECTS.archive_key()), "Event", "events", {}) or {}
+        offscreen = self._get_field_value(self.subject(SUBJECTS.archive_key()), "Event", "offscreen", {}) or {}
+        events_dict = {**scenes, **events, **offscreen}
+        events_selected = _safe_subject(
+            SUBJECTS.archive_key(),
+            lambda: self._select_relevant_events(context_to_search, current_scene),
+        ) or {}
+        # Union with the graph-aggregation picks so edges never drop a
+        # relevant stored event, but the data-driven selection is primary.
+        if isinstance(events_selected, dict):
+            cat_of: dict[str, str] = {}
+            for _cat, _src in (("scenes", scenes), ("events", events), ("offscreen", offscreen)):
+                if isinstance(_src, dict):
+                    for k in _src:
+                        cat_of[k] = _cat
+            for e in unified_events:
+                if e in events_selected.get("entries", {}) or e not in events_dict or not isinstance(events_dict[e], dict):
+                    continue
+                _cat = cat_of.get(e)
+                if not _cat:
+                    continue
+                events_selected.setdefault(_cat, {})[e] = events_dict[e]
+                events_selected["entries"][e] = events_dict[e]
+        result.subjects[SUBJECTS.archive_key()] = events_selected
+        # Uncapped bucketed view for boundary/scene-key consumers (the capped
+        # ``events`` block must not lose far-away archived scenes to them).
+        full_chapters = self._get_field_value(self.subject(SUBJECTS.archive_key()), "Event", "chapters", {}) or {}
+        result.events_full = {
+            "offscreen": offscreen, "scenes": scenes, "events": events,
+            "chapters": full_chapters if isinstance(full_chapters, list) else (list(full_chapters.values()) if isinstance(full_chapters, dict) else []),
+        }
+        log.info(f"{_DEBUG}events retrieved: selected={len(events_selected.get('entries', {}))}/{len(events_dict)} ({list(events_selected.get('entries', {}))[:3]}...){_RESET}")
 
-            if self.subject(SUBJECTS.key_for_struct('Arc')):
-                result.subjects[SUBJECTS.key_for_struct('Arc')] = _safe_subject(SUBJECTS.key_for_struct('Arc'), lambda: self.subject(SUBJECTS.key_for_struct('Arc'))) or {}
-                log.info(f"{_DEBUG}arcs retrieved: type={type(result.subjects.get(SUBJECTS.key_for_struct('Arc'), {})).__name__}, count: {len(result.subjects.get(SUBJECTS.key_for_struct('Arc'), {})) if result.subjects.get(SUBJECTS.key_for_struct('Arc')) else 0}{_RESET}")
+        if self.subject(SUBJECTS.key_for_struct('Arc')):
+            result.subjects[SUBJECTS.key_for_struct('Arc')] = _safe_subject(SUBJECTS.key_for_struct('Arc'), lambda: self.subject(SUBJECTS.key_for_struct('Arc'))) or {}
+            log.info(f"{_DEBUG}arcs retrieved: type={type(result.subjects.get(SUBJECTS.key_for_struct('Arc'), {})).__name__}, count: {len(result.subjects.get(SUBJECTS.key_for_struct('Arc'), {})) if result.subjects.get(SUBJECTS.key_for_struct('Arc')) else 0}{_RESET}")
                   
-            if self.subject(SUBJECTS.key_for_struct('KnowledgeItem')):
-                result.subjects[SUBJECTS.key_for_struct('KnowledgeItem')] = _safe_subject(SUBJECTS.key_for_struct('KnowledgeItem'), lambda: self.subject(SUBJECTS.key_for_struct('KnowledgeItem'))) or {}
-                log.info(f"{_DEBUG}knowledge retrieved: type={type(result.subjects.get(SUBJECTS.key_for_struct('KnowledgeItem'), {})).__name__}, count: {len(result.subjects.get(SUBJECTS.key_for_struct('KnowledgeItem'), {}).get('entries', result.subjects.get(SUBJECTS.key_for_struct('KnowledgeItem'), {}))) if result.subjects.get(SUBJECTS.key_for_struct('KnowledgeItem')) else 0}{_RESET}")
+        if self.subject(SUBJECTS.key_for_struct('KnowledgeItem')):
+            result.subjects[SUBJECTS.key_for_struct('KnowledgeItem')] = _safe_subject(SUBJECTS.key_for_struct('KnowledgeItem'), lambda: self.subject(SUBJECTS.key_for_struct('KnowledgeItem'))) or {}
+            log.info(f"{_DEBUG}knowledge retrieved: type={type(result.subjects.get(SUBJECTS.key_for_struct('KnowledgeItem'), {})).__name__}, count: {len(result.subjects.get(SUBJECTS.key_for_struct('KnowledgeItem'), {}).get('entries', result.subjects.get(SUBJECTS.key_for_struct('KnowledgeItem'), {}))) if result.subjects.get(SUBJECTS.key_for_struct('KnowledgeItem')) else 0}{_RESET}")
 
-            chapters_data = self._get_field_value(self.subject(SUBJECTS.archive_key()), "Event", "chapters", {})
-            if chapters_data:
-                result.subjects["chapters"] = _safe_subject("chapters", lambda: chapters_data) or {}
-                log.info(f"{_DEBUG}chapters retrieved: type={type(result.subjects.get('chapters', {})).__name__}, count: {len(result.subjects.get('chapters', {})) if result.subjects.get('chapters') else 0}{_RESET}")
+        chapters_data = self._get_field_value(self.subject(SUBJECTS.archive_key()), "Event", "chapters", {})
+        if chapters_data:
+            result.subjects["chapters"] = _safe_subject("chapters", lambda: chapters_data) or {}
+            log.info(f"{_DEBUG}chapters retrieved: type={type(result.subjects.get('chapters', {})).__name__}, count: {len(result.subjects.get('chapters', {})) if result.subjects.get('chapters') else 0}{_RESET}")
 
-            # 3c: per-entity 'current state' annotation. Entries are copied so the
-            # stored JSON is never polluted; each entry gains a `_recent_state`
-            # line (rendered by the format templates) = the freshest story
-            # fragment mentioning the entity.
-            try:
-                recent_names = [str(n) for n in scene_characters + scene_elements]
-                recent_map = self._recent_state_map(recent_names)
-                if recent_map:
-                    for subject_key in (SUBJECTS.key_for_struct('Character'), SUBJECTS.key_for_struct('Element'), SUBJECTS.key_for_struct('Group')):
-                        subj = result.subjects.get(subject_key, {})
-                        entries = subj.get("entries") if isinstance(subj, dict) else None
-                        if not isinstance(entries, dict):
-                            continue
-                        for ename, edata in list(entries.items()):
-                            rs = recent_map.get(str(ename))
-                            if rs and isinstance(edata, dict) and "_recent_state" not in edata:
-                                edata = dict(edata)
-                                edata["_recent_state"] = rs
-                                entries[ename] = edata
-            except Exception as _e:
-                log.error(f"{_ERROR}recent-state annotation failed: {_e}{_RESET}")
-                traceback.print_exc()
+        # 3c: per-entity 'current state' annotation. Entries are copied so the
+        # stored JSON is never polluted; each entry gains a `_recent_state`
+        # line (rendered by the format templates) = the freshest story
+        # fragment mentioning the entity.
+        try:
+            recent_names = [str(n) for names in scene_entities.values() for n in names]
+            recent_map = self._recent_state_map(recent_names)
+            if recent_map:
+                for subject_key in [desc.key for desc in SUBJECTS.cast_subjects()]:
+                    subj = result.subjects.get(subject_key, {})
+                    entries = subj.get("entries") if isinstance(subj, dict) else None
+                    if not isinstance(entries, dict):
+                        continue
+                    for ename, edata in list(entries.items()):
+                        rs = recent_map.get(str(ename))
+                        if rs and isinstance(edata, dict) and "_recent_state" not in edata:
+                            edata = dict(edata)
+                            edata["_recent_state"] = rs
+                            entries[ename] = edata
+        except Exception as _e:
+            log.error(f"{_ERROR}recent-state annotation failed: {_e}{_RESET}")
+            traceback.print_exc()
 
     def _collect_messages(
         self,
@@ -853,45 +774,39 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
         result.current_scene = current_scene
 
         context_to_search = current_context + "\n" + "\n".join(last_x_messages)
-        scene_characters, scene_elements, scene_groups = self._collect_scene_entities(
-            result, current_scene, context_to_search
-        )
+        scene_entities = self._collect_scene_entities(result, current_scene, context_to_search)
 
         try:
             log.info(f"{_DEBUG}retrieve_context try block starting. general_info type: {type(result.subjects.get(SUBJECTS.world_info_key(), {}))}, is empty: {not result.subjects.get(SUBJECTS.world_info_key(), {})}{_RESET}")
-            log.info(f"{_DEBUG}scene_characters to look up: {scene_characters}{_RESET}")
-            log.info(f"{_DEBUG}scene_elements to look up: {scene_elements}{_RESET}")
-            log.info(f"{_DEBUG}self.subject(SUBJECTS.key_for_struct('Character')) keys: {list(self.subject(SUBJECTS.key_for_struct('Character')).keys()) if self.subject(SUBJECTS.key_for_struct('Character')) else 'empty'}{_RESET}")
+            for _key, _names in scene_entities.items():
+                log.info(f"{_DEBUG}scene {_key} to look up: {_names}{_RESET}")
 
             _r10 = self._r10_anchor_seeds(context_to_search)
             if _r10:
-                for c in _r10.get("characters", ()):  # seeds join the base set, so the
-                    if c not in scene_characters:      # graph traversal starts from them
-                        scene_characters.append(c)
-                for e in _r10.get("elements", ()):
-                    if e not in scene_elements:
-                        scene_elements.append(e)
-            initial_entities = {"Character": set(scene_characters), "Element": set(scene_elements)}
-            all_data = {
-                "Character": self.subject(SUBJECTS.key_for_struct('Character')),
-                "Group": self.subject(SUBJECTS.key_for_struct('Group')),
-                "Event": self.subject(SUBJECTS.archive_key()),
-                "Element": self.subject(SUBJECTS.key_for_struct('Element')),
+                for desc in SUBJECTS.cast_subjects():
+                    names = scene_entities.setdefault(desc.key, [])
+                    for name in _r10.get(desc.key, ()):  # seeds join the base set, so the
+                        if name not in names:             # graph traversal starts from them
+                            names.append(name)
+            initial_entities = {
+                desc.entity_type: set(scene_entities.get(desc.key, []))
+                for desc in SUBJECTS.cast_subjects()
             }
             decay_config = DecayConfig()
             unified_result = self._unified_entity_aggregation(
-                initial_entities, all_data,
+                initial_entities,
                 importance_threshold=decay_config.final_threshold,
                 max_depth=decay_config.max_depth,
                 decay_config=decay_config,
             )
             result.relevant_entities = unified_result
             self._assemble_subjects(
-                result, context_to_search, current_scene, scene_characters,
-                scene_elements, scene_groups, unified_result,
+                result, context_to_search, current_scene, scene_entities, unified_result,
             )
+            _char_desc = SUBJECTS.get(SUBJECTS.key_for_struct('Character') or "")
+            _char_names = list(scene_entities.get(_char_desc.key, [])) if _char_desc else []
             result.character_status, result.character_milestones = self._get_all_relevant_status_and_milestones(
-                scene_characters, self.subject(SUBJECTS.key_for_struct('Group')), self.subject(SUBJECTS.key_for_struct('Character')), self.subject(SUBJECTS.archive_key()), current_scene
+                _char_names, self.subject(SUBJECTS.key_for_struct('Group')), self.subject(SUBJECTS.key_for_struct('Character')), self.subject(SUBJECTS.archive_key()), current_scene
             )
             log.info(f"{_DEBUG}character_status retrieved: {type(result.character_status)}, count: {len(result.character_status) if result.character_status else 0}{_RESET}")
             log.info(f"{_DEBUG}character_milestones retrieved: {type(result.character_milestones)}, count: {len(result.character_milestones) if result.character_milestones else 0}{_RESET}")

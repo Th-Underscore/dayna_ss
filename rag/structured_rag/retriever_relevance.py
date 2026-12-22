@@ -168,7 +168,8 @@ class RetrieverRelevanceMixin:
         if not self.entity_graph:
             return set()
         matched: set[str] = set()
-        target_lower = subject_type.lower()
+        desc = SUBJECTS.get(SUBJECTS.key_for_struct(subject_type) or "")
+        target_lower = desc.entity_type if desc is not None else subject_type.lower()
         for anchor_type, anchor_names in anchors.items():
             if not anchor_names:
                 continue
@@ -213,8 +214,9 @@ class RetrieverRelevanceMixin:
         Runs each signal from the subject's schema-declared relevance list,
         unioning the results. Returns {name: entry_data}.
         """
+        desc = SUBJECTS.get(SUBJECTS.key_for_struct(subject_type) or "")
         entries = self._get_entries(
-            getattr(self, subject_type.lower(), {}),
+            self.subject(desc.key) if desc is not None else {},
             subject_type,
         )
         if not entries:
@@ -251,10 +253,8 @@ class RetrieverRelevanceMixin:
     def _select_relevant_events(
         self,
         context: str,
-        characters: list[str],
-        groups: dict[str, dict],
         current_scene: dict | None,
-        max_events: int = 8,
+        max_events: int | None = None,
     ) -> dict[str, dict | list]:
         """Data-driven events selection for the retrieval context.
 
@@ -268,8 +268,12 @@ class RetrieverRelevanceMixin:
         up to max_events. Returns the FULL category shape the events format
         template renders (``{offscreen, scenes, events, chapters, beats, entries}``).
         """
+        desc = SUBJECTS.get(SUBJECTS.archive_key())
+        if max_events is None:
+            max_events = desc.cap if desc is not None and desc.cap is not None else 8
+        buckets = list(desc.archive_buckets) if desc is not None else []
         by_cat: dict[str, dict] = {}
-        for bucket in ("offscreen", "scenes", "events", "chapters", "beats"):
+        for bucket in buckets:
             bd = self._get_field_value(self.subject(SUBJECTS.archive_key()), "Event", bucket, {}) or {}
             by_cat[bucket] = {k: v for k, v in bd.items() if isinstance(v, dict)} if isinstance(bd, dict) else {}
 
@@ -511,7 +515,6 @@ class RetrieverRelevanceMixin:
     def _unified_entity_aggregation(
         self,
         initial_entities: dict[str, set[str]],
-        all_data: dict[str, dict],
         importance_threshold: int = 75,
         max_depth: int = 10,
         decay_config: DecayConfig | None = None,

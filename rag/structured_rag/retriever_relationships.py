@@ -215,6 +215,91 @@ class RetrieverRelationshipMixin:
 
         return rels
 
+    @staticmethod
+    def _relationship_payload(rel) -> dict:
+        return {
+            "relation": rel.relation,
+            "status": rel.status,
+            "aliases": rel.aliases,
+            "events": rel.events,
+            "importance": {
+                "score": rel.importance,
+                "reason": rel.importance_reason,
+                "faction": rel.faction,
+            },
+        }
+
+    def _graph_field_relationships(
+        self, desc, name: str, field: str, min_importance: int = 0
+    ) -> dict[str, list[dict]]:
+        """Graph edges of `name` for one relationship field, in the entry dict shape."""
+        graph = getattr(self, "entity_graph", None)
+        if not graph:
+            return {}
+        out: dict[str, list[dict]] = {}
+        for rel in graph.get_relationships_for(
+            desc.entity_type, name, field_name=field, min_importance=min_importance
+        ):
+            target = rel.target_id.split(":", 1)[1] if ":" in rel.target_id else rel.target_id
+            out.setdefault(target, []).append(self._relationship_payload(rel))
+        return out
+
+    def _assemble_cast_entries(
+        self, desc, base_names, unified_scores, entries
+    ) -> tuple[dict, list[str]]:
+        """Assemble one cast subject's entries from its scene anchors and graph scores.
+
+        Pipeline: scene/mentioned base names -> one-hop expansion through the
+        important edges of the declared enrich fields -> graph-scored extras ->
+        declared cap -> per-field graph enrichment (threshold) plus scene-peer
+        edges (any importance). Returns ({"entries": ...}, selected_names).
+        """
+        threshold = desc.importance_threshold
+        enrich = list(desc.enrich_fields)
+        cap = desc.cap
+        ordered = list(dict.fromkeys(n for n in base_names if n))
+        expanded = set(ordered)
+
+        queue = list(ordered)
+        while queue:
+            name = queue.pop(0)
+            for field in enrich:
+                for target in self._graph_field_relationships(desc, name, field, threshold):
+                    if target in entries and target not in expanded:
+                        expanded.add(target)
+                        ordered.append(target)
+                        queue.append(target)
+
+        for name in unified_scores:
+            if name not in expanded:
+                expanded.add(name)
+                ordered.append(name)
+
+        ordered = [n for n in ordered if n in entries]
+        if cap is not None and len(ordered) > cap:
+            ordered = ordered[:cap]
+
+        peers = set(ordered)
+        assembled: dict[str, dict] = {}
+        for name in ordered:
+            entry = copy.deepcopy(entries.get(name, {}))
+            if not isinstance(entry, dict):
+                entry = {}
+            for field in enrich:
+                merged = dict(entry.get(field)) if isinstance(entry.get(field), dict) else {}
+                merged.update(self._graph_field_relationships(desc, name, field, threshold))
+                peer_rels = {
+                    target: payload
+                    for target, payload in self._graph_field_relationships(desc, name, field, 0).items()
+                    if target in peers and target not in merged
+                }
+                if peer_rels:
+                    merged.update(peer_rels)
+                if merged:
+                    entry[field] = merged
+            assembled[name] = entry
+        return {"entries": assembled}, ordered
+
     def _get_all_relevant_character_relationships(
         self,
         scene_characters: list[str],
@@ -503,15 +588,10 @@ class RetrieverRelationshipMixin:
         Returns:
             Tuple of (character_status dict, character_milestones dict)
         """
-        initial_entities = {"Character": set(initial_characters)}
-        all_data = {
-            "Character": all_characters,
-            "Group": all_groups,
-            "Event": all_events,
-        }
+        initial_entities = {"character": set(initial_characters)}
 
         relevant = self._unified_entity_aggregation(
-            initial_entities, all_data,
+            initial_entities,
             importance_threshold=importance_threshold,
             max_depth=max_depth,
         )
