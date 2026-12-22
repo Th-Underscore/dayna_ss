@@ -430,11 +430,14 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
         if isinstance(current_scene, dict):
             who = (current_scene.get("now") or {}).get("who") or {}
             _raw_names: list[str] = []
-            chars = who.get("characters")
-            if isinstance(chars, dict):
-                _raw_names = [c.get("name") for c in chars.values() if isinstance(c, dict) and c.get("name")]
-            elif isinstance(chars, list):
-                _raw_names = [c.get("name") for c in chars if isinstance(c, dict) and c.get("name")]
+            for desc in SUBJECTS.cast_subjects():
+                if not desc.seed:
+                    continue
+                bucket = who.get(desc.key)
+                items = bucket.values() if isinstance(bucket, dict) else (bucket or [])
+                for c in items:
+                    if isinstance(c, dict) and c.get("name"):
+                        _raw_names.append(c["name"])
             # Collapse alias-duplicate display names (multiple distinct graph nodes can
             # share a display name) so the anchor isn't padded with repeats. Order is
             # preserved and nothing in the store is mutated — only the anchor string.

@@ -93,15 +93,12 @@ def _get_param(metadata, param, include_system=False):
         return [m.get("text", "") for m in metadata if m.get("is_summary", False)]
 
     if param == "subjects_referenced":
-        chars = set()
-        groups = set()
-        events = set()
+        aggregated: dict[str, set] = {}
         for m in metadata:
-            refs = m.get("subjects_referenced", {})
-            chars.update(refs.get("characters", []))
-            groups.update(refs.get("groups", []))
-            events.update(refs.get("events", []))
-        return {"characters": sorted(chars), "groups": sorted(groups), "events": sorted(events)}
+            refs = m.get("subjects_referenced", {}) or {}
+            for key, names in refs.items():
+                aggregated.setdefault(key, set()).update(names or [])
+        return {key: sorted(names) for key, names in aggregated.items()}
 
     unique_vals = set()
     for m in metadata:

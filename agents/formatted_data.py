@@ -30,7 +30,7 @@ from ..utils.helpers import (
     _get_jinja_env,
 )
 from ..utils.log import log
-from ..utils.subject_names import struct_for
+from ..utils.subject_names import SUBJECTS, struct_for
 
 if TYPE_CHECKING:  # forward refs only (annotations are lazy)
     from .summarizer import Summarizer, SummarizationContextCache  # noqa: F401
@@ -79,19 +79,22 @@ Here is the message: """\n{message_content.strip()}\n"""'''
                 summary_text = strip_thinking(summary_text)
 
                 if self.chunker:
-                    summary_chars_present = self.chunker._extract_entities(summary_text, self.chunker.character_name_patterns)
-                    summary_groups_ref = self.chunker._extract_entities(summary_text, self.chunker.group_name_patterns)
-                    summary_events_ref = self.chunker._extract_entities(summary_text, self.chunker.event_name_patterns)
+                    summary_subjects_referenced = {
+                        desc.key: self.chunker._extract_entities(
+                            summary_text, self.chunker.name_patterns.get(desc.key, {})
+                        )
+                        for desc in SUBJECTS.cast_subjects()
+                    }
+                    summary_subjects_referenced[SUBJECTS.archive_key()] = self.chunker._extract_entities(
+                        summary_text, self.chunker.event_name_patterns
+                    )
                 else:
-                    summary_chars_present = []
-                    summary_groups_ref = []
-                    summary_events_ref = []
+                    summary_subjects_referenced = {}
 
-                summary_subjects_referenced = {
-                    "characters": summary_chars_present,
-                    "groups": summary_groups_ref,
-                    "events": summary_events_ref,
-                }
+                summary_chars_present = (
+                    self.chunker._extract_entities(summary_text, self.chunker.character_name_patterns)
+                    if self.chunker else []
+                )
 
                 summary_chunk_data = {
                     "id": f"{current_message_idx}_summary",

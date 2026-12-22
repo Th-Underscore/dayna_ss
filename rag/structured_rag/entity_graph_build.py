@@ -130,9 +130,9 @@ class EntityGraphBuildMixin:
             # Archive containers have nested buckets; archive types are their own bucket.
             desc = SUBJECTS.get(subject_name)
             if desc is not None and desc.shape == "archive":
-                self._build_events()
+                self._build_events(desc)
             elif desc is not None and desc.archive_type:
-                self._build_arcs(schema_rel_fields=rel_fields)
+                self._build_arcs(desc, schema_rel_fields=rel_fields)
             else:
                 path = self.history_path / filename
                 if not path.exists() or "entries" not in (load_json(path) or {}):
@@ -406,116 +406,62 @@ class EntityGraphBuildMixin:
                     rel.bidirectional = True
                     break
 
-    def _build_events(self):
-        """Parse events.json to build event/scene nodes."""
+    def _build_events(self, desc=None):
+        """Build one node per entry of every archive bucket the schema declares."""
+        desc = desc or SUBJECTS.get(SUBJECTS.archive_key())
         events_path = self.history_path / f"{SUBJECTS.archive_key()}.json"
-        if not events_path.exists():
+        if not events_path.exists() or desc is None:
             return
 
         events_data = load_json(events_path)
-
-        # Build scenes
-        scenes = events_data.get("scenes", {})
-        for scene_name, scene_data in scenes.items():
-            node_id = f"scene:{scene_name}"
-            node = EntityNode(
-                id=node_id,
-                type="scene",
-                name=scene_name,
-                data=scene_data
-            )
-
-            participants = scene_data.get("participants", [])
-            if participants:
-                node.data["participants"] = participants
-            self._attach_participants_to_event(node_id, participants)
-            self.nodes[node_id] = node
-
-        # Build offscreen events
-        offscreen = events_data.get("offscreen", {})
-        for event_name, event_data in offscreen.items():
-            node_id = f"offscreen:{event_name}"
-            node = EntityNode(
-                id=node_id,
-                type="offscreen",
-                name=event_name,
-                data=event_data
-            )
-
-            participants = event_data.get("participants", [])
-            if participants:
-                node.data["participants"] = participants
-            self._attach_participants_to_event(node_id, participants)
-            self.nodes[node_id] = node
-
-        # Build beats
-        beats = events_data.get("beats", {})
-        for beat_name, beat_data in beats.items():
-            node_id = f"beat:{beat_name}"
-            node = EntityNode(
-                id=node_id,
-                type="beat",
-                name=beat_name,
-                data=beat_data
-            )
-
-            participants = beat_data.get("participants", [])
-            if participants:
-                node.data["participants"] = participants
-            self._attach_participants_to_event(node_id, participants)
-            self.nodes[node_id] = node
-
-        # Build crucial events
-        crucial = events_data.get("events", {})
-        for event_name, event_data in crucial.items():
-            node_id = f"event:{event_name}"
-            node = EntityNode(
-                id=node_id,
-                type="event",
-                name=event_name,
-                data=event_data
-            )
-
-            participants = event_data.get("participants", [])
-            if participants:
-                node.data["participants"] = participants
-            self._attach_participants_to_event(node_id, participants)
-            self.nodes[node_id] = node
-
-        # Build chapters (handle both dict and list)
-        chapters = events_data.get("chapters", {})
-        if isinstance(chapters, dict):
-            for chapter_name, chapter_data in chapters.items():
-                node_id = f"chapter:{chapter_name}"
-                node = EntityNode(
-                    id=node_id,
-                    type="chapter",
-                    name=chapter_name,
-                    data=chapter_data
-                )
-                self.nodes[node_id] = node
-        elif isinstance(chapters, list):
-            for idx, chapter in enumerate(chapters):
-                # Use stable identifier: id, name, or index
-                chapter_id = chapter.get("id") or chapter.get("name") or f"chapter_{idx}"
-                chapter_name = chapter.get("name") or chapter.get("title") or f"Chapter {idx + 1}"
-                node_id = f"chapter:{chapter_id}"
-                node = EntityNode(
-                    id=node_id,
-                    type="chapter",
-                    name=chapter_name,
-                    data=chapter
-                )
+        for bucket in desc.archive_buckets:
+            bucket_data = events_data.get(bucket)
+            if not bucket_data:
+                continue
+            node_type = self._bucket_entity_type(desc, bucket)
+            for name, entry in self._iter_bucket_entries(bucket_data):
+                node_id = f"{node_type}:{name}"
+                node = EntityNode(id=node_id, type=node_type, name=name, data=entry)
+                participants = entry.get("participants", []) if isinstance(entry, dict) else []
+                if participants:
+                    node.data["participants"] = participants
+                    self._attach_participants_to_event(node_id, participants)
                 self.nodes[node_id] = node
 
-    def _build_arcs(self, schema_rel_fields: dict[str, dict] | None = None):
-        """Parse arcs.json to build arc nodes.
+    @staticmethod
+    def _iter_bucket_entries(bucket_data):
+        """(name, entry) pairs for a bucket stored as a dict or as a list."""
+        if isinstance(bucket_data, dict):
+            for name, entry in bucket_data.items():
+                if isinstance(entry, dict):
+                    yield name, entry
+            return
+        if isinstance(bucket_data, list):
+            for idx, entry in enumerate(bucket_data):
+                if not isinstance(entry, dict):
+                    continue
+                name = entry.get("id") or entry.get("name") or entry.get("title") or f"entry_{idx}"
+                yield name, entry
 
-        Args:
-            schema_rel_fields: Optional relationship field config from schema,
-                               passed when called from schema mode.
-        """
-        arcs_path = self.history_path / f"{SUBJECTS.key_for_struct('Arc')}.json"
+    def _bucket_entity_type(self, desc, bucket: str) -> str:
+        """Node type for an archive bucket: its alias struct's `entity_type`, else singularized."""
+        container = self.schema_classes.get(desc.struct)
+        field = container.get_field(bucket) if hasattr(container, "get_field") else None
+        type_name = getattr(field, "type", None) if field is not None else None
+        if isinstance(type_name, str):
+            bucket_class = self.schema_classes.get(type_name)
+            declared = (getattr(bucket_class, "defaults", None) or {}).get("entity_type") if bucket_class else None
+            if isinstance(declared, str) and declared:
+                return declared
+            return singularize(type_name)
+        return singularize(bucket)
+
+    def _build_arcs(self, desc=None, schema_rel_fields: dict[str, dict] | None = None):
+        """Build arc nodes from the archive-type subject the schema declares."""
+        desc = desc or self._first_archive_type_desc()
+        if desc is None:
+            return
+        arcs_path = self.history_path / f"{desc.key}.json"
         if not arcs_path.exists():
             return
 
@@ -523,25 +469,31 @@ class EntityGraphBuildMixin:
         if not isinstance(arcs_data, dict):
             return
 
-        entries = arcs_data.get("entries", arcs_data.get("arcs", None))
-        if entries is None:
-            entries = arcs_data
-        elif not isinstance(entries, dict):
+        entries = arcs_data.get("entries", arcs_data)
+        if not isinstance(entries, dict):
             return
 
+        node_type = desc.entity_type
         for arc_title, arc_data in entries.items():
             if not isinstance(arc_data, dict):
                 continue
 
-            node_id = f"arc:{arc_title}"
+            node_id = f"{node_type}:{arc_title}"
             node = EntityNode(
                 id=node_id,
-                type="arc",
+                type=node_type,
                 name=arc_title,
                 data=arc_data
             )
             self.nodes[node_id] = node
 
             if schema_rel_fields:
-                self._process_relationship_fields(node, arc_data, "arc", arc_title, node_id, schema_rel_fields)
+                self._process_relationship_fields(node, arc_data, node_type, arc_title, node_id, schema_rel_fields)
+
+    @staticmethod
+    def _first_archive_type_desc():
+        for desc in SUBJECTS.all():
+            if desc.archive_type:
+                return desc
+        return None
 

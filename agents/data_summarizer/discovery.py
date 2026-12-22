@@ -27,7 +27,7 @@ from ...runtime import check_stop, StopRequested
 from ...utils.schema_parser import (
     ParsedSchemaClass,
 )
-from ...utils.subject_names import SUBJECTS
+from ...utils.subject_names import SUBJECTS, singularize
 
 from ..formatted_data import FormattedData
 
@@ -457,7 +457,6 @@ class Discovery(TurnCollaborator):
         archive_tpl_key = "archive_template"
         _defaults = branch_schema_class.defaults or {}
         key_field = _defaults.get("key_field", "title")
-        placeholder_prefix = {"scenes": "SCENE #", "chapters": "CHAPTER #", "arcs": "ARC #"}.get(branch_key, "")
 
         # Render the programmatic base entry
         archive_tpl = (branch_schema_class.defaults or {}).get(archive_tpl_key)
@@ -474,6 +473,10 @@ class Discovery(TurnCollaborator):
 
         # Derive the entry key from the programmatic name (will be overwritten by LLM)
         programmatic_name = temp_data.get(key_field, f"{branch_name.title()} ?")
+        # A name still carrying the rendered placeholder's prefix was never replaced by
+        # the LLM; take the prefix from the rendered name itself so it needs no table.
+        _prog = str(programmatic_name)
+        placeholder_prefix = (_prog.split("#")[0] + "#") if "#" in _prog else ""
 
         # Build span_context: one-line summaries of the entries this archive covers
         span_context = ""
@@ -555,7 +558,7 @@ class Discovery(TurnCollaborator):
         # still land on a placeholder; fall back to a deterministic unit name rather
         # than committing "SCENE #N — REPLACE..." as a dict key.
         if placeholder_prefix and str(final_name).startswith(placeholder_prefix):
-            unit = branch_key[:-1] if branch_key != "scenes" else "scene"
+            unit = singularize(branch_key)
             numbering = _defaults.get("numbering_field")
             n = int(current_scene.get(numbering) or 0) if numbering else 0
             # The counter is absent until the scene-turn stamp runs (population

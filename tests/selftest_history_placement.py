@@ -128,11 +128,11 @@ check("summaries render with the unified \u00a7N\u00a7 label", out.startswith("\
 check("the old [message N] form is gone from summaries", "[message" not in out)
 check("one entry per message, oldest first", len(out.split("\n")) == 2)
 
-import importlib.util as _ilu
-_spec = _ilu.spec_from_file_location("ib", ROOT / "agents" / "instruction_blocks.py")
-_ib = _ilu.module_from_spec(_spec)
-sys.modules["ib"] = _ib
-_spec.loader.exec_module(_ib)
+if f"{_ROOT_NAME}.utils" not in sys.modules:
+    _m = _types.ModuleType(f"{_ROOT_NAME}.utils")
+    _m.__path__ = [str(ROOT / "utils")]
+    sys.modules[f"{_ROOT_NAME}.utils"] = _m
+_ib = importlib.import_module(f"{_ROOT_NAME}.agents.instruction_blocks")
 _replies = _ib._own_replies_block([(12, "I step the last stride forward.")])
 check("own-replies render with the unified \u00a7N label", "\u00a712" in _replies)
 check("the old [message N] form is gone from own-replies", "[message" not in _replies)
@@ -150,12 +150,7 @@ check("the harness-matched summaries label is unchanged",
 # --- own_replies numbering ---------------------------------------------------
 print("\nown_replies numbering")
 
-import importlib.util as _ilu2
-
-_spec2 = _ilu2.spec_from_file_location("ib2", ROOT / "agents" / "instruction_blocks.py")
-_ib2 = _ilu2.module_from_spec(_spec2)
-sys.modules["ib2"] = _ib2
-_spec2.loader.exec_module(_ib2)
+_ib2 = _ib
 
 _REAL = [
     ["POPULATE", "The world asserts itself in columns of stone."],

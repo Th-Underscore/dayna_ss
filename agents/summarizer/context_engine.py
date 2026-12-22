@@ -1123,7 +1123,7 @@ class ContextEngine:
             return []
         bounds: list[int] = []
         try:
-            ev = getattr(retrieval_ctx, "events_full", None) or getattr(retrieval_ctx, "events", None) or {}
+            ev = getattr(retrieval_ctx, "events_full", None) or (getattr(retrieval_ctx, "subjects", None) or {}).get(SUBJECTS.archive_key(), {}) or {}
             scenes = (ev or {}).get(SUBJECTS.scene_bucket(), {})
             if isinstance(scenes, dict):
                 for s in scenes.values():

@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections import deque
 import difflib
 import re
+from ..utils.subject_names import SUBJECTS
 
 
 # post-check and instruction-generation paths.
@@ -323,12 +324,17 @@ def _current_scene_recap(scene: dict | None) -> str:
         if isinstance(where, str) and where.strip():
             parts.append(f"Scene location: {where.strip()}")
         who = now.get("who")
-        if isinstance(who, dict) and isinstance(who.get("characters"), list):
-            spots = [
-                f"{c.get('name')} ({c.get('location')})"
-                for c in who["characters"]
-                if isinstance(c, dict) and c.get("name") and c.get("location")
-            ]
+        if isinstance(who, dict):
+            spots = []
+            for desc in SUBJECTS.cast_subjects():
+                bucket = who.get(desc.key)
+                items = bucket.values() if isinstance(bucket, dict) else (bucket or [])
+                for c in items:
+                    if not isinstance(c, dict) or not c.get("name"):
+                        continue
+                    location = c.get("location") or (c.get("state") or {}).get("location")
+                    if location:
+                        spots.append(f"{c.get('name')} ({location})")
             if spots:
                 parts.append("Present: " + ", ".join(spots[:6]))
     return "\n".join(parts)

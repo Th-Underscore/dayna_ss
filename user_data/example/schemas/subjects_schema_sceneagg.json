@@ -902,7 +902,8 @@
         "suggested_max_turns": 4,
         "max_turns_before_required": 6,
         "select_entries_to_update_prompt_template": "Based on the latest exchange(s), which existing entries in this section/category plausibly need any update (new or changed details, status, participants, summary, or outcome)?\n\nName every entry that MIGHT have changed or been involved in the latest exchange(s). Err on the side of naming: naming an entry that turns out to be unchanged is harmless (its own update call will report no changes); omitting an entry leaves it stale. If a name contains a dot, wrap it in square brackets (e.g., '[Mrs. Patterson]').\n\nRespond with ONLY a JSON array of entry names, e.g.:\n[\"The Ambush at Dawn\", \"Discovery of the Old Bunker\"]\n\nAn empty array means none of these entries need updating.\n\nEntries marked \"(in current scene)\" are physically present in the current scene — prefer them when in doubt, but the marker is a hint, not a mandate: still use your own judgment about what actually changed.\n\nHere is the current list of existing entries:\n{{ branch_list }}\n\nSection to review: '{{ branch_name }}'\n\nThis is a MEMORY-MANAGEMENT TASK, not a story continuation. Do NOT write fiction. Re-read the instruction at the top of this prompt and complete ONLY that instruction.\nRespond ONLY with the requested JSON array of entry names, or exactly NO.\n",
-        "select_entries_min_size": 4
+        "select_entries_min_size": 4,
+        "entity_type": "offscreen"
       },
       "triggers": {
         "on_new_scene": [
@@ -944,7 +945,8 @@
         "max_turns_before_required": 6,
         "select_entries_to_update_prompt_template": "Based on the latest exchange(s), which existing entries in this section/category plausibly need any update (new or changed details, status, participants, summary, or outcome)?\n\nName every entry that MIGHT have changed or been involved in the latest exchange(s). Err on the side of naming: naming an entry that turns out to be unchanged is harmless (its own update call will report no changes); omitting an entry leaves it stale. If a name contains a dot, wrap it in square brackets (e.g., '[Mrs. Patterson]').\n\nRespond with ONLY a JSON array of entry names, e.g.:\n[\"The Ambush at Dawn\", \"Discovery of the Old Bunker\"]\n\nAn empty array means none of these entries need updating.\n\nEntries marked \"(in current scene)\" are physically present in the current scene — prefer them when in doubt, but the marker is a hint, not a mandate: still use your own judgment about what actually changed.\n\nHere is the current list of existing entries:\n{{ branch_list }}\n\nSection to review: '{{ branch_name }}'\n\nThis is a MEMORY-MANAGEMENT TASK, not a story continuation. Do NOT write fiction. Re-read the instruction at the top of this prompt and complete ONLY that instruction.\nRespond ONLY with the requested JSON array of entry names, or exactly NO.\n",
         "select_entries_min_size": 4,
-        "unit_number_field": "_number"
+        "unit_number_field": "_number",
+        "entity_type": "scene"
       },
       "triggers": {
         "on_new_scene": [
@@ -964,7 +966,8 @@
       "defaults": {
         "new_entry_query_prompt_template": "This is a MEMORY-MANAGEMENT TASK, not a story continuation. Do NOT write fiction. Re-read the instruction below and complete ONLY the requested task.\n\nIn the exchanges of the current scene so far (below, from the scene's start to now — new entries can appear anywhere in them, not only in the most recent exchange), have there been any new entries mentioned or implied that should be added to the list?\n\nPlease provide your response in the specified JSON array format. An empty array is acceptable but not ideal.\n\nIf new entries are identified, provide their names as a JSON list of strings.\n\nSubject being populated: major story events.\n\nAny significant events should be added to the list. If unnamed in the story, give a generic title (e.g., 'The Discovery of the Old Bunker').\nIf new events are identified, provide their names/titles as a JSON list of strings.\n\nExample:\n```json\n[\"The Ambush at Dawn\", \"Discovery of the Old Bunker\"]\n```\n\nNAME EXACTLY: Use the exact name the story uses — do not paraphrase, shorten, or reword it (e.g. if the story says 'the quince paste jar', the entry must be 'the quince paste jar', never 'quince paste' or 'jar').\n\nList to update: '{{ branch_name }}'\n\nHere is the current list of existing entries:\n{{ branch_list }}\n\nRespond ONLY with the requested JSON array of entry name(s), or exactly NO.",
         "new_entry_prompt_template": "Based on all of the information in the last scene, generate the full data for the requested new entry described here.\n\nRelevant Schema:\n```json\n{{ schema_snippet }}\n```\n\nExample JSON structure:\n```json\n{{ example_json }}\n```\n\nPlease provide your response as a complete JSON object for the requested entry.\n\nSubject being populated: story events.\n\nIMPORTANCE: Assign this event an importance score (0-100) per the universal Importance Scale in your system context (SALIENCE x WEIGHT; lasting significance, not momentary stakes). If the score is below the roster threshold (50), keep the summary and other detail fields BRIEF — minor events render as one-line roster entries.\n\nThe entry to populate: '{{ entry_name }}\n\nCurrent message node: {{ current_message_node }}",
-        "field_placeholder": "Very_Important_Event"
+        "field_placeholder": "Very_Important_Event",
+        "entity_type": "beat"
       }
     },
     "Arc": {
@@ -1080,7 +1083,8 @@
         "select_entries_to_update_prompt_template": "Based on the latest exchange(s), which chapters plausibly need any update (status, summary, key_changes)?\n\nTypically only the most recent (current/active) chapter needs updating. Previously archived chapters rarely change. Name every chapter that MIGHT have changed. Err on the side of naming: naming a chapter that turns out to be unchanged is harmless; omitting one leaves it stale.\n\nIf a name contains a dot, wrap it in square brackets (e.g., '[Mrs. Patterson]').\n\nRespond with ONLY a JSON array of chapter names, e.g.:\n[\"Chapter Three: The Memory Market\", \"Chapter Four: Into the Vault\"]\n\nAn empty array means no chapters need updating.\n\nEntries marked \"(in current scene)\" are physically present in the current scene — prefer them when in doubt, but the marker is a hint, not a mandate: still use your own judgment about what actually changed.\n\nHere is the current list of existing chapters:\n{{ branch_list }}\n\nSection to review: '{{ branch_name }}'\n\nThis is a MEMORY-MANAGEMENT TASK, not a story continuation. Do NOT write fiction. Re-read the instruction at the top of this prompt and complete ONLY that instruction.\nRespond ONLY with the requested JSON array of chapter names, or exactly NO.\n",
         "select_entries_min_size": 3,
         "start_offset": 1,
-        "unit_number_field": "_number"
+        "unit_number_field": "_number",
+        "entity_type": "chapter"
       },
       "triggers": {
         "on_new_scene": [
