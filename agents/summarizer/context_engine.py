@@ -514,7 +514,7 @@ class ContextEngine:
                     "metadata": messages_metadata,
                 }
                 scene_names = getattr(
-                    getattr(retrieval_context, "events_full", None) or retrieval_context.subjects.get(SUBJECTS.events, {}),
+                    getattr(retrieval_context, "events_full", None) or retrieval_context.subjects.get(SUBJECTS.archive_key(), {}),
                     "get", lambda k, d={}: d.get(k, "Unknown"),
                 )("scenes", {})
                 scene_name_map = {name.lower(): name for name in scene_names.keys()} if isinstance(scene_names, dict) else {}
@@ -534,7 +534,7 @@ class ContextEngine:
             if formatted and formatted.strip() == "<EMPTY>":
                 formatted = ""
 
-            if data_type == SUBJECTS.general_info and formatted:
+            if data_type == SUBJECTS.world_info_key() and formatted:
                 gi_template_rendered = True
 
             if to_context:
@@ -693,11 +693,11 @@ class ContextEngine:
         # FALLBACK for runs whose template yields nothing (previously BOTH rendered,
         # duplicating the full synopsis + premise meta twice per prompt).
         has_archived_scenes = bool(
-            (getattr(retrieval_context, "events_full", None) or retrieval_context.subjects.get(SUBJECTS.events, {})).get("scenes", {})
+            (getattr(retrieval_context, "events_full", None) or retrieval_context.subjects.get(SUBJECTS.archive_key(), {})).get("scenes", {})
         )
         gi_fallback_render = ""
         if has_archived_scenes:
-            gi_fallback_render = self._format_general_info_static(retrieval_context.subjects.get(SUBJECTS.general_info, {}))
+            gi_fallback_render = self._format_general_info_static(retrieval_context.subjects.get(SUBJECTS.world_info_key(), {}))
         else:
             custom_state["context"] += f"\n\n{current_context}"
 
@@ -714,11 +714,11 @@ class ContextEngine:
 
         log.info(f"{_BOLD}Retrieving context for {formatted_last_x} messages: {retrieval_context}{_RESET}")
         log.info(f"{_HILITE}RetrievalContext attributes:")
-        log.info(f"  general_info: {retrieval_context.subjects.get(SUBJECTS.general_info, {})}")
+        log.info(f"  general_info: {retrieval_context.subjects.get(SUBJECTS.world_info_key(), {})}")
         log.info(f"  current_scene: {retrieval_context.current_scene}")
-        log.info(f"  characters: {retrieval_context.subjects.get(SUBJECTS.characters, {})}")
-        log.info(f"  groups: {retrieval_context.subjects.get(SUBJECTS.groups, {})}")
-        log.info(f"  events: {retrieval_context.subjects.get(SUBJECTS.events, {})}")
+        log.info(f"  characters: {retrieval_context.subjects.get(SUBJECTS.key_for_struct('Character'), {})}")
+        log.info(f"  groups: {retrieval_context.subjects.get(SUBJECTS.key_for_struct('Group'), {})}")
+        log.info(f"  events: {retrieval_context.subjects.get(SUBJECTS.archive_key(), {})}")
         log.info(f"  messages: {retrieval_context.messages}")
         log.info(f"  messages_metadata: {retrieval_context.messages_metadata}{_RESET}")
 
@@ -768,7 +768,7 @@ class ContextEngine:
         # Canon Synopsis P0: roster-demotion set, computed once per turn and
         # injected for every subject render (templates consult _stale_entities).
         _demote_window = int(self.config.get("demote_after_scenes", 6) or 6)
-        _events_for_stale = getattr(retrieval_context, "events_full", None) or retrieval_context.subjects.get(SUBJECTS.events, {})
+        _events_for_stale = getattr(retrieval_context, "events_full", None) or retrieval_context.subjects.get(SUBJECTS.archive_key(), {})
         stale_entities = compute_stale_entities(
             (_events_for_stale or {}).get("scenes", {}),
             (retrieval_context.current_scene or {}).get("now", {}).get("who", {}),
@@ -933,7 +933,7 @@ class ContextEngine:
             )
             GLOBAL_FORMAT_TEMPLATES_TEMPLATE_PATH = runtime.extension_dir / "user_data" / "example" / "format_templates.json"
             GLOBAL_SCHEMA_PARSER = SchemaParser(GLOBAL_SUBJECTS_SCHEMA_TEMPLATE_PATH, include_descriptions=self.config.get("include_schema_descriptions", True))
-            configure_subject_names(GLOBAL_SCHEMA_PARSER.schema.get("subjects"), GLOBAL_SCHEMA_PARSER.schema.get("subject_roles"), GLOBAL_SCHEMA_PARSER.schema.get("subject_entries"))
+            configure_subject_names(GLOBAL_SCHEMA_PARSER)
 
             log.info(f"{_BOLD}Fresh chat detected. Initializing...{_RESET}")
 
@@ -1000,18 +1000,18 @@ class ContextEngine:
                 # Write empty placeholder files for all subjects (data_summarizer's generate handles empty dicts)
                 for subject_name in GLOBAL_SCHEMA_PARSER.subjects:
                     subject_file = f"{subject_name}.json"
-                    if subject_name == SUBJECTS.general_info:
+                    if subject_name == SUBJECTS.world_info_key():
                         continue  # general_info gets seeded via LLM below
                     save_json({}, initial_world_data_path / subject_file)
 
                 # Seed general_info static fields from state["context"] via LLM
-                general_info_config = initial_schema_parser.get_subject_class(SUBJECTS.general_info).defaults.get("initial_population", {})
+                general_info_config = initial_schema_parser.get_subject_class(SUBJECTS.world_info_key()).defaults.get("initial_population", {})
                 if general_info_config.get("mode") == "direct":
                     self._populate_subject_direct(
                         initial_world_data_path,
                         initial_schema_parser,
                         state,
-                        SUBJECTS.general_info,
+                        SUBJECTS.world_info_key(),
                         general_info_config,
                     )
                 log.info(f"{_SUCCESS}Initial world data (empty placeholders + seeded general_info) written to cache: {initial_world_data_path}{_RESET}")
@@ -1053,21 +1053,21 @@ class ContextEngine:
             custom_state = copy.deepcopy(state)
             # Initialize schema parser first to get schema classes for entity graph
             schema_parser = initial_schema_parser or SchemaParser(history_path / "subjects_schema.json", include_descriptions=self.config.get("include_schema_descriptions", True))
-            configure_subject_names(schema_parser.schema.get("subjects"), schema_parser.schema.get("subject_roles"), schema_parser.schema.get("subject_entries"))
+            configure_subject_names(schema_parser)
             log.info(f"{_SUCCESS}Summarizer.schema_parser loaded for {history_path}{_RESET}")
 
-            # Get schema classes for subjects (Characters, Groups, etc.) to pass to EntityGraph
-            schema_classes = {
-                "Characters": schema_parser.definitions.get("Characters"),
-                "Groups": schema_parser.definitions.get("Groups"),
-                "Elements": schema_parser.definitions.get("Elements"),
-                "Events": schema_parser.definitions.get("Events"),
-                "Arcs": schema_parser.definitions.get("Arcs"),
-            }
+            # Schema classes for the graph: the container structs carry the list
+            # shape, the entry structs carry relationship_format (e.g. knows).
+            _struct_names = []
+            for _desc in SUBJECTS.graph_subjects():
+                _struct_names.append(_desc.struct)
+                if _desc.entry:
+                    _struct_names.append(_desc.entry)
+            schema_classes = {n: schema_parser.definitions.get(n) for n in _struct_names}
             schema_classes = {k: v for k, v in schema_classes.items() if v}
 
             _rag_anchor_count = int(self.config.get("rag_anchor_count", 5) or 5)
-            _retrieval_order = schema_parser.schema.get("retrieval_order", [])
+            _retrieval_order = [d.entry or d.struct for d in SUBJECTS.ordered()]
             context_retriever = StoryContextRetriever(history_path, schema_classes=schema_classes, summarizer=self, rag_anchor_count=_rag_anchor_count, retrieval_order=_retrieval_order, subject_structs=schema_parser.schema.get("subjects"))
 
             # Retrieve last x messages (scene-bounded: the recent-dialogue window

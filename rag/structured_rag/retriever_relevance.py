@@ -47,6 +47,7 @@ start_background_import("llama_index.embeddings.huggingface", "HuggingFaceEmbedd
 
 from .decay_config import DecayConfig
 from ...utils.subject_names import struct_for
+from ...utils.subject_names import SUBJECTS
 
 
 def _alias_key(term) -> str:
@@ -269,7 +270,7 @@ class RetrieverRelevanceMixin:
         """
         by_cat: dict[str, dict] = {}
         for bucket in ("offscreen", "scenes", "events", "chapters", "beats"):
-            bd = self._get_field_value(self.events, "Event", bucket, {}) or {}
+            bd = self._get_field_value(self.subject(SUBJECTS.archive_key()), "Event", bucket, {}) or {}
             by_cat[bucket] = {k: v for k, v in bd.items() if isinstance(v, dict)} if isinstance(bd, dict) else {}
 
         def _node_idx(data: dict) -> int:
@@ -370,7 +371,7 @@ class RetrieverRelevanceMixin:
             # events fallback: freshest event/scene whose text mentions the entity
             combined: dict[str, dict] = {}
             for bucket in ("offscreen", "scenes", "events"):
-                bd = self._get_field_value(self.events, "Event", bucket, {}) or {}
+                bd = self._get_field_value(self.subject(SUBJECTS.archive_key()), "Event", bucket, {}) or {}
                 if isinstance(bd, dict):
                     combined.update({k: v for k, v in bd.items() if isinstance(v, dict)})
 
@@ -454,7 +455,7 @@ class RetrieverRelevanceMixin:
         """Get entries from data dict using schema-driven key resolution.
 
         Args:
-            data: The data dict (e.g., self.characters)
+            data: The data dict (e.g., self.subject(SUBJECTS.key_for_struct('Character')))
             subject_type: Subject type (e.g., "Character", "Group")
 
         Returns:

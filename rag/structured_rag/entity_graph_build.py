@@ -7,7 +7,7 @@ and their relationships. Designed to be extensible for schema-driven configurati
 
 
 from ...utils.helpers import load_json, _SUCCESS, _RESET, _BOLD
-from ...utils.subject_names import SUBJECTS
+from ...utils.subject_names import SUBJECTS, entry_struct_for
 from .entity_graph_types import (
     EntityNode,
     Relationship,
@@ -116,18 +116,25 @@ class EntityGraphBuildMixin:
         # Subject key -> struct name comes from the schema's subjects map; the
         # entity type is the struct name singularized.
         structs = self.subject_structs or SUBJECTS.default_structs()
-        for subject_name, struct_name in structs.items():
+        for subject_name, entry in structs.items():
+            struct_name = entry.get("struct") if isinstance(entry, dict) else entry
+            if not struct_name:
+                continue
             filename = f"{subject_name}.json"
             schema_class = self.schema_classes.get(struct_name)
             if not schema_class:
                 continue
 
-            rel_fields = schema_class.get_relationship_fields()
+            # relationship_format lives on the entry struct (e.g. Character,
+            # which declares `knows`); the container alias only declares a subset.
+            entry_class = self.schema_classes.get(entry_struct_for(subject_name))
+            rel_fields = (entry_class or schema_class).get_relationship_fields()
 
-            # Use specialized builders for event-like schemas that have nested structure
-            if subject_name == SUBJECTS.events:
+            # Archive containers have nested buckets; archive types are their own bucket.
+            desc = SUBJECTS.get(subject_name)
+            if desc is not None and desc.shape == "archive":
                 self._build_events()
-            elif subject_name == SUBJECTS.arcs:
+            elif desc is not None and desc.archive_type:
                 self._build_arcs(schema_rel_fields=rel_fields)
             else:
                 path = self.history_path / filename
@@ -355,15 +362,13 @@ class EntityGraphBuildMixin:
 
     @staticmethod
     def _singularize(name: str) -> str:
-        """Singularize an entity type name, matching subject_mapping convention."""
-        subject_mapping = {
-            SUBJECTS.characters: "character", SUBJECTS.groups: "group",
-            SUBJECTS.events: "event", SUBJECTS.arcs: "arc",
-        }
-        lower = name.lower()
-        result = subject_mapping.get(lower)
-        if result is not None:
-            return result
+        """Entity type for a subject key, struct name or entry struct name."""
+        desc = SUBJECTS.get(name)
+        if desc is None:
+            key = SUBJECTS.key_for_struct(name)
+            desc = SUBJECTS.get(key) if key else None
+        base = (desc.entry or desc.struct) if desc is not None else name
+        lower = base.lower()
         if lower.endswith("ies"):
             return lower[:-3] + "y"
         if lower.endswith("s"):
@@ -399,7 +404,7 @@ class EntityGraphBuildMixin:
 
     def _build_characters(self):
         """Parse characters.json to build character nodes and their relationships."""
-        characters_path = self.history_path / f"{SUBJECTS.characters}.json"
+        characters_path = self.history_path / f"{SUBJECTS.key_for_struct('Character')}.json"
         if not characters_path.exists():
             return
 
@@ -454,7 +459,7 @@ class EntityGraphBuildMixin:
 
     def _build_groups(self):
         """Parse groups.json to build group nodes and their relationships."""
-        groups_path = self.history_path / f"{SUBJECTS.groups}.json"
+        groups_path = self.history_path / f"{SUBJECTS.key_for_struct('Group')}.json"
         if not groups_path.exists():
             return
 
@@ -502,7 +507,7 @@ class EntityGraphBuildMixin:
 
     def _build_events(self):
         """Parse events.json to build event/scene nodes."""
-        events_path = self.history_path / f"{SUBJECTS.events}.json"
+        events_path = self.history_path / f"{SUBJECTS.archive_key()}.json"
         if not events_path.exists():
             return
 
@@ -609,7 +614,7 @@ class EntityGraphBuildMixin:
             schema_rel_fields: Optional relationship field config from schema,
                                passed when called from schema mode.
         """
-        arcs_path = self.history_path / f"{SUBJECTS.arcs}.json"
+        arcs_path = self.history_path / f"{SUBJECTS.key_for_struct('Arc')}.json"
         if not arcs_path.exists():
             return
 

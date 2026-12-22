@@ -1514,49 +1514,105 @@
     }
   },
   "subjects": {
-    "characters": "Characters",
-    "groups": "Groups",
-    "elements": "Elements",
-    "current_scene": "CurrentScene",
-    "events": "Events",
-    "general_info": "GeneralInfo",
-    "arcs": "Arcs",
-    "knowledge": "Knowledge"
-  },
-  "subject_routing": {
-    "characters": "Named people or beings who speak, act, or recur — protagonists, antagonists, witnesses, named animals or pets, and anyone with a role or relationship. Unnamed crowds belong in groups instead.",
-    "groups": "Named or unnamed groups, organizations, factions, committees, crowds, or teams of people acting together.",
-    "elements": "Objects, locations, resources, and non-speaking creatures that serve as props, obstacles, or scenery. NEVER put a named person or a speaking/recurring being here — those belong in characters. Organizations belong in groups, past narrative events in events.",
-    "current_scene": "Live scene metadata (where the story currently is) — not a store of new entities.",
-    "events": "Significant offscreen narrative events that shaped the story — not ongoing scene beats.",
-    "general_info": "World-level writing style and background — not entities.",
-    "arcs": "High-level narrative arcs — not entities.",
-    "knowledge": "Epistemic state: what each character knows, suspects, or is keeping secret. One shared subject; per-character views are derived at prompt-build time."
-  },
-  "retrieval_order": [
-    "Character",
-    "Group",
-    "Element",
-    "Events"
-  ],
-  "subject_roles": {
-    "characters": "characters",
-    "groups": "groups",
-    "elements": "elements",
-    "events": "events",
-    "arcs": "arcs",
-    "knowledge": "knowledge",
-    "current_scene": "current_scene",
-    "general_info": "general_info"
-  },
-  "subject_entries": {
-    "characters": "Character",
-    "groups": "Group",
-    "elements": "Element",
-    "events": "StoryEvent",
-    "arcs": "Arc",
-    "knowledge": "KnowledgeItem",
-    "current_scene": "CurrentScene",
-    "general_info": "GeneralInfo"
+    "characters": {
+      "struct": "Characters",
+      "entry": "Character",
+      "routing": "Named people or beings who speak, act, or recur — protagonists, antagonists, witnesses, named animals or pets, and anyone with a role or relationship. Unnamed crowds belong in groups instead.",
+      "graph": true,
+      "decay": true,
+      "phase": {
+        "name": "Characters",
+        "weight": 2
+      },
+      "order": 1,
+      "retrieval": {
+        "importance_threshold": 75
+      }
+    },
+    "groups": {
+      "struct": "Groups",
+      "entry": "Group",
+      "routing": "Named or unnamed groups, organizations, factions, committees, crowds, or teams of people acting together.",
+      "graph": true,
+      "decay": true,
+      "phase": {
+        "name": "Groups",
+        "weight": 1
+      },
+      "order": 2,
+      "retrieval": {
+        "importance_threshold": 75
+      }
+    },
+    "elements": {
+      "struct": "Elements",
+      "entry": "Element",
+      "routing": "Objects, locations, resources, and non-speaking creatures that serve as props, obstacles, or scenery. NEVER put a named person or a speaking/recurring being here — those belong in characters. Organizations belong in groups, past narrative events in events.",
+      "graph": true,
+      "decay": true,
+      "phase": {
+        "name": "Elements",
+        "weight": 1
+      },
+      "order": 3,
+      "retrieval": {
+        "importance_threshold": 75,
+        "cap": 25
+      }
+    },
+    "current_scene": {
+      "struct": "CurrentScene",
+      "routing": "Live scene metadata (where the story currently is) — not a store of new entities.",
+      "scene": true,
+      "phase": {
+        "name": "CurrentScene",
+        "weight": 1
+      }
+    },
+    "events": {
+      "struct": "Events",
+      "entry": "StoryEvent",
+      "routing": "Significant offscreen narrative events that shaped the story — not ongoing scene beats.",
+      "graph": true,
+      "decay": true,
+      "phase": {
+        "name": "Events",
+        "weight": 2
+      },
+      "order": 4,
+      "retrieval": {
+        "cap": 8
+      }
+    },
+    "general_info": {
+      "struct": "GeneralInfo",
+      "routing": "World-level writing style and background — not entities.",
+      "world_info": true,
+      "phase": {
+        "name": "GeneralInfo",
+        "weight": 1
+      }
+    },
+    "arcs": {
+      "struct": "Arcs",
+      "entry": "Arc",
+      "routing": "High-level narrative arcs — not entities.",
+      "graph": true,
+      "phase": {
+        "name": "Arcs",
+        "weight": 2
+      }
+    },
+    "knowledge": {
+      "struct": "Knowledge",
+      "entry": "KnowledgeItem",
+      "routing": "Epistemic state: what each character knows, suspects, or is keeping secret. One shared subject; per-character views are derived at prompt-build time.",
+      "graph": false,
+      "phase": {
+        "name": "Knowledge",
+        "weight": 1
+      },
+      "decay": true
+    }
   }
 }

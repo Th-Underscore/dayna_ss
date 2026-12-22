@@ -402,7 +402,7 @@ class Prompts(TurnCollaborator):
         events/chapters) for scene-aggregation (Type 2) schema prompts.
         Only rendered when a template references {{ scene_events }}.
         """
-        events = self.all_subjects_data.get(SUBJECTS.events, {})
+        events = self.all_subjects_data.get(SUBJECTS.archive_key(), {})
         if not isinstance(events, dict):
             return "(no events recorded yet)"
         sections = []

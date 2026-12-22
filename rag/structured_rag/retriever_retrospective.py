@@ -42,6 +42,7 @@ from ...utils.background_importer import (
     start_background_import,
 )
 from ...utils.log import log
+from ...utils.subject_names import SUBJECTS
 
 
 start_background_import("nltk")
@@ -210,9 +211,10 @@ class RetrieverRetrospectiveMixin:
         data itself, so new buckets need no code change here."""
         units: list[tuple[str, int, int, dict]] = []
         containers = []
-        if isinstance(self.events, dict):
-            containers.extend(v for v in self.events.values() if isinstance(v, dict))
-        arcs = self.arcs.get("entries", self.arcs) if isinstance(self.arcs, dict) else None
+        if isinstance(self.subject(SUBJECTS.archive_key()), dict):
+            containers.extend(v for v in self.subject(SUBJECTS.archive_key()).values() if isinstance(v, dict))
+        _arcs_data = self.subject(SUBJECTS.key_for_struct('Arc'))
+        arcs = _arcs_data.get("entries", _arcs_data) if isinstance(_arcs_data, dict) else None
         if isinstance(arcs, dict):
             containers.append(arcs)
         for bucket in containers:
@@ -351,7 +353,7 @@ class RetrieverRetrospectiveMixin:
                     found["characters" if subj == "Character" else "elements"].update(names)
             for subj, already in (("Character", found["characters"]), ("Element", found["elements"])):
                 pool = list(self._get_entries(
-                    self.characters if subj == "Character" else self.elements, subj
+                    self.subject(SUBJECTS.key_for_struct('Character')) if subj == "Character" else self.subject(SUBJECTS.key_for_struct('Element')), subj
                 ).keys())
                 extra = self._semantic_entity_fallback(text, already, pool)
                 if extra:

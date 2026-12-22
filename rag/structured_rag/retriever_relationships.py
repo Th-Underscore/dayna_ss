@@ -43,6 +43,7 @@ from ...utils.background_importer import (
     start_background_import,
 )
 from ...utils.log import log
+from ...utils.subject_names import SUBJECTS
 
 
 start_background_import("nltk")
@@ -135,11 +136,11 @@ class RetrieverRelationshipMixin:
 
     def get_current_scene(self) -> dict:
         """Get the current scene data."""
-        return self._load_json(self.current_scene_path)
+        return self._load_json(self.subject_path(SUBJECTS.scene_key()))
 
     def _get_character_important_relationships(self, char_name: str, importance_threshold: int = 75) -> dict[str, list[dict]]:
         """Get a character's important relationships."""
-        characters_data = self._get_entries(self.characters, "Character")
+        characters_data = self._get_entries(self.subject(SUBJECTS.key_for_struct('Character')), "Character")
         if char_name not in characters_data:
             return {}
 
@@ -172,7 +173,7 @@ class RetrieverRelationshipMixin:
         self, char1: str, char2: str, correlation_threshold: int = 0
     ) -> dict[str, list[dict]]:
         """Get relationships between two characters in the same scene, regardless of importance."""
-        characters_data = self._get_entries(self.characters, "Character")
+        characters_data = self._get_entries(self.subject(SUBJECTS.key_for_struct('Character')), "Character")
 
         # Try using graph first for bidirectional relationship lookup
         if hasattr(self, 'entity_graph') and self.entity_graph:
@@ -223,7 +224,7 @@ class RetrieverRelationshipMixin:
         """Get all relevant relationships for characters, including both important and scene-based relationships."""
         result = {}
         processed_chars = []
-        characters_data = self._get_entries(self.characters, "Character")
+        characters_data = self._get_entries(self.subject(SUBJECTS.key_for_struct('Character')), "Character")
 
         # First pass: Get important relationships for all characters
         for char_name in scene_characters:
@@ -318,7 +319,7 @@ class RetrieverRelationshipMixin:
         Returns:
             Dict of status_name -> status_data
         """
-        characters_data = self._get_entries(self.characters, "Character")
+        characters_data = self._get_entries(self.subject(SUBJECTS.key_for_struct('Character')), "Character")
         if char_name not in characters_data:
             return {}
 
@@ -374,7 +375,7 @@ class RetrieverRelationshipMixin:
         Returns:
             List of milestone dicts
         """
-        characters_data = self._get_entries(self.characters, "Character")
+        characters_data = self._get_entries(self.subject(SUBJECTS.key_for_struct('Character')), "Character")
         if char_name not in characters_data:
             return []
 
