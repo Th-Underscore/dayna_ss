@@ -716,9 +716,9 @@ class ContextEngine:
         log.info(f"{_HILITE}RetrievalContext attributes:")
         log.info(f"  general_info: {retrieval_context.subjects.get(SUBJECTS.world_info_key(), {})}")
         log.info(f"  current_scene: {retrieval_context.current_scene}")
-        log.info(f"  characters: {retrieval_context.subjects.get(SUBJECTS.key_for_struct('Character'), {})}")
-        log.info(f"  groups: {retrieval_context.subjects.get(SUBJECTS.key_for_struct('Group'), {})}")
-        log.info(f"  events: {retrieval_context.subjects.get(SUBJECTS.archive_key(), {})}")
+        for _desc in SUBJECTS.cast_subjects():
+            log.info(f"  {_desc.key}: {retrieval_context.subjects.get(_desc.key, {})}")
+        log.info(f"  {SUBJECTS.archive_key()}: {retrieval_context.subjects.get(SUBJECTS.archive_key(), {})}")
         log.info(f"  messages: {retrieval_context.messages}")
         log.info(f"  messages_metadata: {retrieval_context.messages_metadata}{_RESET}")
 

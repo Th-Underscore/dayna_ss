@@ -215,6 +215,16 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
         entries = data.get("entries", data)
         return entries if isinstance(entries, dict) else {}
 
+    def archive_buckets(self) -> dict:
+        """Archive container buckets (name -> stored value) declared by the descriptor."""
+        desc = SUBJECTS.get(SUBJECTS.archive_key())
+        data = self.subject(SUBJECTS.archive_key())
+        entry = SUBJECTS.entry_struct_for(SUBJECTS.archive_key())
+        return {
+            bucket: self._get_field_value(data, entry, bucket, None)
+            for bucket in (desc.archive_buckets if desc else ())
+        }
+
     @staticmethod
     def _build_docstore_shim(history_path: PathLike, persist_copies: bool = True):
         """Build a minimal chunker shim that exposes index.docstore.docs.
@@ -378,8 +388,7 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
         #    instinct, in embedding form). Each = event title + its scoped cast +
         #    "what is new/developing within it".
         ev_flat: list[tuple[str, dict]] = []
-        for bucket in ("offscreen", "scenes", "events", "chapters"):
-            bd = self._get_field_value(self.subject(SUBJECTS.archive_key()), "Event", bucket, {}) or {}
+        for bd in self.archive_buckets().values():
             if isinstance(bd, dict):
                 ev_flat.extend((nm, d) for nm, d in bd.items() if isinstance(d, dict))
         ev_flat.sort(key=lambda t: self._event_importance(t[1]), reverse=True)
@@ -396,9 +405,20 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
         # 2) Mentioned-entity anchors: entities actually mentioned in the recent
         #    dialogue, each paired with its freshest recent state (the delta).
         recent_text = "\n".join(last_x_messages or [])
-        mentioned = self._extract_entity_names(self._entity_patterns.get("Character", {}), self._entity_alias_maps.get("Character", {}), recent_text)
-        if not mentioned:
-            mentioned = self._extract_entity_names(self._entity_patterns.get("Character", {}), self._entity_alias_maps.get("Character", {}), context)
+
+        def _mentioned_names(text: str) -> list[str]:
+            names: list[str] = []
+            for desc in SUBJECTS.cast_subjects():
+                for name in self._extract_entity_names(
+                    self._entity_patterns.get(desc.entry, {}),
+                    self._entity_alias_maps.get(desc.entry, {}),
+                    text,
+                ):
+                    if name not in names:
+                        names.append(name)
+            return names
+
+        mentioned = _mentioned_names(recent_text) or _mentioned_names(context)
         recent_state = self._recent_state_map(mentioned)
         for name in mentioned:
             if len(anchors) >= n:
@@ -674,10 +694,9 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
             _count = len(result.subjects.get(desc.key, {}).get("entries", {}))
             log.info(f"{_DEBUG}{desc.key} retrieved: {_count} entries{_RESET}")
 
-        scenes = self._get_field_value(self.subject(SUBJECTS.archive_key()), "Event", "scenes", {}) or {}
-        events = self._get_field_value(self.subject(SUBJECTS.archive_key()), "Event", "events", {}) or {}
-        offscreen = self._get_field_value(self.subject(SUBJECTS.archive_key()), "Event", "offscreen", {}) or {}
-        events_dict = {**scenes, **events, **offscreen}
+        _buckets = self.archive_buckets()
+        _dict_buckets = {b: (v if isinstance(v, dict) else {}) for b, v in _buckets.items()}
+        events_dict = {k: v for bd in _dict_buckets.values() for k, v in bd.items()}
         events_selected = _safe_subject(
             SUBJECTS.archive_key(),
             lambda: self._select_relevant_events(context_to_search, current_scene),
@@ -685,11 +704,7 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
         # Union with the graph-aggregation picks so edges never drop a
         # relevant stored event, but the data-driven selection is primary.
         if isinstance(events_selected, dict):
-            cat_of: dict[str, str] = {}
-            for _cat, _src in (("scenes", scenes), ("events", events), ("offscreen", offscreen)):
-                if isinstance(_src, dict):
-                    for k in _src:
-                        cat_of[k] = _cat
+            cat_of = {k: b for b, bd in _dict_buckets.items() for k in bd}
             for e in unified_events:
                 if e in events_selected.get("entries", {}) or e not in events_dict or not isinstance(events_dict[e], dict):
                     continue
@@ -701,22 +716,23 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
         result.subjects[SUBJECTS.archive_key()] = events_selected
         # Uncapped bucketed view for boundary/scene-key consumers (the capped
         # ``events`` block must not lose far-away archived scenes to them).
-        full_chapters = self._get_field_value(self.subject(SUBJECTS.archive_key()), "Event", "chapters", {}) or {}
-        result.events_full = {
-            "offscreen": offscreen, "scenes": scenes, "events": events,
-            "chapters": full_chapters if isinstance(full_chapters, list) else (list(full_chapters.values()) if isinstance(full_chapters, dict) else []),
-        }
+        result.events_full = {b: (v if isinstance(v, (dict, list)) else {}) for b, v in _buckets.items()}
         log.info(f"{_DEBUG}events retrieved: selected={len(events_selected.get('entries', {}))}/{len(events_dict)} ({list(events_selected.get('entries', {}))[:3]}...){_RESET}")
 
-        if self.subject(SUBJECTS.key_for_struct('Arc')):
-            result.subjects[SUBJECTS.key_for_struct('Arc')] = _safe_subject(SUBJECTS.key_for_struct('Arc'), lambda: self.subject(SUBJECTS.key_for_struct('Arc'))) or {}
-            log.info(f"{_DEBUG}arcs retrieved: type={type(result.subjects.get(SUBJECTS.key_for_struct('Arc'), {})).__name__}, count: {len(result.subjects.get(SUBJECTS.key_for_struct('Arc'), {})) if result.subjects.get(SUBJECTS.key_for_struct('Arc')) else 0}{_RESET}")
-                  
-        if self.subject(SUBJECTS.key_for_struct('KnowledgeItem')):
-            result.subjects[SUBJECTS.key_for_struct('KnowledgeItem')] = _safe_subject(SUBJECTS.key_for_struct('KnowledgeItem'), lambda: self.subject(SUBJECTS.key_for_struct('KnowledgeItem'))) or {}
-            log.info(f"{_DEBUG}knowledge retrieved: type={type(result.subjects.get(SUBJECTS.key_for_struct('KnowledgeItem'), {})).__name__}, count: {len(result.subjects.get(SUBJECTS.key_for_struct('KnowledgeItem'), {}).get('entries', result.subjects.get(SUBJECTS.key_for_struct('KnowledgeItem'), {}))) if result.subjects.get(SUBJECTS.key_for_struct('KnowledgeItem')) else 0}{_RESET}")
+        # Any remaining entries-shaped subject passes through whole.
+        for desc in SUBJECTS.all():
+            if desc.key in result.subjects or desc.key == SUBJECTS.archive_key():
+                continue
+            if desc.shape != "entries":
+                continue
+            data = self.subject(desc.key)
+            if not data:
+                continue
+            result.subjects[desc.key] = _safe_subject(desc.key, lambda: data) or {}
+            _count = len(result.subjects.get(desc.key, {}).get("entries", result.subjects.get(desc.key, {})))
+            log.info(f"{_DEBUG}{desc.key} retrieved: {_count} entries{_RESET}")
 
-        chapters_data = self._get_field_value(self.subject(SUBJECTS.archive_key()), "Event", "chapters", {})
+        chapters_data = _buckets.get("chapters")
         if chapters_data:
             result.subjects["chapters"] = _safe_subject("chapters", lambda: chapters_data) or {}
             log.info(f"{_DEBUG}chapters retrieved: type={type(result.subjects.get('chapters', {})).__name__}, count: {len(result.subjects.get('chapters', {})) if result.subjects.get('chapters') else 0}{_RESET}")

@@ -272,10 +272,18 @@ class RetrieverRelevanceMixin:
         if max_events is None:
             max_events = desc.cap if desc is not None and desc.cap is not None else 8
         buckets = list(desc.archive_buckets) if desc is not None else []
+        raw_buckets = self.archive_buckets()
         by_cat: dict[str, dict] = {}
+        list_buckets: set[str] = set()
         for bucket in buckets:
-            bd = self._get_field_value(self.subject(SUBJECTS.archive_key()), "Event", bucket, {}) or {}
-            by_cat[bucket] = {k: v for k, v in bd.items() if isinstance(v, dict)} if isinstance(bd, dict) else {}
+            bd = raw_buckets.get(bucket)
+            if isinstance(bd, list):
+                list_buckets.add(bucket)
+                by_cat[bucket] = {}
+            elif isinstance(bd, dict):
+                by_cat[bucket] = {k: v for k, v in bd.items() if isinstance(v, dict)}
+            else:
+                by_cat[bucket] = {}
 
         def _node_idx(data: dict) -> int:
             try:
@@ -332,12 +340,13 @@ class RetrieverRelevanceMixin:
                 picked_keys.add(name)
 
         result: dict[str, dict | list] = {}
-        for bucket, bd in by_cat.items():
-            result[bucket] = {n: d for n, c, d in picked if c == bucket}
-            if bucket == "chapters":
-                # chapters is a LIST[Chapter] in the schema; keep the original
-                # list shape (the template iterates it as a sequence).
+        for bucket in by_cat:
+            # List-shaped buckets keep their sequence shape (the template
+            # iterates them as a sequence).
+            if bucket in list_buckets:
                 result[bucket] = [d for n, c, d in picked if c == bucket]
+            else:
+                result[bucket] = {n: d for n, c, d in picked if c == bucket}
         result["entries"] = {n: d for n, c, d in picked}
         return result
 
@@ -374,8 +383,7 @@ class RetrieverRelevanceMixin:
                 continue
             # events fallback: freshest event/scene whose text mentions the entity
             combined: dict[str, dict] = {}
-            for bucket in ("offscreen", "scenes", "events"):
-                bd = self._get_field_value(self.subject(SUBJECTS.archive_key()), "Event", bucket, {}) or {}
+            for bd in self.archive_buckets().values():
                 if isinstance(bd, dict):
                     combined.update({k: v for k, v in bd.items() if isinstance(v, dict)})
 
