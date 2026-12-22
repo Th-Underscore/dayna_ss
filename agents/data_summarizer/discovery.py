@@ -805,7 +805,8 @@ class Discovery(TurnCollaborator):
             self._entry_whitelists[branch_name] = None
             return
 
-        min_size = int((map_schema_class.defaults or {}).get("select_entries_min_size", 4) or 4)
+        config = config or {}
+        min_size = int(config.get("min_size", (map_schema_class.defaults or {}).get("select_entries_min_size", 4)) or 4)
         if len(data) < min_size:
             log.info(
                 f"{_GRAY}select_entries_to_update: '{branch_name}' has {len(data)} entries "
@@ -814,8 +815,9 @@ class Discovery(TurnCollaborator):
             self._entry_whitelists[branch_name] = None
             return
 
+        template_key = config.get("prompt_template") or "select_entries_to_update_prompt_template"
         sel_template = self._get_effective_setting(
-            data, map_schema_class, "select_entries_to_update_prompt_template", override_config=config
+            data, map_schema_class, template_key, override_config=config
         )
         if not sel_template:
             log.info(f"{_GRAY}select_entries_to_update: no template for '{branch_name}'; running all.{_RESET}")

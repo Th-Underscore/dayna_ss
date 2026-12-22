@@ -39,6 +39,7 @@ def resolve_template(cls, key: str, cfg: dict):
 parser = SchemaParser(SCHEMA)
 seen = 0
 gates = 0
+selects = 0
 for name, cls in parser.definitions.items():
     for trigger, entries in (cls.trigger_map or {}).items():
         for index, (action, config) in enumerate(entries or []):
@@ -49,6 +50,16 @@ for name, cls in parser.definitions.items():
                 check(
                     bool(gate_tpl) and bool(GATE_RE.search(gate_tpl or "")),
                     f"{name}.{trigger}[{index}]: gate_check_prompt_template resolves to a YES/NO gate",
+                )
+                continue
+            if action_name == "SELECT_ENTRIES_TO_UPDATE":
+                cfg = config or {}
+                sel_key = cfg.get("prompt_template") or "select_entries_to_update_prompt_template"
+                sel_tpl = resolve_template(cls, sel_key, cfg)
+                selects += 1
+                check(
+                    bool(sel_tpl) and "JSON array" in (sel_tpl or ""),
+                    f"{name}.{trigger}[{index}]: select template {sel_key!r} resolves to a JSON-array prompt",
                 )
                 continue
             if action_name != "QUERY_BRANCH_FOR_CHANGES":
@@ -76,6 +87,7 @@ for name, cls in parser.definitions.items():
 
 check(seen > 0, "the shipped schema declares query_branch_for_changes triggers")
 check(gates > 0, "the shipped schema declares perform_gate_check triggers")
+check(selects > 0, "the shipped schema declares select_entries_to_update triggers")
 
 passed = sum(1 for ok, _ in checks if ok)
 for ok, msg in checks:

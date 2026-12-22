@@ -110,7 +110,7 @@
       "defaults": {
         "can_do_placeholder": "1-2 concrete sentences describing what this skill can do, using the story's Magnitude ladder yardsticks (e.g., 'Pierces a building wall; at full charge, levels a small structure').",
         "tier_placeholder": "Rung on the Magnitude ladder. 0 = real-world human baseline. See the ladder definitions in the system context.",
-        "limits_placeholder": "Cost, cooldown, requirements, or failure conditions (e.g., 'Drains 30% of mana; 2-turn cooldown'). null if no meaningful limit.",
+        "limits_placeholder": "Cost, cooldown, requirements, or failure conditions (e.g., 'Drains 30% of stamina; 2-turn cooldown'). null if no meaningful limit.",
         "acquired_via_placeholder": "How the skill was acquired. Options: 'trained' (learned through practice), 'innate' (born with it), 'item' (granted by an object), 'granted' (bestowed by a person/entity).",
         "learned_scene_placeholder": "The scene where this skill was first acquired or demonstrated (e.g., 'scene 12').",
         "evidence_placeholder": "The name of the event/scene where this skill was demonstrated in action. null if only stated or inferred (never demonstrated).",
@@ -228,13 +228,19 @@
       "type": "dataclass",
       "fields": {
         "hp": "str",
-        "mana": "str",
+        "stamina": "str",
         "conditions": "dict[str, Condition]"
       },
       "defaults": {
-        "hp_placeholder": "The character's current hit points (e.g., '45/50' or 'full').",
-        "mana_placeholder": "The character's current mana (e.g., '30/40' or 'full').",
-        "conditions_placeholder": "Imposed effects on the character, keyed by a short slug (afflictions and boons alike; injuries are afflictions). Empty if none."
+        "hp_placeholder": "The character's current hit points as 'current/max' (e.g., '45/50'). At full health use the max (e.g., '50/50') — never 'full'.",
+        "stamina_placeholder": "The character's current stamina as 'current/max' (e.g., '30/40'). At full stamina use the max (e.g., '40/40') — never 'full'.",
+        "conditions_placeholder": "Imposed effects on the character, keyed by a short slug (afflictions and boons alike; injuries are afflictions). Empty if none.",
+        "update_prompt_template": "Based on the latest exchange, update the current state of this character below.\n\nRelevant Schema:\n#!/definitions/{{ schema_class }}\n{% if enum_constraints %}\nENUM CONSTRAINTS — values MUST be exactly one of the listed options:\n{% for path, options in enum_constraints %}\n  {{ path }}: {{ options | join(' | ') }}\n{% endfor %}\n{% endif %}\n\nExample JSON structure (the structure you are modifying — output the updated object in this shape):\n```json\n{{ example_json }}\n```\n\nRules:\n- hp: current hit points as 'current/max' (e.g., '45/50'). At full health use the max (e.g., '50/50') — never 'full'.\n- stamina: current stamina as 'current/max' (e.g., '30/40'). At full stamina use the max (e.g., '40/40') — never 'full'.\n- conditions: imposed effects keyed by a short slug (afflictions and boons alike; injuries are afflictions). Create one only when an effect is actually imposed on the character by something — a wound from this scene, a curse invoked, a sickness taken, a protection granted. A passing mood, a temporary location, or a physical preservation state are NOT conditions. When an effect resolves, delete the entry (set the key's value to null).\n\nRespond with the complete updated JSON object (include every field, even empty ones).\nIf nothing changed this exchange, respond with exactly: UNCHANGED\n\nThis is a MEMORY-MANAGEMENT TASK, not a story continuation. Do NOT write fiction. Re-read the instruction above and complete ONLY that instruction.\n\nCurrent state:\n```json\n{{ value | tojsonc }}\n```"
+      },
+      "triggers": {
+        "always": [
+          "perform_update"
+        ]
       }
     },
     "Character": {
@@ -339,6 +345,7 @@
         "list_template": "character_list",
         "importance_detail_threshold": 50,
         "select_entries_to_update_prompt_template": "Based on the latest exchange(s), which existing entries in this section/category plausibly need any update (new or changed relationships, traits, descriptions, events, importance, or status)?\n\nName every entry that MIGHT have changed or been involved in the latest exchange(s). Err on the side of naming: naming an entry that turns out to be unchanged is harmless (its own update call will report no changes); omitting an entry leaves it stale. If a name contains a dot, wrap it in square brackets (e.g., '[Mrs. Patterson]').\n\nRespond with ONLY a JSON array of entry names, e.g.:\n[\"Evelyn\", \"Prudence\", \"[Mrs. Arbuthnot]\"]\n\nAn empty array means none of these entries need updating.\n\nEntries marked \"(in current scene)\" are physically present in the current scene — prefer them when in doubt, but the marker is a hint, not a mandate: still use your own judgment about what actually changed.\n\nHere is the current list of existing entries:\n{{ branch_list }}\n\nSection to review: '{{ branch_name }}'\n\nThis is a MEMORY-MANAGEMENT TASK, not a story continuation. Do NOT write fiction. Re-read the instruction at the top of this prompt and complete ONLY that instruction.\nRespond ONLY with the requested JSON array of entry names, or exactly NO.\n",
+        "current_state_select_prompt_template": "Based on the latest exchange(s), which existing entries plausibly need their current state updated (HP, stamina, durability, or conditions — injury, exhaustion, healing, poison, or a condition gained or cleared)?\n\nName every entry whose physical condition might have changed in the latest exchange(s). Err on the side of naming: naming an entry that turns out to be unchanged is harmless (its own update call will report no changes); omitting an entry leaves it stale. If a name contains a dot, wrap it in square brackets (e.g., '[Mrs. Patterson]').\n\nRespond with ONLY a JSON array of entry names, e.g.:\n[\"Evelyn\", \"Prudence\", \"[Mrs. Arbuthnot]\"]\n\nAn empty array means none of these entries need updating.\n\nEntries marked \"(in current scene)\" are physically present in the current scene — prefer them when in doubt, but the marker is a hint, not a mandate: still use your own judgment about what actually changed.\n\nHere is the current list of existing entries:\n{{ branch_list }}\n\nSection to review: '{{ branch_name }}'\n\nThis is a MEMORY-MANAGEMENT TASK, not a story continuation. Do NOT write fiction. Re-read the instruction at the top of this prompt and complete ONLY that instruction.\nRespond ONLY with the requested JSON array of entry names.",
         "select_entries_min_size": 4,
         "identity_fields": [
           "description"
@@ -354,6 +361,13 @@
             "when": "gate_check_fail"
           },
           "select_entries_to_update"
+        ],
+        "on_existing_scene": [
+          {
+            "action": "select_entries_to_update",
+            "prompt_template": "current_state_select_prompt_template",
+            "min_size": 2
+          }
         ]
       }
     },
@@ -439,7 +453,13 @@
         "conditions": "dict[str, Condition]"
       },
       "defaults": {
-        "conditions_placeholder": "Imposed effects on the group, keyed by a short slug (afflictions and boons alike). Empty if none."
+        "conditions_placeholder": "Imposed effects on the group, keyed by a short slug (afflictions and boons alike). Empty if none.",
+        "update_prompt_template": "Based on the latest exchange, update the current state of this group below.\n\nRelevant Schema:\n#!/definitions/{{ schema_class }}\n{% if enum_constraints %}\nENUM CONSTRAINTS — values MUST be exactly one of the listed options:\n{% for path, options in enum_constraints %}\n  {{ path }}: {{ options | join(' | ') }}\n{% endfor %}\n{% endif %}\n\nExample JSON structure (the structure you are modifying — output the updated object in this shape):\n```json\n{{ example_json }}\n```\n\nRules:\n- conditions: imposed effects keyed by a short slug (afflictions and boons alike). Create one only when an effect is actually imposed on the group by something; when an effect resolves, delete the entry (set the key's value to null).\n\nRespond with the complete updated JSON object (include every field, even empty ones).\nIf nothing changed this exchange, respond with exactly: UNCHANGED\n\nThis is a MEMORY-MANAGEMENT TASK, not a story continuation. Do NOT write fiction. Re-read the instruction above and complete ONLY that instruction.\n\nCurrent state:\n```json\n{{ value | tojsonc }}\n```"
+      },
+      "triggers": {
+        "always": [
+          "perform_update"
+        ]
       }
     },
     "Group": {
@@ -517,6 +537,7 @@
         "list_template": "group_list",
         "importance_detail_threshold": 50,
         "select_entries_to_update_prompt_template": "Based on the latest exchange(s), which existing entries in this section/category plausibly need any update (new or changed relationships, traits, descriptions, events, importance, or status)?\n\nName every entry that MIGHT have changed or been involved in the latest exchange(s). Err on the side of naming: naming an entry that turns out to be unchanged is harmless (its own update call will report no changes); omitting an entry leaves it stale. If a name contains a dot, wrap it in square brackets (e.g., '[Mrs. Patterson]').\n\nRespond with ONLY a JSON array of entry names, e.g.:\n[\"Evelyn\", \"Prudence\", \"[Mrs. Arbuthnot]\"]\n\nAn empty array means none of these entries need updating.\n\nEntries marked \"(in current scene)\" are physically present in the current scene — prefer them when in doubt, but the marker is a hint, not a mandate: still use your own judgment about what actually changed.\n\nHere is the current list of existing entries:\n{{ branch_list }}\n\nSection to review: '{{ branch_name }}'\n\nThis is a MEMORY-MANAGEMENT TASK, not a story continuation. Do NOT write fiction. Re-read the instruction at the top of this prompt and complete ONLY that instruction.\nRespond ONLY with the requested JSON array of entry names, or exactly NO.\n",
+        "current_state_select_prompt_template": "Based on the latest exchange(s), which existing entries plausibly need their current state updated (HP, stamina, durability, or conditions — injury, exhaustion, healing, poison, or a condition gained or cleared)?\n\nName every entry whose physical condition might have changed in the latest exchange(s). Err on the side of naming: naming an entry that turns out to be unchanged is harmless (its own update call will report no changes); omitting an entry leaves it stale. If a name contains a dot, wrap it in square brackets (e.g., '[Mrs. Patterson]').\n\nRespond with ONLY a JSON array of entry names, e.g.:\n[\"Evelyn\", \"Prudence\", \"[Mrs. Arbuthnot]\"]\n\nAn empty array means none of these entries need updating.\n\nEntries marked \"(in current scene)\" are physically present in the current scene — prefer them when in doubt, but the marker is a hint, not a mandate: still use your own judgment about what actually changed.\n\nHere is the current list of existing entries:\n{{ branch_list }}\n\nSection to review: '{{ branch_name }}'\n\nThis is a MEMORY-MANAGEMENT TASK, not a story continuation. Do NOT write fiction. Re-read the instruction at the top of this prompt and complete ONLY that instruction.\nRespond ONLY with the requested JSON array of entry names.",
         "select_entries_min_size": 4,
         "identity_fields": [
           "description"
@@ -527,6 +548,13 @@
           "add_new",
           "perform_gate_check",
           "select_entries_to_update"
+        ],
+        "on_existing_scene": [
+          {
+            "action": "select_entries_to_update",
+            "prompt_template": "current_state_select_prompt_template",
+            "min_size": 2
+          }
         ]
       }
     },
@@ -855,6 +883,11 @@
         "participants_placeholder": "A mapping of character/group names to their participation importance IN THIS EVENT, scored per the universal Importance Scale but CONTEXTUAL to this event only (central 80-100, key 60-80, supporting 40-60, witness 10-30).",
         "setpieces_placeholder": "A mapping of element names to their significance IN THIS EVENT: which locations, objects, or resources were materially present. An element belongs here when the scene would read differently without it, not merely because it is in the room.",
         "learned_placeholder": "Knowledge item slugs established, reinforced, challenged, or debunked by this event, mapped to the event's role in their lifecycle. Role values: 'established' (first introduced here), 'reinforced' (confirmed or strengthened), 'challenged' (called into question), 'debunked' (revealed to be false here). Only include items this event directly affected."
+      },
+      "triggers": {
+        "on_new_scene": [
+          "query_branch_for_changes"
+        ]
       }
     },
     "StoryEvents": {
@@ -1219,7 +1252,13 @@
       },
       "defaults": {
         "conditions_placeholder": "Imposed effects on the element, keyed by a short slug (afflictions and boons alike). Empty if none.",
-        "durability_placeholder": "The element's current durability (attributes hold the max)."
+        "durability_placeholder": "The element's current durability as 'current/max' (e.g., '45/50'; attributes hold the max). At full durability use the max (e.g., '50/50') — never 'full'.",
+        "update_prompt_template": "Based on the latest exchange, update the current state of this element below.\n\nRelevant Schema:\n#!/definitions/{{ schema_class }}\n{% if enum_constraints %}\nENUM CONSTRAINTS — values MUST be exactly one of the listed options:\n{% for path, options in enum_constraints %}\n  {{ path }}: {{ options | join(' | ') }}\n{% endfor %}\n{% endif %}\n\nExample JSON structure (the structure you are modifying — output the updated object in this shape):\n```json\n{{ example_json }}\n```\n\nRules:\n- durability: current durability as 'current/max' (e.g., '45/50'; attributes hold the max). At full durability use the max (e.g., '50/50') — never 'full'.\n- conditions: imposed effects keyed by a short slug (afflictions and boons alike). Create one only when an effect is actually imposed on the element by something; when an effect resolves, delete the entry (set the key's value to null).\n\nRespond with the complete updated JSON object (include every field, even empty ones).\nIf nothing changed this exchange, respond with exactly: UNCHANGED\n\nThis is a MEMORY-MANAGEMENT TASK, not a story continuation. Do NOT write fiction. Re-read the instruction above and complete ONLY that instruction.\n\nCurrent state:\n```json\n{{ value | tojsonc }}\n```"
+      },
+      "triggers": {
+        "always": [
+          "perform_update"
+        ]
       }
     },
     "Element": {
@@ -1347,6 +1386,7 @@
         "list_template": "element_list",
         "importance_detail_threshold": 50,
         "select_entries_to_update_prompt_template": "Based on the latest exchange(s), which existing entries in this section/category plausibly need any update (new or changed relationships, traits, descriptions, events, importance, or status)?\n\nName every entry that MIGHT have changed or been involved in the latest exchange(s). Err on the side of naming: naming an entry that turns out to be unchanged is harmless (its own update call will report no changes); omitting an entry leaves it stale. If a name contains a dot, wrap it in square brackets (e.g., '[Mrs. Patterson]').\n\nRespond with ONLY a JSON array of entry names, e.g.:\n[\"Evelyn\", \"Prudence\", \"[Mrs. Arbuthnot]\"]\n\nAn empty array means none of these entries need updating.\n\nEntries marked \"(in current scene)\" are physically present in the current scene — prefer them when in doubt, but the marker is a hint, not a mandate: still use your own judgment about what actually changed.\n\nHere is the current list of existing entries:\n{{ branch_list }}\n\nSection to review: '{{ branch_name }}'\n\nThis is a MEMORY-MANAGEMENT TASK, not a story continuation. Do NOT write fiction. Re-read the instruction at the top of this prompt and complete ONLY that instruction.\nRespond ONLY with the requested JSON array of entry names, or exactly NO.\n",
+        "current_state_select_prompt_template": "Based on the latest exchange(s), which existing entries plausibly need their current state updated (HP, stamina, durability, or conditions — injury, exhaustion, healing, poison, or a condition gained or cleared)?\n\nName every entry whose physical condition might have changed in the latest exchange(s). Err on the side of naming: naming an entry that turns out to be unchanged is harmless (its own update call will report no changes); omitting an entry leaves it stale. If a name contains a dot, wrap it in square brackets (e.g., '[Mrs. Patterson]').\n\nRespond with ONLY a JSON array of entry names, e.g.:\n[\"Evelyn\", \"Prudence\", \"[Mrs. Arbuthnot]\"]\n\nAn empty array means none of these entries need updating.\n\nEntries marked \"(in current scene)\" are physically present in the current scene — prefer them when in doubt, but the marker is a hint, not a mandate: still use your own judgment about what actually changed.\n\nHere is the current list of existing entries:\n{{ branch_list }}\n\nSection to review: '{{ branch_name }}'\n\nThis is a MEMORY-MANAGEMENT TASK, not a story continuation. Do NOT write fiction. Re-read the instruction at the top of this prompt and complete ONLY that instruction.\nRespond ONLY with the requested JSON array of entry names.",
         "select_entries_min_size": 4,
         "identity_fields": [
           "description"
@@ -1357,6 +1397,13 @@
           "add_new",
           "perform_gate_check",
           "select_entries_to_update"
+        ],
+        "on_existing_scene": [
+          {
+            "action": "select_entries_to_update",
+            "prompt_template": "current_state_select_prompt_template",
+            "min_size": 2
+          }
         ]
       }
     },

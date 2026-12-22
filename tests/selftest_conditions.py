@@ -91,16 +91,16 @@ def render(subject, entry):
         data={"entries": {"K": entry}}, path=subject, _last_seen={}, _stale_entities=[])
 
 
-out = render("characters", {"current_state": {"hp": "45/50", "mana": "3/10", "conditions": cond}})
+out = render("characters", {"current_state": {"hp": "45/50", "stamina": "3/10", "conditions": cond}})
 chk("status block renders", "### Current Status" in out, out[:120])
-chk("hp and mana render", "HP 45/50" in out and "Mana 3/10" in out, out[:160])
+chk("hp and stamina render", "HP 45/50" in out and "Stamina 3/10" in out, out[:160])
 chk("every condition key renders", "blind-when-lying" in out and "emberroot-gift" in out, out[:200])
 chk("no unsubstituted jinja leaked", "{%" not in out and "{{" not in out)
 
 chk("conditions alone still open the block",
-    "blind-when-lying" in render("characters", {"current_state": {"hp": "", "mana": "", "conditions": cond}}))
+    "blind-when-lying" in render("characters", {"current_state": {"hp": "", "stamina": "", "conditions": cond}}))
 chk("empty conditions render nothing",
-    "Current Status" not in render("characters", {"current_state": {"hp": "", "mana": "", "conditions": {}}}))
+    "Current Status" not in render("characters", {"current_state": {"hp": "", "stamina": "", "conditions": {}}}))
 chk("a character with no current_state renders nothing",
     "Current Status" not in render("characters", {}))
 chk("durability renders on an element",
