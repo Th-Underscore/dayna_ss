@@ -22,6 +22,9 @@ def strip_json_response(output: str) -> str:
     return output
 
 
+_THINK_OPEN = re.compile(r"<(?P<name>(?:[A-Za-z0-9_-]+:)?think(?:ing)?)(?:\s[^<>]*)?>", re.IGNORECASE)
+_THINK_CLOSE = re.compile(r"</\s*(?P<name>(?:[A-Za-z0-9_-]+:)?think(?:ing)?)\s*>", re.IGNORECASE)
+
 # A model occasionally emits its analysis inside a <details> block instead of using its native reasoning channel
 _DETAILS_THINKING = re.compile(
     r"<details\s*>\s*(?:<type\s*>\s*thinking\s*</type\s*>\s*)?<content\s*>.*?</content\s*>\s*</details\s*>",
@@ -31,29 +34,27 @@ _DETAILS_THINKING = re.compile(
 
 def strip_thinking(output: str) -> str:
     """
-    Exclude the "\\<think> ... \\</think>" tags and their content from a response.
-    If \\<think> is present but \\</think> is not, returns an empty string.
-    If \\</think> is present but \\<think> is not, returns everything after the first \\</think>.
+    Exclude the reasoning-tag block and its content from a response.
+    If the opening tag is present but the closing tag is not, returns an empty string.
+    If the closing tag is present but the opening tag is not, returns everything after the first closing tag.
 
-    Compatible with Seed-OSS <seed:think> tags.
+    Compatible with the Seed-OSS prefixed form and the '<think' + 'ing' variant (matched by name,
+    not by a greedy suffix: the tag name is read from the opening tag and the matching close tag is
+    the same name).
     """
     output = _DETAILS_THINKING.sub("", output)
-    # <think> = 1, seed: = 2, </think> = 3
-    open_tag, tag_prefix, close_tag = "", "", ""
-    start = re.search(r"<((?:.+?:)?)think>", output, flags=(re.MULTILINE + re.DOTALL))
+    start = _THINK_OPEN.search(output)
     if start:
-        open_tag = start.group(0)
-        tag_prefix = start.group(1)
-    tag_prefix = tag_prefix or r"(?:.+?:)?"
-    end = re.search(rf"<\/{tag_prefix}think>", output, flags=(re.MULTILINE + re.DOTALL))
+        after = output[start.end():]
+        end = (re.search(rf"</\s*{re.escape(start.group('name'))}\s*>", after, flags=re.IGNORECASE)
+               or _THINK_CLOSE.search(after))
+        if not end:
+            return ""
+        return after[end.end():].lstrip()
+    end = _THINK_CLOSE.search(output)
     if end:
-        close_tag = end.group(0)
-    if not start and not end:
-        return output
-    if open_tag and not close_tag:
-        return ""
-    cleaned_output = output[end.end(0) :] if close_tag else output
-    return cleaned_output.lstrip()
+        return output[end.end():].lstrip()
+    return output
 
 
 def strip_response(output: str) -> str:

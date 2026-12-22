@@ -14,6 +14,7 @@ from utils.text_parsing import strip_thinking, strip_response  # noqa: E402
 
 OT, CT = "<" + "think>", "</" + "think>"
 SEED_OT, SEED_CT = "<" + "seed:think>", "</" + "seed:think>"
+ING_OT, ING_CT = "<" + "think" + "ing>", "</" + "think" + "ing>"
 D_OT, D_CT = "<" + "details>", "</" + "details>"
 TY = "<" + "type>thinking</" + "type>"
 CN_O, CN_C = "<" + "content>", "</" + "content>"
@@ -74,6 +75,27 @@ check("native close-only returns what follows the close",
 
 check("the Seed-OSS tag form still strips",
       strip_thinking(SEED_OT + "plan" + SEED_CT + "\n\nWe hold.") == "We hold.")
+
+# The `think`-with-`ing` tag name is what leaked into a live reply: it must strip by NAME, and an
+# unterminated one must return empty (not the whole tagged text).
+check("the -ing tag-name form strips",
+      strip_thinking(ING_OT + "plan" + ING_CT + "\n\nWe hold.") == "We hold.")
+
+check("an unterminated -ing tag returns empty",
+      strip_thinking(ING_OT + "plan") == "")
+
+check("close-only -ing form returns what follows the close",
+      strip_thinking("stray" + ING_CT + "\n\nWe hold.") == "We hold.")
+
+LEAKED_REPLY = (
+    ING_OT + "\nLet me analyze the current situation. Key details:\n"
+    "- my fingertips are on the basalt\n- his palm is in the groove\n"
+    "I need to: react, add concrete action, ~100 words\n" + ING_CT
+    + "\nGale's excuse lands flat because everyone can feel the stone under their hands."
+)
+check("a turn-011-shaped reply returns only the prose",
+      strip_thinking(LEAKED_REPLY) == "Gale's excuse lands flat because everyone can feel the stone under their hands.",
+      repr(strip_thinking(LEAKED_REPLY)[:60]))
 
 check("the wrapper and a native tag in one reply both go",
       strip_thinking(D_OT + "\n" + TY + "\n" + CN_O + "a" + CN_C + "\n" + D_CT + "\n\n" + OT + "b" + CT + "\n\nWe hold.") == "We hold.")
