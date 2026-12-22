@@ -1583,7 +1583,8 @@
       },
       "order": 4,
       "retrieval": {
-        "cap": 8
+        "cap": 8,
+        "scene_bucket": "scenes"
       }
     },
     "general_info": {

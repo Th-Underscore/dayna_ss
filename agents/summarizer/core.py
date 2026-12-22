@@ -965,7 +965,7 @@ class Summarizer:
                 if self.last and self.last.context and getattr(self.last.context[0], "events_full", None)
                 else (self.last.context[0].subjects.get(SUBJECTS.archive_key(), {}) if self.last and self.last.context else {})
             )
-            has_archived_scenes = bool(events_data.get("scenes", {}))
+            has_archived_scenes = bool(events_data.get(SUBJECTS.scene_bucket(), {}))
 
             all_subjects_data, missing_schemas = self._load_all_subjects_data(last_history_path, history)
 

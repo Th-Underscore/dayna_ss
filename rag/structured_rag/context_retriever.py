@@ -104,8 +104,6 @@ class RetrievalContext:
     subjects: dict[str, dict] = field(default_factory=dict)
     messages: list[str] = field(default_factory=list)
     messages_metadata: list[dict] = field(default_factory=list)
-    character_status: dict[str, dict] = field(default_factory=dict)
-    character_milestones: dict[str, list[dict]] = field(default_factory=dict)
     relevant_entities: dict[str, dict[str, float]] = field(default_factory=dict)
     # Strict current-scene cast (who is actually present), keyed by subject name.
     # Distinct from relevant_entities (scene cast + graph extras): the select-filter
@@ -817,14 +815,6 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
             self._assemble_subjects(
                 result, context_to_search, current_scene, scene_entities, unified_result,
             )
-            _char_desc = SUBJECTS.get(SUBJECTS.key_for_struct('Character') or "")
-            _char_names = list(scene_entities.get(_char_desc.key, [])) if _char_desc else []
-            result.character_status, result.character_milestones = self._get_all_relevant_status_and_milestones(
-                _char_names, self.subject(SUBJECTS.key_for_struct('Group')), self.subject(SUBJECTS.key_for_struct('Character')), self.subject(SUBJECTS.archive_key()), current_scene
-            )
-            log.info(f"{_DEBUG}character_status retrieved: {type(result.character_status)}, count: {len(result.character_status) if result.character_status else 0}{_RESET}")
-            log.info(f"{_DEBUG}character_milestones retrieved: {type(result.character_milestones)}, count: {len(result.character_milestones) if result.character_milestones else 0}{_RESET}")
-
             result.messages, result.messages_metadata = self._collect_messages(
                 context_to_search, last_x_messages, current_scene, current_context
             )

@@ -199,44 +199,6 @@ class EntityGraphQueryMixin:
                 events.add(event_name)
         return list(events)
 
-    def get_character_milestones(
-        self,
-        character_name: str,
-        importance_threshold: int = 0,
-        current_scene: int | None = None
-    ) -> list[dict]:
-        """
-        Get milestones for a character filtered by importance and/or scene.
-
-        Args:
-            character_name: Name of the character
-            importance_threshold: Minimum importance score (0-100)
-            current_scene: Optional scene number to filter by
-
-        Returns:
-            List of milestone dicts with name, importance, scenes
-        """
-        character_id = f"character:{character_name}"
-        milestones = []
-
-        for r in self.relationships:
-            if r.source_id == character_id and r.field_name == "milestones":
-                if r.importance < importance_threshold:
-                    continue
-                if current_scene is not None and r.scenes:
-                    if current_scene not in r.scenes:
-                        continue
-                target_name = r.target_id.split(":", 1)[1] if ":" in r.target_id else r.target_id
-                milestones.append({
-                    "title": target_name,
-                    "importance": r.importance,
-                    "importance_reason": r.importance_reason,
-                    "faction": r.faction,
-                    "scenes": r.scenes
-                })
-
-        return milestones
-
     def get_relevant_events(
         self,
         character_names: list[str],

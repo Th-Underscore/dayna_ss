@@ -142,7 +142,7 @@ def compute_last_seen(events: dict, current_scene: dict, tail: int = 3) -> dict:
 
     present_scenes: dict[str, list[str]] = {}
     scene_numbers: dict[str, int] = {}
-    scenes = events.get("scenes")
+    scenes = events.get(SUBJECTS.scene_bucket())
     if isinstance(scenes, dict):
         for position, key in enumerate(sorted_event_keys(scenes), start=1):
             entry = scenes[key]
@@ -181,8 +181,9 @@ def compute_last_seen(events: dict, current_scene: dict, tail: int = 3) -> dict:
         return found
 
     known: dict[str, tuple[str, str, int]] = {}
-    for container_name in ("scenes", "offscreen"):
-        container = events.get(container_name)
+    for container_name, container in events.items():
+        if container_name.startswith("_") or container_name == "entries":
+            continue
         if not isinstance(container, dict):
             continue
         for key in sorted_event_keys(container):
@@ -516,7 +517,7 @@ class ContextEngine:
                 scene_names = getattr(
                     getattr(retrieval_context, "events_full", None) or retrieval_context.subjects.get(SUBJECTS.archive_key(), {}),
                     "get", lambda k, d={}: d.get(k, "Unknown"),
-                )("scenes", {})
+                )(SUBJECTS.scene_bucket(), {})
                 scene_name_map = {name.lower(): name for name in scene_names.keys()} if isinstance(scene_names, dict) else {}
                 # Speaker labels for the numbered message lines (even = name1,
                 # odd = name2), same mapping as the history and summaries blocks.
@@ -693,7 +694,7 @@ class ContextEngine:
         # FALLBACK for runs whose template yields nothing (previously BOTH rendered,
         # duplicating the full synopsis + premise meta twice per prompt).
         has_archived_scenes = bool(
-            (getattr(retrieval_context, "events_full", None) or retrieval_context.subjects.get(SUBJECTS.archive_key(), {})).get("scenes", {})
+            (getattr(retrieval_context, "events_full", None) or retrieval_context.subjects.get(SUBJECTS.archive_key(), {})).get(SUBJECTS.scene_bucket(), {})
         )
         gi_fallback_render = ""
         if has_archived_scenes:
@@ -770,7 +771,7 @@ class ContextEngine:
         _demote_window = int(self.config.get("demote_after_scenes", 6) or 6)
         _events_for_stale = getattr(retrieval_context, "events_full", None) or retrieval_context.subjects.get(SUBJECTS.archive_key(), {})
         stale_entities = compute_stale_entities(
-            (_events_for_stale or {}).get("scenes", {}),
+            (_events_for_stale or {}).get(SUBJECTS.scene_bucket(), {}),
             (retrieval_context.current_scene or {}).get("now", {}).get("who", {}),
             window=_demote_window,
         )
@@ -1123,7 +1124,7 @@ class ContextEngine:
         bounds: list[int] = []
         try:
             ev = getattr(retrieval_ctx, "events_full", None) or getattr(retrieval_ctx, "events", None) or {}
-            scenes = (ev or {}).get("scenes", {})
+            scenes = (ev or {}).get(SUBJECTS.scene_bucket(), {})
             if isinstance(scenes, dict):
                 for s in scenes.values():
                     if not isinstance(s, dict):

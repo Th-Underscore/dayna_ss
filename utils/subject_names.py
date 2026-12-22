@@ -64,6 +64,12 @@ class SubjectDescriptor:
         return threshold if isinstance(threshold, int) else 75
 
     @property
+    def scene_bucket(self) -> str | None:
+        """Archive bucket holding scene records (declared `retrieval.scene_bucket`)."""
+        bucket = self.retrieval.get("scene_bucket")
+        return str(bucket) if isinstance(bucket, str) and bucket else None
+
+    @property
     def enrich_fields(self) -> tuple[str, ...]:
         """Relationship fields to enrich from the graph: declared `enrich`, else
         every field the entry struct declares in its relationship_format."""
@@ -296,6 +302,11 @@ class SubjectRegistry:
     def archive_key(self) -> str:
         descriptor = self.archive()
         return descriptor.key if descriptor else "events"
+
+    def scene_bucket(self) -> str:
+        descriptor = self.archive()
+        bucket = descriptor.scene_bucket if descriptor else None
+        return bucket or "scenes"
 
     def cast_subjects(self) -> list[SubjectDescriptor]:
         return [d for d in self._descriptors.values() if d.cast]

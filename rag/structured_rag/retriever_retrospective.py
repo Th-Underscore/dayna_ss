@@ -96,8 +96,6 @@ class RetrievalContext:
     subjects: dict[str, dict] = field(default_factory=dict)
     messages: list[str] = field(default_factory=list)
     messages_metadata: list[dict] = field(default_factory=list)
-    character_status: dict[str, dict] = field(default_factory=dict)
-    character_milestones: dict[str, list[dict]] = field(default_factory=dict)
     relevant_entities: dict[str, dict[str, float]] = field(default_factory=dict)
     # Strict current-scene cast (who is actually present), keyed by subject name.
     # Distinct from relevant_entities (scene cast + graph extras): the select-filter
