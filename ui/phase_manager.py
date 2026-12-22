@@ -8,23 +8,40 @@ logger = logging.getLogger(__name__)
 from .update_queue import get_update_queue
 
 
-# Phase definitions with weights for progress calculation
-DEFAULT_PHASES = [
+# Engine phases that bracket the subject phases in the progress queue
+LEAD_PHASES = [
     {"id": "instr_prompt", "name": "Instruction Generation", "weight": 1},
     {"id": "context", "name": "Context Preparation", "weight": 1},
     {"id": "scene_detection", "name": "Scene Transition Detection", "weight": 1},
-    {"id": "current_scene", "name": "CurrentScene", "weight": 1},
-    {"id": "general_info", "name": "GeneralInfo", "weight": 1},
-    {"id": "characters", "name": "Characters", "weight": 2},
-    {"id": "groups", "name": "Groups", "weight": 1},
-    {"id": "elements", "name": "Elements", "weight": 1},
-    {"id": "events", "name": "Events", "weight": 2},
-    {"id": "arcs", "name": "Arcs", "weight": 2},
+]
+TRAIL_PHASES = [
     {"id": "chapter_check", "name": "Chapter Boundary Check", "weight": 1},
     {"id": "arc_check", "name": "Arc Boundary Check", "weight": 1},
     {"id": "message_summary", "name": "Message Summarization", "weight": 1},
     {"id": "chunking", "name": "Message Chunking", "weight": 1},
 ]
+FIXED_PHASES = LEAD_PHASES + TRAIL_PHASES
+
+
+def subject_phases() -> list[dict]:
+    """Subject phases derived from the schema registry's `phase` trait."""
+    from ..utils.subject_names import SUBJECTS
+
+    phases = []
+    for desc in SUBJECTS.all():
+        trait = desc.trait("phase")
+        if not isinstance(trait, dict):
+            continue
+        phases.append({
+            "id": desc.key,
+            "name": trait.get("name", desc.struct),
+            "weight": trait.get("weight", 2),
+        })
+    return phases
+
+
+def default_phases() -> list[dict]:
+    return LEAD_PHASES + subject_phases() + TRAIL_PHASES
 
 # Action titles for step display
 ACTION_TITLES = {
@@ -126,7 +143,7 @@ class PhaseManager:
         Resets internal phase/step state, clears completed phase tracking, resets weights and timestamps, and records the session start time. Builds the session phase list from, in order of precedence:
         - the provided `phases` list if present;
         - otherwise a generated list based on `subject_names` (includes fixed `init` and `context` phases, one phase per subject with weight 2, and fixed boundary/chunking phases);
-        - otherwise the module `DEFAULT_PHASES`.
+        - otherwise the engine phases around the registry subject phases.
 
         Each phase is normalized to a dict with keys `id`, `name`, and `weight`; per-phase step lists and a phase lookup are created and the total weight is computed. Finally, publishes a `session_start` event containing a synthetic session phase (`Summarization`), a pending queue snapshot for all phases, and the initial progress payload.
 
@@ -165,7 +182,7 @@ class PhaseManager:
                 {"id": "chunking", "name": "Message Chunking", "weight": 1},
             ])
         else:
-            base_phases = list(DEFAULT_PHASES)
+            base_phases = default_phases()
 
         for p in base_phases:
             phase = {"id": p["id"], "name": p["name"], "weight": p.get("weight", 1)}

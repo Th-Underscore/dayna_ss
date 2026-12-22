@@ -64,6 +64,11 @@ class SubjectDescriptor:
         return threshold if isinstance(threshold, int) else 75
 
     @property
+    def seed(self) -> bool:
+        """Whether entries of this subject seed graph traversal (declared `retrieval.seed`)."""
+        return bool(self.retrieval.get("seed", True))
+
+    @property
     def scene_bucket(self) -> str | None:
         """Archive bucket holding scene records (declared `retrieval.scene_bucket`)."""
         bucket = self.retrieval.get("scene_bucket")

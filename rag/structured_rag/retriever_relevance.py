@@ -538,26 +538,11 @@ class RetrieverRelevanceMixin:
             decay_config = DecayConfig()
 
         field_map = self.entity_graph.get_schema_relationship_map()
-        if not field_map:
-            field_map = {
-                "character": {
-                    "relationships": [{"target_type": "character", "direction": "both"}],
-                    "group_status": [{"target_type": "group", "direction": "outgoing"}],
-                    "milestones": [{"target_type": "event", "direction": "outgoing"}],
-                },
-                "group": {
-                    "characters": [{"target_type": "character", "direction": "outgoing"}],
-                    "relationships": [{"target_type": "group", "direction": "both"}],
-                },
-                "element": {
-                    "relationships": [{"target_type": "character", "direction": "both"}],
-                    "events": [{"target_type": "event", "direction": "outgoing"}],
-                },
-            }
 
+        seed_types = {desc.entity_type.lower() for desc in SUBJECTS.graph_subjects() if desc.seed}
         graph_initial: dict[str, set[str]] = {}
         for etype, names in initial_entities.items():
-            if etype.lower() in ("character", "group", "event"):
+            if etype.lower() in seed_types:
                 graph_initial[etype.lower()] = names
 
         initial_scene_entities: set[str] = set()

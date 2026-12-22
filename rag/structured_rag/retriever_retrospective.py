@@ -211,12 +211,16 @@ class RetrieverRetrospectiveMixin:
         data itself, so new buckets need no code change here."""
         units: list[tuple[str, int, int, dict]] = []
         containers = []
-        if isinstance(self.subject(SUBJECTS.archive_key()), dict):
-            containers.extend(v for v in self.subject(SUBJECTS.archive_key()).values() if isinstance(v, dict))
-        _arcs_data = self.subject(SUBJECTS.key_for_struct('Arc'))
-        arcs = _arcs_data.get("entries", _arcs_data) if isinstance(_arcs_data, dict) else None
-        if isinstance(arcs, dict):
-            containers.append(arcs)
+        for desc in SUBJECTS.all():
+            data = self.subject(desc.key)
+            if not isinstance(data, dict):
+                continue
+            if desc.shape == "entries":
+                entries = data.get("entries", data)
+                if isinstance(entries, dict):
+                    containers.append(entries)
+            else:
+                containers.extend(v for v in data.values() if isinstance(v, dict))
         for bucket in containers:
             for name, entry in bucket.items():
                 if str(name).startswith("_") or not isinstance(entry, dict):
@@ -295,7 +299,7 @@ class RetrieverRetrospectiveMixin:
 
     def _r10_anchor_seeds(self, context: str) -> dict[str, set[str]] | None:
         """Names recovered by reading the message ranges of archival units the
-        query anchors to. Returns {'characters': {...}, 'elements': {...}} or
+        query anchors to. Returns {subject_key: {...}} for the cast subjects or
         None when the gate (>= _R10_MIN_UNITS resolved units) does not open."""
         if self.chunker is None:
             return None
@@ -317,7 +321,7 @@ class RetrieverRetrospectiveMixin:
                     hits.append((name, s, e))
             # Only units that ENDED before the current scene began: the current
             # scene's own text is already in context, so re-reading it is pure cost.
-            cs = getattr(self, "current_scene", None) or {}
+            cs = self.subject(SUBJECTS.scene_key())
             cs_start = self._r10_node_idx((cs.get("start") or {}).get("_message_node"))
             if cs_start is not None:
                 hits = [h for h in hits if max(h[1], h[2]) < cs_start]
@@ -342,22 +346,24 @@ class RetrieverRetrospectiveMixin:
             if not text_parts:
                 return None
             text = "\n".join(text_parts)
-            found: dict[str, set[str]] = {"characters": set(), "elements": set()}
-            for subj in ("Character", "Element"):
+            found: dict[str, set[str]] = {desc.key: set() for desc in SUBJECTS.cast_subjects()}
+            for desc in SUBJECTS.cast_subjects():
+                struct = desc.entry or desc.struct
                 names = self._extract_entity_names(
-                    self._entity_patterns.get(subj, {}),
-                    self._entity_alias_maps.get(subj, {}),
+                    self._entity_patterns.get(struct, {}),
+                    self._entity_alias_maps.get(struct, {}),
                     text,
                 )
                 if names:
-                    found["characters" if subj == "Character" else "elements"].update(names)
-            for subj, already in (("Character", found["characters"]), ("Element", found["elements"])):
+                    found[desc.key].update(names)
+            for desc in SUBJECTS.cast_subjects():
+                already = found[desc.key]
                 pool = list(self._get_entries(
-                    self.subject(SUBJECTS.key_for_struct('Character')) if subj == "Character" else self.subject(SUBJECTS.key_for_struct('Element')), subj
+                    self.subject(desc.key), desc.entry or desc.struct
                 ).keys())
                 extra = self._semantic_entity_fallback(text, already, pool)
                 if extra:
-                    found["characters" if subj == "Character" else "elements"].update(extra)
+                    found[desc.key].update(extra)
             found = {k: v for k, v in found.items() if v}
             if not found:
                 return None

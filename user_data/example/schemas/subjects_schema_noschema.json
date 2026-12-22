@@ -1559,7 +1559,8 @@
       "order": 3,
       "retrieval": {
         "importance_threshold": 75,
-        "cap": 25
+        "cap": 25,
+        "seed": false
       }
     },
     "current_scene": {
