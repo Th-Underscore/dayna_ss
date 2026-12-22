@@ -443,6 +443,22 @@ def main():
     check("an empty reply is flagged", S._reply_flags("", "u", "") == ["empty"])
     check("a non-empty reply carries no empty flag", "empty" not in S._reply_flags("hello there", "u", ""))
 
+    # ---- plan note ids: bare integers normalise to the ledger's nNN ids ----
+    _plan = S.parse_plan(json.dumps({"intent": "x", "beats": [
+        {"turn": 0, "action": "a", "note_ids": [1, 11]},
+        {"turn": 2, "action": "b", "note_ids": ["n8", "12"]},
+    ]}), {})
+    check("plan note ids normalise to nNN",
+          [b["note_ids"] for b in _plan["beats"]] == [["n01", "n11"], ["n08", "n12"]],
+          str([b["note_ids"] for b in _plan["beats"]]))
+    _vd = object.__new__(S.SoakRun)
+    _vd.plan = _plan
+    try:
+        _vd._plan_view()
+        check("_plan_view joins note ids", True)
+    except TypeError as e:
+        check("_plan_view joins note ids", False, str(e))
+
     # ---- reply call honours dss_config's custom_reply_parameters; DSS calls do not ----
     _lm = S.LocalModel("http://127.0.0.1:1/v1", "k", "m", top_p=0.95, top_k=20)
     _cap = {}

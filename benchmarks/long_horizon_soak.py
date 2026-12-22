@@ -2919,6 +2919,26 @@ def _repair_truncated_json(raw: str) -> str:
     return text
 
 
+def _norm_note_ids(raw: Any) -> list[str]:
+    """Plan note ids spelled as the ledger spells them ('n01'); the planner
+    sometimes emits bare integers instead of ids."""
+    out: list[str] = []
+    for n in (raw if isinstance(raw, list) else []):
+        if isinstance(n, bool):
+            continue
+        if isinstance(n, int):
+            out.append(f"n{n:02d}")
+        elif isinstance(n, str) and n.strip():
+            s = n.strip()
+            if s.isdigit():
+                out.append(f"n{int(s):02d}")
+            elif s[0] in "nN" and s[1:].isdigit():
+                out.append(f"n{int(s[1:]):02d}")
+            else:
+                out.append(s)
+    return out
+
+
 def parse_plan(raw: str, prev_plan: dict) -> dict:
     """Parse the replan response into a validated plan; fall back to prev on error."""
     if not raw:
@@ -2946,7 +2966,7 @@ def parse_plan(raw: str, prev_plan: dict) -> dict:
                 clean.append({
                     "turn": int(b.get("turn", 0)),
                     "action": str(b.get("action", "")),
-                    "note_ids": b.get("note_ids", []) if isinstance(b.get("note_ids"), list) else [],
+                    "note_ids": _norm_note_ids(b.get("note_ids")),
                     "recalled": str(b.get("recalled", "")),
                 })
         obj["beats"] = clean
@@ -4089,7 +4109,7 @@ class SoakRun:
         if self.plan.get("intent"):
             lines.append(f"Near-future intent: {self.plan['intent']}")
         for b in self.plan.get("beats", [])[:6]:
-            note = f" [notes: {', '.join(b['note_ids'])}]" if b.get("note_ids") else ""
+            note = f" [notes: {', '.join(str(n) for n in b['note_ids'])}]" if b.get("note_ids") else ""
             lines.append(f"- +{b.get('turn', 0)}: {b.get('action', '')}{note}")
         if self.plan.get("style_reminder"):
             lines.append(f"Style reminder: {self.plan['style_reminder']}")
