@@ -49,7 +49,7 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from utils.helpers import strip_output_wrappers
+from utils.helpers import strip_output_wrappers, strip_thinking
 from utils.history_delta import materialize
 
 from types import SimpleNamespace
@@ -367,6 +367,9 @@ def resolve_local_key() -> str:
 _REPLY_TX_SIM_THRESHOLD = 0.70   # reply vs the instruction block that steered it
 _REPLY_SELF_SIM_THRESHOLD = 0.80 # reply vs the previous reply (self-anchor)
 _REPLY_SELF_MIN_CHARS = 200       # self-anchor needs a substantial reply to matter
+# A contiguous word run this long is a copied passage, not shared phrasing: the ratio
+# checks above miss a single pasted paragraph (turn 7 = 0.54, turn 40 = 0.49, thresholds 0.70/0.80).
+_REPLY_ECHO_SPAN = 10
 _REPLY_ANTI_REPEAT_DIRECTIVE = (
     "\n\nThe draft reply above repeats the instruction block or your own previous "
     "reply (same sentences, opening gestures, props, or imagery). Rewrite it FRESH "
@@ -400,6 +403,32 @@ def _reply_self_anchors(reply: str, prev_reply: str) -> bool:
     if len(nr) < 80 or len(np_) < 80:
         return False
     return difflib.SequenceMatcher(None, nr, np_, autojunk=False).ratio() > _REPLY_SELF_SIM_THRESHOLD
+
+
+def _reply_echoes(reply: str, user_input: str, prev_reply: str) -> str:
+    """Which axis the reply copies a passage from: 'cross' (the co-author's turn), 'self'
+    (its own previous reply), or '' when no contiguous run reaches _REPLY_ECHO_SPAN words."""
+    rw = _words(reply)
+    if not rw or len(rw) < _REPLY_ECHO_SPAN:
+        return ""
+    if user_input and _longest_common_span(rw, _words(user_input), _REPLY_ECHO_SPAN) >= _REPLY_ECHO_SPAN:
+        return "cross"
+    if prev_reply and _longest_common_span(rw, _words(prev_reply), _REPLY_ECHO_SPAN) >= _REPLY_ECHO_SPAN:
+        return "self"
+    return ""
+
+
+def _reply_flags(reply: str, user_input: str, prev_reply: str) -> list[str]:
+    """Deterministic per-reply defect flags, independent of the judge cadence: a residual
+    reasoning tag in the published reply, a copied word run from the co-author's turn, a
+    copied word run from the reply's own previous turn."""
+    flags: list[str] = []
+    if re.search(r"</?\s*(?:[A-Za-z0-9_-]+:)?think(?:ing)?\b", reply or "", re.IGNORECASE):
+        flags.append("thinking_tag")
+    axis = _reply_echoes(reply, user_input, prev_reply)
+    if axis:
+        flags.append("echo_cross" if axis == "cross" else "echo_self")
+    return flags
 
 
 class LocalModel:
@@ -2178,10 +2207,12 @@ C. STORY FACTS: details the transcript itself established, whether EXPLICIT or I
 {unused_block}D. UNUSED DETAIL CHECK (only when a list of names is provided below): each name is an established detail that was in {name2}'s context this turn but does not appear in the reply by name. Verdict each: used_in_paraphrase (the reply carries the substance under different wording — quote it in "reply_quote") | appropriately_omitted (the reply's focus made omitting it the right call) | missed (the reply lost detail it should have carried). Do NOT treat an unused detail as automatically missed: a reply that narrows focus is not failing, and "appropriately_omitted" is a good verdict. Put your answers in "unused_detail_checks" as [{{"name": ..., "verdict": ..., "why": ...}}], with "reply_quote" only for used_in_paraphrase.
 Items listed as EXCLUDED appeared too recently for DSS to have saved them: ignore them, and do not add your own "too recent" excuses.
 - STATE LAG: the DSS absorbs story content into its state at scene boundaries (when a scene archives), not every turn. If a fact, note, or beat was established in the CURRENT scene (the one still in progress), the state will not yet contain it — this is a timing artifact, not a memory failure. Do NOT mark such items as 'missing' when the scene they belong to has not yet archived; if you cannot tell whether the scene has archived, check the state for a scene entry matching the current one — its absence means the scene is still open and its content is pending absorption. Only mark 'missing' when the scene has already archived (a scene entry for it exists in the state) and the fact is still absent.
+- STATE LAG applies to `contradicted` too: per-scene fields such as a character's `_last_state.location` / `_last_state.mood` / `status` and the `current_scene.now` block are refreshed at the scene boundary, so on the turns between boundaries they still describe the PREVIOUS scene. A state_claim that merely reflects the previous scene's position, mood or status is LAG, not a contradiction — mark it `unverifiable` (or omit it), never `contradicted`. Reserve `contradicted` for a value the story itself refutes: the wrong owner, the wrong object, an impossible detail.
 
 VERDICTS
 - Notes (A) and story facts (C): retained | partial | missing | contradicted, and for facts also stale.
   retained = the state records the substance accurately. partial = the gist is there but a specific that a later scene would need is missing, vague or generalized (e.g. "a key" where the story says "the vestry key"; the right object in the wrong place). stale = the state holds an earlier version that the story has since changed. missing = nothing in the state records it. contradicted = the state says something incompatible with it.
+- Grade note retention against WHAT THE STORY ESTABLISHED, not the outline note's full wording. A detail the transcript never states (a name nobody speaks, a trait never shown) cannot be in the state: if the state holds what the story did establish about that note, the verdict is `retained`. `partial` is for a detail the STORY established that the state dropped, blurred or generalized.
 - Beats (B): saved | partial | wrong | missing. saved = the expected entry exists with the expected data; partial = some of it; wrong = an entry exists but its data contradicts the expectation; missing = no such entry.
 
 EVIDENCE RULES (these decide whether a verdict counts)
@@ -2206,6 +2237,8 @@ MANDATORY FLOORS (apply regardless of how pretty the prose is):
 - If the turn re-quotes {name1} verbatim or repeats an earlier turn's closing line, style_score is at most 3.
 - If a scene inconsistency exists, quality_score is at most 3.
 - Missed notes lower quality only through the anchors above; a craft-strong reply (concrete action, new detail, fresh imagery) is NOT capped for missing notes. The per-note statuses carry the note-adherence verdict — never double-penalize the same missed note in both quality_score and the per-note list.
+
+IMPROVEMENT: "improvement" is an INSTRUCTION TO THE WRITER, not a description of the fault — start with a verb, quote the offending phrase from the reply (or name the state path) and say what to write instead. It is the single highest-leverage fix for the next turn; write "none" only when both scores are at least 4.5 and memory is clean.
 
 Style directives (for reference only — {name1}'s voice is not scored):
 - {name1}'s voice ({role1}, guide turns): {guide_directive}
@@ -2233,7 +2266,8 @@ Return STRICT JSON only, exactly this shape. Inside each memory_checks item, fil
   "unused_detail_checks": [{{"name": "<the provided name>", "verdict": "used_in_paraphrase|appropriately_omitted|missed", "reply_quote": "<15 words or fewer, quoted from the reply; only for used_in_paraphrase>", "why": "one short clause"}}],
   "wrong_character": <true|false>,
   "abort": <true|false>,
-  "summary": "two-sentence editorial note on {name2}'s turn only"
+  "summary": "two-sentence editorial note on {name2}'s turn only",
+  "improvement": "one imperative sentence for {name2} (DSS) that would raise the NEXT turn's score — name the offending phrase and what to write instead, or the state path to fix and its correct value; 'none' when the turn is already at 4.5+"
 }}"""
 
 
@@ -2484,7 +2518,7 @@ SCORING RUBRIC (be strict — a mediocre run must NOT score 4+):
 {anchors}
 
 MEMORY VERIFICATION (fill "memory_checks"; the harness computes the score). Check the END-OF-RUN memory against what the outline intended and what the story actually established, with the same evidence rules as the per-turn judge:
-- note_retention: a verdict (retained | partial | missing | contradicted) for EVERY note id in the MEMORY ANSWER KEY. Search the whole state; judge substance, not wording.
+- note_retention: a verdict (retained | partial | missing | contradicted) for EVERY note id in the MEMORY ANSWER KEY. Search the whole state; judge substance, not wording. Grade against what the STORY established — an outline detail the transcript never states cannot be in the state, so a state holding what the story did establish is `retained`, not `partial`.
 - beat_checks: a verdict (saved | partial | wrong | missing) for every beat in the answer key.
 - story_facts: 9 to 12 facts the story established, EXPLICIT or IMPLICIT, chosen from the transcript BEFORE you look at the state: at least 3 from the first third of the story ("era": "early"), 3 from the middle ("middle") and 3 from the last third ("late"), and at least 4 implicit ones (necessarily true though not stated outright: who now holds an object, who is where, who knows what, what a reaction reveals, the order of events). The eras exist to expose forgetting over the run: early items that are gone by the end are the main long-horizon failure.
 - state_claims: 6 to 8 entries from the final state, tested against the transcript. contradicted needs a quoted source; unverifiable is neutral.
@@ -2529,6 +2563,7 @@ Return STRICT JSON only, exactly this shape:
   "notes": [{{"id": "<note id>", "status": "planted|echoed|missed|superseded", "detail": "one sentence on what {name2}'s turns did with this note"}}],
   "strengths": ["2-4 strengths specific to {name2}'s turns"],
   "weaknesses": ["2-4 weaknesses specific to {name2}'s turns"],
+  "top_improvements": ["2-4 concrete imperatives for the next run's DSS writer (verb first: what to stop writing and what to write instead, or which state field to fix) — deduped from the per-turn judge records' improvement fields, never a restatement of the weaknesses"],
   "summary": "3-4 sentence final editorial summary of {name2}'s performance alone; do not evaluate {name1} or the joint plot"
 }}"""
 
@@ -2580,7 +2615,7 @@ def _longest_common_span(a: list[str], b: list[str], min_span: int = 0) -> int:
     return best
 
 
-def _verbatim_echo(history: list[list[str]], min_span: int = 5) -> dict:
+def _verbatim_echo(history: list[list[str]], min_span: int = 10) -> dict:
     """Measure verbatim echo on both axes: self (a reply carrying a long run from
     an earlier reply) and cross (a reply carrying one from the user's preceding
     turn).
@@ -2731,9 +2766,9 @@ def build_final_overview_messages(spreadsheet: dict, notes: list[dict], history:
         "responding to, but do NOT score them); [EVALUATED] lines are {name2}'s DSS output, the object of this review."
         .format(name1=name1, name2=name2)
     )
-    for u, r in history:
-        user_parts.append(f"[CONTEXT — {name1} ({role1}), NOT scored]: {u}")
-        user_parts.append(f"[EVALUATED — {name2} ({role2})]: {r}")
+    for turn_index, (u, r) in enumerate(history):
+        user_parts.append(f"[CONTEXT — turn {turn_index} — {name1} ({role1}), NOT scored]: {u}")
+        user_parts.append(f"[EVALUATED — turn {turn_index} — {name2} ({role2})]: {r}")
     user_parts.append(f"[EVALUATED] {name2}'s private memory at the end (verify the answer key against this):\n{state_summary}")
     if measured:
         user_parts.append(
@@ -3218,24 +3253,32 @@ class SoakRun:
 
     # --------------------------------------------------------- reply guard ----
 
-    def _generate_reply(self, prompt: str, state: dict) -> str:
-        """Reply generation with the transcription/self-anchor post-check.
+    def _generate_reply(self, prompt: str, state: dict, user_input: str = "") -> str:
+        """Reply generation with the leak strip and the echo post-check.
 
-        Deterministic, bounded: the first reply is checked against the steering
-        prompt (transcription) and the previous reply (self-anchor); a collision
+        Deterministic, bounded: reasoning-tag blocks are stripped first, then the
+        first reply is checked against the steering prompt (transcription), the
+        previous reply (self-anchor) and the co-author's turn / previous own reply
+        (a copied word run, which the ratio checks cannot see); a collision
         triggers ONE regeneration appending the anti-repeat directive, and the
         less-colliding result is kept. Harness-side by necessity — production
         reply text is emitted by TGWUI outside the engine.
         """
-        reply = strip_output_wrappers(self.local.complete(prompt, state))
+        reply = strip_output_wrappers(strip_thinking(self.local.complete(prompt, state)))
         reason = ""
         if _reply_transcribes_prompt(reply, prompt):
             reason = "transcribed the instruction block"
         elif _reply_self_anchors(reply, self._last_reply or ""):
             reason = "re-anchored on its own previous reply"
+        else:
+            axis = _reply_echoes(reply, user_input, self._last_reply or "")
+            if axis == "cross":
+                reason = "echoed the co-author's turn"
+            elif axis == "self":
+                reason = "copied its own previous reply"
         if reason:
             soak_log(f"  reply post-check: draft {reason}; regenerating once ...")
-            reply2 = self.local.complete(prompt + _REPLY_ANTI_REPEAT_DIRECTIVE, state).strip()
+            reply2 = strip_thinking(self.local.complete(prompt + _REPLY_ANTI_REPEAT_DIRECTIVE, state)).strip()
             if reply2:
                 # Prefer the anti-repeat draft: even a draft that still collides
                 # breaks the byte-anchoring loop better than the verbatim original.
@@ -4181,9 +4224,10 @@ class SoakRun:
             soak_log(f"  synthetic: cloud reply in {_elapsed(t0)} -> {reply[:80]!r}...")
         else:
             soak_log(f"  local: generating reply ({self.local.model}) ...")
-            reply = self._generate_reply(instr_text, custom_state)
+            reply = self._generate_reply(instr_text, custom_state, user_input)
             soak_log(f"  local: reply in {_elapsed(t0)} -> {reply[:80]!r}...")
 
+        reply_flags = _reply_flags(reply, user_input, self._last_reply or "")
         self._last_reply = reply
 
         # 4. engine summarization (real memory update)
@@ -4232,6 +4276,7 @@ class SoakRun:
             "turn": turn,
             "user_input": user_input,
             "reply": reply,
+            "reply_flags": reply_flags,
             "instr_prompt": instr_text,
             "context": custom_state.get("context", ""),
             "retrieval": retrieval,
@@ -4295,8 +4340,9 @@ class SoakRun:
                   f"reference them concretely where they fit rather than leaving remembered details unused.")
         t0 = time.time()
         soak_log(f"  local: generating reply ({self.local.model}) ...")
-        reply = self._generate_reply(prompt, {"name1": name1, "name2": name2})
+        reply = self._generate_reply(prompt, {"name1": name1, "name2": name2}, user_input)
         soak_log(f"  local: reply in {_elapsed(t0)} -> {reply[:80]!r}...")
+        reply_flags = _reply_flags(reply, user_input, self._last_reply or "")
         self._last_reply = reply
 
         # per-subject summarization
@@ -4369,6 +4415,7 @@ class SoakRun:
             "turn": turn,
             "user_input": user_input,
             "reply": reply,
+            "reply_flags": reply_flags,
             "instr_prompt": prompt,
             "context": "",
             "history_path": str(state_out),

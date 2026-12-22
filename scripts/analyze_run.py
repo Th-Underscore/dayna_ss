@@ -465,6 +465,38 @@ def write_prose_section(L, run_dir: Path, turn_dirs: list[Path],
         L.append("No notes tracked.\n")
     L.append("")
 
+    # 6. Judge improvements + deterministic reply flags
+    L.append("## 6. Judge Improvements / Reply Flags\n")
+    improvements = []
+    flag_counts: Counter = Counter()
+    for i, td in enumerate(turn_dirs):
+        try:
+            _, _, result = read_turn(td)
+        except Exception:
+            continue
+        for fl in result.get("reply_flags") or []:
+            flag_counts[fl] += 1
+        j = result.get("judge") or {}
+        imp = j.get("improvement")
+        if imp and str(imp).strip().lower() not in ("none", ""):
+            improvements.append((i, str(imp).strip()))
+    if flag_counts:
+        L.append("Reply flags (deterministic, independent of the judge cadence): "
+                 + ", ".join(f"{k}={v}" for k, v in sorted(flag_counts.items())) + "\n")
+    if improvements:
+        L.append("| Turn | Judge improvement |\n|------|-------------------|\n")
+        for turn, imp in improvements:
+            L.append(f"| {turn} | {imp[:200]} |\n")
+        L.append("")
+        top = Counter(imp for _, imp in improvements).most_common(5)
+        if len(top) > 1:
+            L.append("Most frequent:\n")
+            for imp, n in top:
+                L.append(f"- ({n}x) {imp[:200]}\n")
+    else:
+        L.append("No judge improvement fields found.\n")
+    L.append("")
+
 
 # ---------------------------------------------------------------------------
 # Main

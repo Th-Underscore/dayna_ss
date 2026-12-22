@@ -163,8 +163,12 @@ def test_strip_memory_sentence():
           _m.get("verbatim_echo", {}).get("self", {}).get("replies") == 1)
     check("a copy-paste reply is detected as self-echo",
           S._verbatim_echo([["u", "a completely different sentence about the maze today."],
-                           ["u", "a completely different sentence about the maze today."]])
+                           ["u", "a completely different sentence about the maze today."]], min_span=5)
           .get("self", {}).get("replies") == 1)
+    _short_dup = S._verbatim_echo([["u", "a completely different sentence about the maze today."],
+                                   ["u", "a completely different sentence about the maze today."]])
+    check("the default echo floor is ten words (a 9-word overlap is shared phrasing)",
+          _short_dup.get("min_span") == 10 and _short_dup.get("self", {}).get("replies") == 0)
     check("unique replies are not counted as self-echo",
           S._verbatim_echo([["u", "a completely different sentence about the maze."],
                             ["u", "another distinct one about the permit."]])
@@ -172,7 +176,7 @@ def test_strip_memory_sentence():
     check("max_span is the WORST match, not the nearest one",
           S._verbatim_echo([["u", "one two three four five six seven eight here."],
                            ["u", "one two three four five six seven eight here."],
-                           ["u", "alpha beta gamma delta epsilon zeta."]])
+                           ["u", "alpha beta gamma delta epsilon zeta."]], min_span=5)
           .get("self", {}).get("max_span") == 9)
     # s116 shape: a short overlap on the nearest reply, a much longer one on a
     # further-back reply. The old break stopped at the short one.
@@ -195,7 +199,7 @@ def test_strip_memory_sentence():
     check("cross-echo: a reply carrying the co-author's quoted line is CROSS, not self",
           (_m.get("verbatim_echo", {}).get("cross", {}).get("replies") or 0) >= 0)
     _cross = S._verbatim_echo([["Soren says point us at the hearth and waits",
-                               "I grab his arm and tell him point us at the hearth, then move."]])
+                               "I grab his arm and tell him point us at the hearth, then move."]], min_span=5)
     check("the verified s115 defect is on the cross axis",
           _cross.get("cross", {}).get("replies") == 1)
     check("a 5-word echo does not register as self-echo",
@@ -210,11 +214,11 @@ def test_strip_memory_sentence():
           S._verbatim_echo([]).get("rate", 0) == 0.0)
     # --- labelled callback vs unlabelled copying
     _lab = S._verbatim_echo([["Soren says point us at the hearth and waits for me",
-        '"Point us at the hearth," I echo, stepping up beside him with the flint ready.']])
+        '"Point us at the hearth," I echo, stepping up beside him with the flint ready.']], min_span=5)
     check("a reply naming the act of carrying the line is LABELLED callback",
           _lab["cross"]["labelled"] == 1 and _lab["cross"]["replies"] == 1)
     _unl = S._verbatim_echo([["Soren says point us at the hearth and waits for me",
-        '"Point us at the hearth," I growl, and shove past him into the dark.']])
+        '"Point us at the hearth," I growl, and shove past him into the dark.']], min_span=5)
     check("an identical quote with no echo marker is UNLABELLED copying",
           _unl["cross"]["replies"] == 1 and _unl["cross"]["labelled"] == 0)
     check("plain dialogue attribution is not mistaken for an echo marker",
