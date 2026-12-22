@@ -74,10 +74,10 @@ class SubjectDescriptor:
 
     @property
     def entity_type(self) -> str:
-        # Archive containers build their own node types from the container struct
-        # (e.g. events -> "event"), not from the entry struct.
-        base = self.struct if self.shape == "archive" else (self.entry or self.struct)
-        return singularize(base)
+        # The singular container struct is the entity type the schema's
+        # relationship_format target_type values refer to (Characters ->
+        # "character", Knowledge -> "knowledge", Events -> "event").
+        return singularize(self.struct)
 
     @property
     def graph(self) -> bool:

@@ -34,7 +34,6 @@ else:
 
 from ...utils.helpers import (
     _ERROR,
-    _GRAY,
     _RESET,
 )
 
@@ -138,83 +137,6 @@ class RetrieverRelationshipMixin:
         """Get the current scene data."""
         return self._load_json(self.subject_path(SUBJECTS.scene_key()))
 
-    def _get_character_important_relationships(self, char_name: str, importance_threshold: int = 75) -> dict[str, list[dict]]:
-        """Get a character's important relationships."""
-        characters_data = self._get_entries(self.subject(SUBJECTS.key_for_struct('Character')), "Character")
-        if char_name not in characters_data:
-            return {}
-
-        char_data = characters_data[char_name]
-        rels = {}
-
-        char_rels = self._get_field_value(char_data, "Character", "relationships")
-        if char_rels:
-            log.info(f"{_GRAY}relationships{_RESET}: {char_rels}")
-            for related_char, rel_list in char_rels.items():
-                # The dotted-name split bug (no [brackets] around "Mrs.
-                # Arbuthnot") left rel_list as a dict keyed by the second part
-                # ({"Arbuthnot": [...]}) or a bare string. Normalize those so one
-                # malformed entry can never abort the whole subject scan.
-                if isinstance(rel_list, dict):
-                    rel_list = [r for v in rel_list.values() for r in (v if isinstance(v, list) else [v])]
-                elif not isinstance(rel_list, list):
-                    continue
-                important_rels = [
-                    rel for rel in rel_list
-                    if isinstance(rel, dict)
-                    and self._get_importance(rel, "Character", "relationships") >= importance_threshold
-                ]
-                if important_rels:
-                    rels[related_char] = important_rels
-
-        return rels
-
-    def _get_character_scene_relationships(
-        self, char1: str, char2: str, correlation_threshold: int = 0
-    ) -> dict[str, list[dict]]:
-        """Get relationships between two characters in the same scene, regardless of importance."""
-        characters_data = self._get_entries(self.subject(SUBJECTS.key_for_struct('Character')), "Character")
-
-        # Try using graph first for bidirectional relationship lookup
-        if hasattr(self, 'entity_graph') and self.entity_graph:
-            bidir = self.entity_graph.get_bidirectional_relationship(char1, char2)
-
-            rels = {}
-            # Check forward relationship (char1 -> char2)
-            if bidir["forward"]:
-                rel_list = [{
-                    "relation": bidir["forward"].relation,
-                    "status": bidir["forward"].status,
-                    "aliases": bidir["forward"].aliases,
-                    "events": bidir["forward"].events,
-                    "importance": {
-                        "score": bidir["forward"].importance,
-                        "reason": bidir["forward"].importance_reason,
-                        "faction": bidir["forward"].faction
-                    }
-                }]
-                if bidir["forward"].importance >= correlation_threshold:
-                    rels[char2] = rel_list
-
-            if rels:
-                return rels
-
-        # Fallback to JSON-based lookup
-        if char1 not in characters_data or char2 not in characters_data:
-            return {}
-
-        char_data = characters_data[char1]
-        rels = {}
-
-        char_rels = self._get_field_value(char_data, "Character", "relationships")
-        if char_rels and char2 in char_rels:
-            rel_list = char_rels[char2]
-            scene_rels = [rel for rel in rel_list if self._get_importance(rel, "Character", "relationships") >= correlation_threshold]
-            if scene_rels:
-                rels[char2] = scene_rels
-
-        return rels
-
     @staticmethod
     def _relationship_payload(rel) -> dict:
         return {
@@ -299,94 +221,6 @@ class RetrieverRelationshipMixin:
                     entry[field] = merged
             assembled[name] = entry
         return {"entries": assembled}, ordered
-
-    def _get_all_relevant_character_relationships(
-        self,
-        scene_characters: list[str],
-        importance_threshold: int = 75,
-        correlation_threshold: int = 0,
-    ) -> dict[str, dict]:
-        """Get all relevant relationships for characters, including both important and scene-based relationships."""
-        result = {}
-        processed_chars = []
-        characters_data = self._get_entries(self.subject(SUBJECTS.key_for_struct('Character')), "Character")
-
-        # First pass: Get important relationships for all characters
-        for char_name in scene_characters:
-            if char_name in characters_data:
-                char_data = copy.deepcopy(characters_data[char_name])  # Deep copy to avoid modifying original
-
-                # Get important relationships
-                if hasattr(self, 'entity_graph') and self.entity_graph:
-                    graph_rels = self.entity_graph.get_important_relationships(char_name, importance_threshold)
-                    # Milestone rows (field_name='milestones') are EVENT links,
-                    # not person-to-person relationships; rendering them under a
-                    # "Relationships ---" label mislabels scene titles as bonds.
-                    graph_rels = [r for r in (graph_rels or [])
-                                  if getattr(r, 'field_name', 'relationships') == 'relationships']
-                    if graph_rels:
-                        important_rels = {}
-                        for rel in graph_rels:
-                            target = rel.target_id
-                            normalized_target = target.split(":", 1)[1] if ":" in target else target
-                            if normalized_target not in important_rels:
-                                important_rels[normalized_target] = []
-                            important_rels[normalized_target].append({
-                                "relation": rel.relation,
-                                "status": rel.status,
-                                "aliases": rel.aliases,
-                                "events": rel.events,
-                                "importance": {
-                                    "score": rel.importance,
-                                    "reason": rel.importance_reason,
-                                    "faction": rel.faction
-                                }
-                            })
-                    else:
-                        important_rels = self._get_character_important_relationships(char_name, importance_threshold)
-                else:
-                    important_rels = self._get_character_important_relationships(char_name, importance_threshold)
-
-                char_rels = self._get_field_value(char_data, "Character", "relationships")
-                if not char_rels:
-                    char_rels = {}
-                # Create new dict instead of updating in place
-                new_char_rels = dict(char_rels)
-                new_char_rels.update(important_rels)
-                char_data["relationships"] = new_char_rels
-
-                # Attach the milestone/event links that were just filtered out
-                # of relationships as their OWN field so character_list can
-                # render them under a truthful label.
-                if not char_data.get("relevant_milestones"):
-                    ms: list[dict] = []
-                    if hasattr(self, 'entity_graph') and self.entity_graph:
-                        try:
-                            ms = self.entity_graph.get_character_milestones(
-                                char_name, min_importance=importance_threshold
-                            ) or []
-                        except Exception:
-                            ms = []
-                    char_data["relevant_milestones"] = ms[:6]
-                result[char_name] = char_data
-
-                for related_char in important_rels:
-                    if related_char in characters_data and related_char not in scene_characters:
-                        scene_characters.append(related_char)
-
-        for char1 in scene_characters:
-            for char2 in scene_characters:
-                if char1 != char2 and char1 in result:
-                    scene_rels = self._get_character_scene_relationships(char1, char2, correlation_threshold)
-
-                    result_rels = self._get_field_value(result[char1], "Character", "relationships")
-                    if scene_rels and char2 not in (result_rels or {}):
-                        if not result_rels:
-                            result_rels = {}
-                        result_rels.update(scene_rels)
-                        result[char1]["relationships"] = result_rels
-
-        return {"entries": result}
 
     def _get_character_group_status(
         self,

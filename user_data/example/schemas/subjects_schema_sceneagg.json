@@ -304,7 +304,8 @@
           },
           "knows": {
             "target_type": "knowledge",
-            "bidirectional": false
+            "bidirectional": false,
+            "default_importance": 75
           }
         },
         "knows_placeholder": "Knowledge item slugs this character is aware of, mapped to their epistemic stance. Stance values: 'knows' (neutral awareness of a confirmed fact), 'believes' (accepts as true — rumors, lies, unconfirmed claims), 'suspects' (has it in mind with doubt), 'spreading' (actively sharing/repeating it), 'sees_through' (knows it is false). Only include items where the character has a SPECIFIC stance that differs from the default. A character who simply knows a confirmed fact does NOT need an entry here — that's the default.",
@@ -482,7 +483,8 @@
           },
           "knows": {
             "target_type": "knowledge",
-            "bidirectional": false
+            "bidirectional": false,
+            "default_importance": 75
           }
         },
         "knows_placeholder": "Knowledge item slugs this group is aware of, mapped to their epistemic stance. Same stance vocabulary as characters: 'knows', 'believes', 'suspects', 'spreading', 'sees_through'. Only include items where the group has a specific stance that differs from the default.",
@@ -1607,7 +1609,7 @@
       "struct": "Knowledge",
       "entry": "KnowledgeItem",
       "routing": "Epistemic state: what each character knows, suspects, or is keeping secret. One shared subject; per-character views are derived at prompt-build time.",
-      "graph": false,
+      "graph": true,
       "phase": {
         "name": "Knowledge",
         "weight": 1

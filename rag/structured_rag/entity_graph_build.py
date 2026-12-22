@@ -7,7 +7,7 @@ and their relationships. Designed to be extensible for schema-driven configurati
 
 
 from ...utils.helpers import load_json, _SUCCESS, _RESET, _BOLD
-from ...utils.subject_names import SUBJECTS, entry_struct_for
+from ...utils.subject_names import SUBJECTS, entry_struct_for, singularize
 from .entity_graph_types import (
     EntityNode,
     Relationship,
@@ -185,21 +185,22 @@ class EntityGraphBuildMixin:
             target_type = rel_config.get("target_type", "unknown")
             is_bidirectional = rel_config.get("bidirectional", False)
             relationship_def = rel_config.get("relationship_definition", "")
+            default_importance = rel_config.get("default_importance")
 
             # Store original relationships in node
             node.relationships[field_name] = field_data
 
             # Build relationships based on field type
             if isinstance(field_data, dict) and field_name == "characters" and entity_type == "group":
-                self._process_group_membership(node_id, field_data, field_name)
+                self._process_group_membership(node_id, field_data, field_name, default_importance)
             elif isinstance(field_data, dict):
                 self._process_relationship_dict(
                     node_id, entity_name, target_type, field_data,
-                    relationship_def, is_bidirectional, field_name
+                    relationship_def, is_bidirectional, field_name, default_importance
                 )
             elif isinstance(field_data, list):
                 self._process_list_relationships(
-                    node_id, entity_name, target_type, field_data, field_name
+                    node_id, entity_name, target_type, field_data, field_name, default_importance
                 )
 
     def _resolve_target_id(self, target_type, target_name: str) -> str:
@@ -221,7 +222,8 @@ class EntityGraphBuildMixin:
         rel_dict: dict,
         relationship_def: str,
         bidirectional: bool,
-        field_name: str = ""
+        field_name: str = "",
+        default_importance: int | None = None,
     ):
         """Process a dictionary of relationships (target -> list of relationship objects).
 
@@ -238,6 +240,7 @@ class EntityGraphBuildMixin:
                     relation=rel_list,
                     status="",
                     field_name=field_name,
+                    importance=default_importance or 0,
                 ))
                 continue
             if isinstance(rel_list, dict):
@@ -251,7 +254,8 @@ class EntityGraphBuildMixin:
                 if not isinstance(rel, dict):
                     continue
 
-                # Extract importance data
+                # Extract importance data; a relationship with no importance of
+                # its own falls back to the schema's default_importance.
                 importance_data = rel.get("importance", {})
                 if isinstance(importance_data, dict):
                     importance = self._coerce_importance(importance_data.get("score", 0))
@@ -261,6 +265,8 @@ class EntityGraphBuildMixin:
                     importance = self._coerce_importance(importance_data)
                     importance_reason = ""
                     faction = "neutral"
+                if not importance and default_importance is not None:
+                    importance = self._coerce_importance(default_importance)
 
                 relationship = Relationship(
                     source_id=source_id,
@@ -277,7 +283,9 @@ class EntityGraphBuildMixin:
                 )
                 self.relationships.append(relationship)
 
-    def _process_group_membership(self, group_id: str, members: dict, field_name: str = "characters"):
+    def _process_group_membership(
+        self, group_id: str, members: dict, field_name: str = "characters", default_importance: int | None = None
+    ):
         """Process group membership (character -> GroupCharacterInfo)."""
         for char_name, char_info in members.items():
             if not isinstance(char_info, dict):
@@ -289,7 +297,7 @@ class EntityGraphBuildMixin:
                 relation="member",
                 status="group_membership",
                 field_name=field_name,
-                importance=50,
+                importance=default_importance if default_importance is not None else 50,
                 events=char_info.get("events", []),
                 scenes=char_info.get("scenes", [])
             )
@@ -301,7 +309,8 @@ class EntityGraphBuildMixin:
         source_name: str,
         target_type: str,
         rel_list: list,
-        field_name: str
+        field_name: str,
+        default_importance: int | None = None,
     ):
         """Process a list of relationship targets (like milestones -> events, participants -> characters)."""
         for rel_item in rel_list:
@@ -318,9 +327,11 @@ class EntityGraphBuildMixin:
                     importance_reason = ""
                     faction = "neutral"
                 scenes = rel_item.get("scenes", [])
+                if not importance and default_importance is not None:
+                    importance = self._coerce_importance(default_importance)
             elif isinstance(rel_item, str):
                 target_name = rel_item
-                importance = 0
+                importance = self._coerce_importance(default_importance) if default_importance is not None else 0
                 importance_reason = ""
                 faction = "neutral"
             else:
@@ -367,13 +378,9 @@ class EntityGraphBuildMixin:
         if desc is None:
             key = SUBJECTS.key_for_struct(name)
             desc = SUBJECTS.get(key) if key else None
-        base = (desc.entry or desc.struct) if desc is not None else name
-        lower = base.lower()
-        if lower.endswith("ies"):
-            return lower[:-3] + "y"
-        if lower.endswith("s"):
-            return lower[:-1]
-        return lower
+        if desc is not None:
+            return desc.entity_type
+        return singularize(name)
 
     def _apply_bidirectional_rules_from_schema(self):
         """Apply bidirectional relationship rules based on schema configuration."""
