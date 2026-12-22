@@ -632,8 +632,9 @@ class DataSummarizer:
             # Delta-check variant: only copy if start actually changed; skip when
             # start is the empty NO_UPDATES shell and now is already populated.
             if data_type == SUBJECTS.scene_key() and self.summarizer.last and self.summarizer.last.is_new_scene_turn:
-                if data.get("start") is not None:
-                    data["now"] = copy.deepcopy(data["start"])
+                _start = SUBJECTS.scene_field("start", "start")
+                if data.get(_start) is not None:
+                    data[SUBJECTS.scene_field("now", "now")] = copy.deepcopy(data[_start])
 
             # Memory hygiene: collapse restated sentences (intra-entity), strip
             # verbatim copies injected into peer entities, canonicalize/prune/cap

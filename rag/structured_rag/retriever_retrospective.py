@@ -42,7 +42,7 @@ from ...utils.background_importer import (
     start_background_import,
 )
 from ...utils.log import log
-from ...utils.subject_names import SUBJECTS
+from ...utils.subject_names import SUBJECTS, entries_of
 
 
 start_background_import("nltk")
@@ -216,7 +216,7 @@ class RetrieverRetrospectiveMixin:
             if not isinstance(data, dict):
                 continue
             if desc.shape == "entries":
-                entries = data.get("entries", data)
+                entries = entries_of(data)
                 if isinstance(entries, dict):
                     containers.append(entries)
             else:
@@ -225,8 +225,8 @@ class RetrieverRetrospectiveMixin:
             for name, entry in bucket.items():
                 if str(name).startswith("_") or not isinstance(entry, dict):
                     continue
-                s = self._r10_node_idx((entry.get("start") or {}).get("_message_node"))
-                e = self._r10_node_idx((entry.get("end") or {}).get("_message_node"))
+                s = self._r10_node_idx(SUBJECTS.range_node(entry, "start"))
+                e = self._r10_node_idx(SUBJECTS.range_node(entry, "end"))
                 if s is None or e is None:
                     continue
                 units.append((str(name), s, e, entry))
@@ -309,10 +309,8 @@ class RetrieverRetrospectiveMixin:
             qg = self._r10_ngrams(context)
             hits = []
             for name, s, e, entry in units:
-                aliases = entry.get("aliases") or []
-                if not isinstance(aliases, (list, tuple)):
-                    aliases = []
-                hay = [name, entry.get("title"), entry.get("formal_name"), *aliases]
+                aliases = SUBJECTS.entry_aliases(entry)
+                hay = [name, entry.get(SUBJECTS.archive_field("key", "title")), entry.get("formal_name"), *aliases]
                 ug = set()
                 for h in hay:
                     if isinstance(h, str):
@@ -322,7 +320,7 @@ class RetrieverRetrospectiveMixin:
             # Only units that ENDED before the current scene began: the current
             # scene's own text is already in context, so re-reading it is pure cost.
             cs = self.subject(SUBJECTS.scene_key())
-            cs_start = self._r10_node_idx((cs.get("start") or {}).get("_message_node"))
+            cs_start = self._r10_node_idx(SUBJECTS.scene_node(cs, "start"))
             if cs_start is not None:
                 hits = [h for h in hits if max(h[1], h[2]) < cs_start]
             if len(hits) < _R10_MIN_UNITS:

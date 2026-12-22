@@ -479,7 +479,8 @@
           "characters": {
             "target_type": "character",
             "bidirectional": false,
-            "relationship_definition": "GroupCharacterInfo"
+            "relationship_definition": "GroupCharacterInfo",
+            "membership": true
           },
           "knows": {
             "target_type": "knowledge",
@@ -546,7 +547,8 @@
             "target_type": "character",
             "bidirectional": false,
             "relationship_definition": "GroupCharacterInfo",
-            "traversal_direction": "outgoing"
+            "traversal_direction": "outgoing",
+            "membership": true
           }
         }
       }
@@ -1533,6 +1535,10 @@
       "order": 1,
       "retrieval": {
         "importance_threshold": 75
+      },
+      "speakers": true,
+      "fields": {
+        "state": "state"
       }
     },
     "groups": {
@@ -1548,6 +1554,9 @@
       "order": 2,
       "retrieval": {
         "importance_threshold": 75
+      },
+      "fields": {
+        "state": "state"
       }
     },
     "elements": {
@@ -1565,6 +1574,10 @@
         "importance_threshold": 75,
         "cap": 25,
         "seed": false
+      },
+      "props": true,
+      "fields": {
+        "state": "state"
       }
     },
     "current_scene": {
@@ -1574,6 +1587,15 @@
       "phase": {
         "name": "CurrentScene",
         "weight": 1
+      },
+      "fields": {
+        "what": "what",
+        "start": "start",
+        "now": "now",
+        "who": "who",
+        "when": "when",
+        "where": "where",
+        "state": "state"
       }
     },
     "events": {
@@ -1590,6 +1612,17 @@
       "retrieval": {
         "cap": 8,
         "scene_bucket": "scenes"
+      },
+      "fields": {
+        "key": "title",
+        "start": "start",
+        "end": "end",
+        "participants": "participants",
+        "text": [
+          "summary",
+          "catalyst",
+          "outcome"
+        ]
       }
     },
     "general_info": {

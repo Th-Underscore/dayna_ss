@@ -388,15 +388,16 @@ class Discovery(TurnCollaborator):
                     new_entry_data = new_entry_data[wrapper_key]
 
             current_message_node = self._prompts._resolve_current_message_node()
-            if "start" in new_entry_data:
-                new_entry_data["start"]["_message_node"] = current_message_node
+            _start_field = SUBJECTS.archive_field("start", "start")
+            if _start_field in new_entry_data:
+                new_entry_data[_start_field]["_message_node"] = current_message_node
             if is_list_branch and not any(
                 isinstance(new_entry_data.get(k), str) and new_entry_data.get(k, "").strip()
                 for k in ("title", "name", "formal_name", "id")
             ):
                 # Keep list entries addressable by their proposed title even
                 # if the model omitted the field.
-                new_entry_data["title"] = entry_name
+                new_entry_data[SUBJECTS.archive_field("key", "title")] = entry_name
             log.info(f"{_DEBUG}Auto-set '_message_node' to '{current_message_node}' for new entry '{entry_name}'.{_RESET}")
 
             if is_list_branch:
@@ -453,10 +454,10 @@ class Discovery(TurnCollaborator):
         # Dict branches are passed as a list of values so `| last` works in Jinja.
         branch_key = branch_name.lower().split(".")[-1]
         branch_data = list(data.values()) if isinstance(data, dict) else data
-        template_vars = {"current_scene": current_scene, branch_key: branch_data}
+        template_vars = {SUBJECTS.scene_key(): current_scene, branch_key: branch_data}
         archive_tpl_key = "archive_template"
         _defaults = branch_schema_class.defaults or {}
-        key_field = _defaults.get("key_field", "title")
+        key_field = _defaults.get("key_field", SUBJECTS.archive_field("key", "title"))
 
         # Render the programmatic base entry
         archive_tpl = (branch_schema_class.defaults or {}).get(archive_tpl_key)
@@ -495,7 +496,7 @@ class Discovery(TurnCollaborator):
                 selected = span_list[s - 1:e]
                 if selected:
                     span_context = "\n".join(
-                        f"- {v.get('title', '?')}: {v.get('summary', '')}"
+                        f"- {v.get(SUBJECTS.archive_field('key', 'title'), '?')}: {v.get(SUBJECTS.archive_field('text', ['summary'])[0], '')}"
                         for v in selected
                     )
 
@@ -575,9 +576,10 @@ class Discovery(TurnCollaborator):
         # to a single message, leaving the anchor hop with nothing to scan.
         if _defaults.get("stamp_message_node"):
             current_message_node = self._prompts._resolve_current_message_node()
-            if "start" in refined and isinstance(refined["start"], dict):
+            _start_field = SUBJECTS.archive_field("start", "start")
+            if _start_field in refined and isinstance(refined[_start_field], dict):
                 start_node = self._resolve_boundary_start_node(data, current_scene)
-                refined["start"]["_message_node"] = start_node or current_message_node
+                refined[_start_field]["_message_node"] = start_node or current_message_node
 
         # Ordinal of this unit within its own branch. The entries carry no number of
         # their own, so a consumer reading one cannot tell how many units precede it
@@ -632,7 +634,7 @@ class Discovery(TurnCollaborator):
             None,
         )
         if last_entry:
-            end_node = (last_entry.get("end") or {}).get("_message_node")
+            end_node = SUBJECTS.range_node(last_entry, "end")
             if end_node:
                 try:
                     return f"{int(str(end_node).split('_')[0]) + 1}_1_1"
@@ -702,7 +704,8 @@ class Discovery(TurnCollaborator):
             span_entries = entries[-span_count:] if span_count > 0 else []
             span_lines = []
             for idx, (name, entry) in enumerate(span_entries, start=1):
-                summary = str(entry.get("summary", ""))[:160] if isinstance(entry, dict) else ""
+                _text_field = SUBJECTS.archive_field("text", ["summary"])[0]
+                summary = str(entry.get(_text_field, ""))[:160] if isinstance(entry, dict) else ""
                 span_lines.append(f"{child_unit.capitalize()} {idx}: {name} - {summary}")
             span_digest = "\n".join(span_lines) if span_lines else "(no archived entries yet)"
 

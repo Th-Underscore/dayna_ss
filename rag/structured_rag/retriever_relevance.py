@@ -46,7 +46,7 @@ start_background_import("llama_index.embeddings.huggingface", "HuggingFaceEmbedd
 
 
 from .decay_config import DecayConfig
-from ...utils.subject_names import struct_for
+from ...utils.subject_names import struct_for, entries_of
 from ...utils.subject_names import SUBJECTS
 
 
@@ -285,7 +285,7 @@ class RetrieverRelevanceMixin:
 
         def _node_idx(data: dict) -> int:
             try:
-                node = (data.get("start") or {}).get("_message_node", "")
+                node = SUBJECTS.range_node(data, "start")
                 return int(str(node).split("_")[0]) if node else -1
             except (AttributeError, TypeError, ValueError, IndexError):
                 return -1
@@ -302,7 +302,7 @@ class RetrieverRelevanceMixin:
         for name, cat, data in flat:
             if name in picked_keys:
                 continue
-            aliases = data.get("aliases")
+            aliases = data.get(SUBJECTS.archive_field("aliases", "aliases"))
             if not isinstance(aliases, (list, tuple)):
                 aliases = []
             hay = " ".join(
@@ -316,7 +316,7 @@ class RetrieverRelevanceMixin:
         # 2) current scene's own events (started at/after its opening)
         cs_start = -1
         if isinstance(current_scene, dict):
-            node = (current_scene.get("start") or {}).get("_message_node", "") or current_scene.get("_message_node", "")
+            node = SUBJECTS.scene_node(current_scene, "start")
             if node:
                 try:
                     cs_start = int(str(node).split("_")[0])
@@ -387,7 +387,7 @@ class RetrieverRelevanceMixin:
 
             def _node(v: dict) -> int:
                 try:
-                    node = (v.get("start") or {}).get("_message_node", "")
+                    node = SUBJECTS.range_node(v, "start")
                     return int(str(node).split("_")[0]) if node else -1
                 except (AttributeError, TypeError, ValueError, IndexError):
                     return -1
@@ -395,7 +395,7 @@ class RetrieverRelevanceMixin:
             best = None
             best_idx = -1
             for k, v in combined.items():
-                blob = " ".join(str(x) for x in [k, v.get("summary"), v.get("catalyst"), v.get("outcome")] if x)
+                blob = " ".join(str(x) for x in [k, *(v.get(f) for f in SUBJECTS.archive_field("text", []))] if x)
                 if nf in blob.casefold():
                     idx = _node(v)
                     if idx > best_idx:
@@ -403,12 +403,13 @@ class RetrieverRelevanceMixin:
                         best = (k, v)
             if best:
                 k, v = best
-                result[name] = "[%s] %s" % (k, str(v.get("summary") or v.get("catalyst") or "")[:220])
+                _text = next((str(v.get(f)) for f in SUBJECTS.archive_field("text", []) if v.get(f)), "")
+                result[name] = "[%s] %s" % (k, _text[:220])
         return result
 
     def _event_importance(self, data: dict) -> int:
         """importance.score of an event dict (0 when absent/non-int)."""
-        imp = data.get("importance")
+        imp = data.get(SUBJECTS.archive_field("importance", "importance"))
         if isinstance(imp, dict):
             s = imp.get("score")
             if isinstance(s, (int, float)):
@@ -417,7 +418,7 @@ class RetrieverRelevanceMixin:
 
     def _event_participants(self, data: dict) -> list[str]:
         """Event participant names, highest per-participant importance first."""
-        parts = data.get("participants")
+        parts = data.get(SUBJECTS.archive_field("participants", "participants"))
         if not isinstance(parts, dict):
             return []
         def _pimp(v: Any) -> int:
@@ -456,7 +457,7 @@ class RetrieverRelevanceMixin:
                     return score
                 if isinstance(score, dict):
                     return score.get("score", 0)
-        importance = item_data.get("importance", {})
+        importance = item_data.get(SUBJECTS.field(SUBJECTS.key_for_entity_type(item_type) or "", "importance", "importance"), {})
         if isinstance(importance, dict):
             return importance.get("score", 0)
         return importance if isinstance(importance, int) else 0
@@ -471,12 +472,7 @@ class RetrieverRelevanceMixin:
         Returns:
             The entries dict or the data itself if no entries wrapper
         """
-        if self.schema_wrapper:
-            entity_type = struct_for(subject_type)
-            all_fields = self.schema_wrapper.get_entity_fields(entity_type)
-            if "entries" in all_fields or "entries" in data:
-                return data.get("entries", data)
-        return data.get("entries", data)
+        return dict(entries_of(data))
 
     def _get_field_value(self, entity_data: dict, entity_type: str, field_name: str, default=None):
         """Get a field value from entity data using schema-driven resolution.

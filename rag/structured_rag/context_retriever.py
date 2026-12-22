@@ -9,7 +9,7 @@ import traceback
 from os import PathLike
 
 from ...utils.schema_parser import SchemaWrapper
-from ...utils.subject_names import SUBJECTS
+from ...utils.subject_names import SUBJECTS, entries_of
 
 
 if TYPE_CHECKING:
@@ -154,7 +154,7 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
         log.info(f"  history_path: {history_path}")
         for _desc in SUBJECTS.all():
             _data = self.subjects.get(_desc.key)
-            _size = len(_data.get("entries", _data)) if isinstance(_data, dict) else 0
+            _size = len(entries_of(_data))
             log.info(f"  {_desc.key}: {_size} entries")
         log.info(f"{_RESET}")
 
@@ -207,9 +207,7 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
         return Path(getattr(self, "history_path", ".")) / f"{key}.json"
 
     def subject_entries(self, key: str | None) -> dict:
-        data = self.subject(key)
-        entries = data.get("entries", data)
-        return entries if isinstance(entries, dict) else {}
+        return dict(entries_of(self.subject(key)))
 
     def archive_buckets(self) -> dict:
         """Archive container buckets (name -> stored value) declared by the descriptor."""
@@ -428,7 +426,7 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
         # 3) Current-scene cast anchor: who is present now + what is shifting between
         #    them (the live scene, the highest-salience delta).
         if isinstance(current_scene, dict):
-            who = (current_scene.get("now") or {}).get("who") or {}
+            who = SUBJECTS.scene_who(current_scene)
             _raw_names: list[str] = []
             for desc in SUBJECTS.cast_subjects():
                 if not desc.seed:
@@ -607,7 +605,7 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
         """Scene cast plus mentions, semantic fallback and the relevance dispatcher,
         for every cast subject the schema declares. Populates result.scene_entities
         and returns {subject_key: [names]}."""
-        who = ((current_scene or {}).get("now") or {}).get("who") or {}
+        who = SUBJECTS.scene_who(current_scene)
         entities: dict[str, list[str]] = {}
         for desc in SUBJECTS.cast_subjects():
             names: list[str] = []
@@ -690,7 +688,7 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
             )
             result.subjects[desc.key] = _safe_subject(desc.key, lambda: _assembled) or {}
             result.scene_entities[desc.key] = set(_names)
-            _count = len(result.subjects.get(desc.key, {}).get("entries", {}))
+            _count = len(entries_of(result.subjects.get(desc.key, {})))
             log.info(f"{_DEBUG}{desc.key} retrieved: {_count} entries{_RESET}")
 
         _buckets = self.archive_buckets()
@@ -728,13 +726,17 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
             if not data:
                 continue
             result.subjects[desc.key] = _safe_subject(desc.key, lambda: data) or {}
-            _count = len(result.subjects.get(desc.key, {}).get("entries", result.subjects.get(desc.key, {})))
+            _count = len(entries_of(result.subjects.get(desc.key, {})))
             log.info(f"{_DEBUG}{desc.key} retrieved: {_count} entries{_RESET}")
 
-        chapters_data = _buckets.get("chapters")
-        if chapters_data:
-            result.subjects["chapters"] = _safe_subject("chapters", lambda: chapters_data) or {}
-            log.info(f"{_DEBUG}chapters retrieved: type={type(result.subjects.get('chapters', {})).__name__}, count: {len(result.subjects.get('chapters', {})) if result.subjects.get('chapters') else 0}{_RESET}")
+        archive_desc = SUBJECTS.archive()
+        for bucket in (archive_desc.archive_buckets if archive_desc else ()):
+            bucket_data = _buckets.get(bucket)
+            if not bucket_data or bucket in result.subjects:
+                continue
+            result.subjects[bucket] = _safe_subject(bucket, lambda b=bucket_data: b) or {}
+            _bcount = len(entries_of(bucket_data)) if isinstance(bucket_data, dict) else len(bucket_data) if isinstance(bucket_data, list) else 0
+            log.info(f"{_DEBUG}{bucket} retrieved: type={type(result.subjects.get(bucket, {})).__name__}, count: {_bcount}{_RESET}")
 
         # 3c: per-entity 'current state' annotation. Entries are copied so the
         # stored JSON is never polluted; each entry gains a `_recent_state`
@@ -746,7 +748,7 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
             if recent_map:
                 for subject_key in [desc.key for desc in SUBJECTS.cast_subjects()]:
                     subj = result.subjects.get(subject_key, {})
-                    entries = subj.get("entries") if isinstance(subj, dict) else None
+                    entries = entries_of(subj) if isinstance(subj, dict) else None
                     if not isinstance(entries, dict):
                         continue
                     for ename, edata in list(entries.items()):

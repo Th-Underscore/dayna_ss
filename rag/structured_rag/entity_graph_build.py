@@ -7,7 +7,7 @@ and their relationships. Designed to be extensible for schema-driven configurati
 
 
 from ...utils.helpers import load_json, _SUCCESS, _RESET, _BOLD
-from ...utils.subject_names import SUBJECTS, entry_struct_for, singularize
+from ...utils.subject_names import SUBJECTS, entry_struct_for, singularize, entries_of
 from .entity_graph_types import (
     EntityNode,
     Relationship,
@@ -16,6 +16,50 @@ from ...utils.log import log
 
 
 class EntityGraphBuildMixin:
+    @staticmethod
+    def _resolve_definition(cls):
+        """Unwrap a relationship_definition alias to the payload struct class."""
+        for _ in range(4):
+            if cls is None:
+                return None
+            if getattr(cls, "definition_type", None) == "alias":
+                try:
+                    cls = cls.get_field().type
+                except Exception:
+                    return None
+                continue
+            origin = getattr(cls, "__origin__", None)
+            args = getattr(cls, "__args__", None)
+            if origin in (list, dict) and args:
+                cls = args[-1]
+                continue
+            return cls if hasattr(cls, "get_fields") else None
+        return None
+
+    def _payload_reader(self, relationship_def: str | None):
+        """Reader for a relationship payload: a role (e.g. ``importance``) is read
+        only when the schema's relationship_definition struct declares that field.
+        An undeclared role yields the default; an unknown definition falls back to
+        reading the role name directly."""
+        cls = self._resolve_definition((self.schema_classes or {}).get(relationship_def or ""))
+        if cls is None:
+            return lambda payload, role, default=None: (
+                payload.get(role, default) if isinstance(payload, dict) else default
+            )
+        declared = {f.name for f in cls.get_fields()}
+
+        def read(payload, role, default=None):
+            if not isinstance(payload, dict) or role not in declared:
+                return default
+            return payload.get(role, default)
+
+        return read
+
+    def _default_participant_type(self) -> str:
+        """Entity type used for an untyped participant (the speakers subject)."""
+        desc = SUBJECTS.get(SUBJECTS.speakers_key() or "")
+        return desc.entity_type if desc is not None else "character"
+
     def _resolve_participant_id(self, participant: str) -> tuple[str, str]:
         """Resolve a participant name to (node_id, entity_type).
 
@@ -30,16 +74,20 @@ class EntityGraphBuildMixin:
         if ":" in participant:
             prefix = participant.split(":", 1)[0]
             return participant, prefix
-        return f"character:{participant}", "character"
+        default_type = self._default_participant_type()
+        return f"{default_type}:{participant}", default_type
 
-    def _attach_participants_to_event(self, node_id: str, participants: list | dict) -> None:
+    def _attach_participants_to_event(
+        self, node_id: str, participants: list | dict, relationship_def: str | None = None, field_name: str = "participants"
+    ) -> None:
         """Create participant nodes and relationship edges for an event/scene node.
 
         Handles both list and dict participant entries, extracting importance
-        from dict shapes.
+        from dict shapes via the field's relationship_definition struct.
         """
         if not participants:
             return
+        read = self._payload_reader(relationship_def)
         if isinstance(participants, dict):
             iterable = participants.items()
         else:
@@ -69,7 +117,7 @@ class EntityGraphBuildMixin:
                 if not name:
                     continue
                 participant_id, ptype = self._resolve_participant_id(name)
-                imp = participant_val.get("importance", {})
+                imp = read(participant_val, "importance", {})
                 if isinstance(imp, dict):
                     importance_val = imp.get("score", 50)
                 elif isinstance(imp, int):
@@ -91,7 +139,7 @@ class EntityGraphBuildMixin:
                 target_id=participant_id,
                 relation="participant",
                 status="event_participation",
-                field_name="participants",
+                field_name=field_name,
                 importance=importance_val
             ))
 
@@ -149,7 +197,7 @@ class EntityGraphBuildMixin:
             return
 
         data = load_json(file_path)
-        entries = data.get("entries", data)
+        entries = entries_of(data)
 
         for entity_name, entity_data in entries.items():
             node_id = f"{entity_type}:{entity_name}"
@@ -188,8 +236,11 @@ class EntityGraphBuildMixin:
             node.relationships[field_name] = field_data
 
             # Build relationships based on field type
-            if isinstance(field_data, dict) and field_name == "characters" and entity_type == "group":
-                self._process_group_membership(node_id, field_data, field_name, default_importance)
+            if isinstance(field_data, dict) and rel_config.get("membership"):
+                node.relationships["members"] = list(field_data.keys())
+                self._process_group_membership(
+                    node_id, field_data, target_type, field_name, default_importance, relationship_def
+                )
             elif isinstance(field_data, dict):
                 self._process_relationship_dict(
                     node_id, entity_name, target_type, field_data,
@@ -197,7 +248,7 @@ class EntityGraphBuildMixin:
                 )
             elif isinstance(field_data, list):
                 self._process_list_relationships(
-                    node_id, entity_name, target_type, field_data, field_name, default_importance
+                    node_id, entity_name, target_type, field_data, field_name, default_importance, relationship_def
                 )
 
     def _resolve_target_id(self, target_type, target_name: str) -> str:
@@ -228,6 +279,7 @@ class EntityGraphBuildMixin:
         ``relation`` key, per the ElementRelationships dataclass schema) or a list of them
         (per the CharacterRelationships alias schema). Normalize to a list so both shapes work.
         """
+        read = self._payload_reader(relationship_def)
         for target_name, rel_list in rel_dict.items():
             if isinstance(rel_list, str):
                 target_id = self._resolve_target_id(target_type, target_name)
@@ -253,7 +305,7 @@ class EntityGraphBuildMixin:
 
                 # Extract importance data; a relationship with no importance of
                 # its own falls back to the schema's default_importance.
-                importance_data = rel.get("importance", {})
+                importance_data = read(rel, "importance", {})
                 if isinstance(importance_data, dict):
                     importance = self._coerce_importance(importance_data.get("score", 0))
                     importance_reason = importance_data.get("reason", "")
@@ -268,35 +320,37 @@ class EntityGraphBuildMixin:
                 relationship = Relationship(
                     source_id=source_id,
                     target_id=target_id,
-                    relation=rel.get("relation", ""),
-                    status=rel.get("status", ""),
+                    relation=read(rel, "relation", ""),
+                    status=read(rel, "status", ""),
                     field_name=field_name,
                     importance=importance,
                     importance_reason=importance_reason,
                     faction=faction,
-                    aliases=rel.get("aliases", []),
-                    events=rel.get("events", []),
-                    scenes=rel.get("scenes", [])
+                    aliases=read(rel, "aliases", []),
+                    events=read(rel, "events", []),
+                    scenes=read(rel, "scenes", [])
                 )
                 self.relationships.append(relationship)
 
     def _process_group_membership(
-        self, group_id: str, members: dict, field_name: str = "characters", default_importance: int | None = None
+        self, group_id: str, members: dict, target_type: str, field_name: str,
+        default_importance: int | None = None, relationship_def: str | None = None
     ):
-        """Process group membership (character -> GroupCharacterInfo)."""
+        """Process group membership (member -> group info entry)."""
+        read = self._payload_reader(relationship_def)
         for char_name, char_info in members.items():
             if not isinstance(char_info, dict):
                 continue
 
             relationship = Relationship(
                 source_id=group_id,
-                target_id=f"character:{char_name}",
+                target_id=self._resolve_target_id(target_type, char_name),
                 relation="member",
                 status="group_membership",
                 field_name=field_name,
                 importance=default_importance if default_importance is not None else 50,
-                events=char_info.get("events", []),
-                scenes=char_info.get("scenes", [])
+                events=read(char_info, "events", []),
+                scenes=read(char_info, "scenes", [])
             )
             self.relationships.append(relationship)
 
@@ -308,13 +362,15 @@ class EntityGraphBuildMixin:
         rel_list: list,
         field_name: str,
         default_importance: int | None = None,
+        relationship_def: str | None = None,
     ):
         """Process a list of relationship targets (like milestones -> events, participants -> characters)."""
+        read = self._payload_reader(relationship_def)
         for rel_item in rel_list:
             scenes = []
             if isinstance(rel_item, dict):
-                target_name = rel_item.get("title", rel_item.get("name", ""))
-                importance_data = rel_item.get("importance", {})
+                target_name = read(rel_item, "title", "") or rel_item.get("name", "")
+                importance_data = read(rel_item, "importance", {})
                 if isinstance(importance_data, dict):
                     importance = self._coerce_importance(importance_data.get("score", 0))
                     importance_reason = importance_data.get("reason", "")
@@ -323,7 +379,7 @@ class EntityGraphBuildMixin:
                     importance = self._coerce_importance(importance_data)
                     importance_reason = ""
                     faction = "neutral"
-                scenes = rel_item.get("scenes", [])
+                scenes = read(rel_item, "scenes", [])
                 if not importance and default_importance is not None:
                     importance = self._coerce_importance(default_importance)
             elif isinstance(rel_item, str):
@@ -419,13 +475,21 @@ class EntityGraphBuildMixin:
             if not bucket_data:
                 continue
             node_type = self._bucket_entity_type(desc, bucket)
+            participants_field = SUBJECTS.archive_field("participants", "participants")
+            entry_class = self.schema_classes.get(desc.entry or "")
+            rel_fields = (
+                entry_class.get_relationship_fields()
+                if entry_class is not None and hasattr(entry_class, "get_relationship_fields")
+                else {}
+            ) or {}
+            participants_def = (rel_fields.get(participants_field) or {}).get("relationship_definition")
             for name, entry in self._iter_bucket_entries(bucket_data):
                 node_id = f"{node_type}:{name}"
                 node = EntityNode(id=node_id, type=node_type, name=name, data=entry)
-                participants = entry.get("participants", []) if isinstance(entry, dict) else []
+                participants = entry.get(participants_field, []) if isinstance(entry, dict) else []
                 if participants:
                     node.data["participants"] = participants
-                    self._attach_participants_to_event(node_id, participants)
+                    self._attach_participants_to_event(node_id, participants, participants_def, participants_field)
                 self.nodes[node_id] = node
 
     @staticmethod
@@ -469,7 +533,7 @@ class EntityGraphBuildMixin:
         if not isinstance(arcs_data, dict):
             return
 
-        entries = arcs_data.get("entries", arcs_data)
+        entries = entries_of(arcs_data)
         if not isinstance(entries, dict):
             return
 

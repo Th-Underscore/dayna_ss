@@ -19,6 +19,7 @@ from .entity_graph_types import (
     _trim_path_record,
 )
 from ...utils.log import log
+from ...utils.subject_names import SUBJECTS
 
 
 class EntityGraphQueryMixin:
@@ -264,10 +265,7 @@ class EntityGraphQueryMixin:
         group_id = f"group:{group_name}"
         node = self.get_node(group_id)
         if node and node.type == "group":
-            members = node.relationships.get("members", [])
-            if not members:
-                members = list(node.relationships.get("characters", {}).keys())
-            return members
+            return node.relationships.get("members", [])
         return []
 
     def get_bidirectional_relationship(self, entity1: str, entity2: str) -> dict[str, Relationship]:
@@ -338,7 +336,7 @@ class EntityGraphQueryMixin:
             event_id = f"{prefix}{event_name}"
             node = self.get_node(event_id)
             if node:
-                participants = node.data.get("participants", [])
+                participants = node.data.get(SUBJECTS.archive_field("participants", "participants"), [])
                 if participants:
                     if isinstance(participants, dict):
                         return list(participants.keys())

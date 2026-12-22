@@ -44,9 +44,15 @@ class SubjectDescriptor:
     archive_type: bool = False
     archive_buckets: tuple[str, ...] = ()
     relationship_fields: tuple[str, ...] = ()
+    fields: Mapping[str, Any] = field(default_factory=dict)
 
     def trait(self, name: str, default: Any = None) -> Any:
         return self.traits.get(name, default)
+
+    def field(self, role: str, default: Any = None) -> Any:
+        """Nested field name for a structural role (declared `fields`, else derived)."""
+        value = self.fields.get(role)
+        return default if value is None else value
 
     @property
     def retrieval(self) -> Mapping[str, Any]:
@@ -107,6 +113,16 @@ class SubjectDescriptor:
         return bool(self.traits.get("world_info", False))
 
     @property
+    def props(self) -> bool:
+        """Whether this subject is the prop/item vocabulary store."""
+        return bool(self.traits.get("props", False))
+
+    @property
+    def speakers(self) -> bool:
+        """Whether this subject's entries are the speaking roster (speaker attribution)."""
+        return bool(self.traits.get("speakers", False))
+
+    @property
     def phase(self) -> dict | None:
         phase = self.traits.get("phase")
         return dict(phase) if isinstance(phase, dict) else None
@@ -157,11 +173,14 @@ class SubjectRegistry:
                         archive_type=descriptor.archive_type,
                         archive_buckets=descriptor.archive_buckets,
                         relationship_fields=descriptor.relationship_fields,
+                        fields=descriptor.fields,
                     )
 
     def _make_descriptor(self, key: str, desc: Mapping[str, Any], definitions) -> SubjectDescriptor:
-        reserved = {"struct", "entry", "routing"}
+        reserved = {"struct", "entry", "routing", "fields"}
         traits = {k: v for k, v in desc.items() if k not in reserved}
+        declared_fields = desc.get("fields")
+        fields = dict(declared_fields) if isinstance(declared_fields, Mapping) else {}
         struct = str(desc.get("struct", key))
         entry = desc.get("entry")
         shape, entry_name, buckets = self._derive_shape(struct, entry, definitions)
@@ -172,6 +191,8 @@ class SubjectRegistry:
         rel_fields: tuple[str, ...] = ()
         if entry_class is not None and hasattr(entry_class, "get_relationship_fields"):
             rel_fields = tuple((entry_class.get_relationship_fields() or {}).keys())
+        derived_fields = self._derive_fields(struct, resolved_entry, entry_class, container, definitions)
+        merged_fields = {**derived_fields, **fields}
         return SubjectDescriptor(
             key=key,
             struct=struct,
@@ -183,7 +204,42 @@ class SubjectRegistry:
             archive_type=archive_type,
             archive_buckets=tuple(buckets),
             relationship_fields=rel_fields,
+            fields=merged_fields,
         )
+
+    @classmethod
+    def _derive_fields(cls, struct: str, entry: str | None, entry_class, container, definitions) -> dict[str, Any]:
+        """Structural field roles derived from the struct shapes."""
+        out: dict[str, Any] = {}
+        if container is not None:
+            key_field = (getattr(container, "defaults", None) or {}).get("key_field")
+            if isinstance(key_field, str):
+                out["key"] = key_field
+        if entry_class is not None and hasattr(entry_class, "get_fields"):
+            try:
+                fields = entry_class.get_fields()
+            except Exception:
+                fields = []
+            # message-range fields: entry fields whose type resolves to a struct holding `_message_node`
+            range_fields = []
+            for f in fields:
+                inner = cls._resolve_alias(f.type)
+                inner_fields = inner.get_fields() if hasattr(inner, "get_fields") else []
+                if any(g.name == "_message_node" for g in inner_fields):
+                    range_fields.append(f.name)
+            if range_fields:
+                out["start"] = range_fields[0]
+                if len(range_fields) > 1:
+                    out["end"] = range_fields[1]
+            importance = next(
+                (f.name for f in fields if getattr(cls._resolve_alias(f.type), "name", "") == "Importance"),
+                None,
+            )
+            if importance:
+                out["importance"] = importance
+            if any(f.name == "aliases" for f in fields):
+                out["aliases"] = "aliases"
+        return out
 
     @staticmethod
     def _resolve_alias(cls, depth: int = 0):
@@ -304,6 +360,14 @@ class SubjectRegistry:
         descriptor = self.world_info()
         return descriptor.key if descriptor else "general_info"
 
+    def speakers_key(self) -> str | None:
+        descriptor = self._first(lambda d: d.speakers)
+        return descriptor.key if descriptor else None
+
+    def props_key(self) -> str | None:
+        descriptor = self._first(lambda d: d.props)
+        return descriptor.key if descriptor else None
+
     def archive_key(self) -> str:
         descriptor = self.archive()
         return descriptor.key if descriptor else "events"
@@ -350,6 +414,14 @@ class SubjectRegistry:
                 return descriptor.key
         return None
 
+    def key_for_entity_type(self, entity_type: str) -> str | None:
+        """Subject key for a lowercase entity type (the relationship_format target_type vocabulary)."""
+        wanted = str(entity_type or "").lower()
+        for descriptor in self._descriptors.values():
+            if descriptor.entity_type == wanted:
+                return descriptor.key
+        return None
+
     def key_for_entry(self, entry_struct: str) -> str | None:
         for descriptor in self._descriptors.values():
             if descriptor.entry == entry_struct:
@@ -359,8 +431,123 @@ class SubjectRegistry:
     def default_structs(self) -> dict[str, str]:
         return {d.key: d.struct for d in self._descriptors.values()}
 
+    # ── nested field roles ─────────────────────────────────────────────────
+    def field(self, key: str, role: str, default: Any = None) -> Any:
+        descriptor = self._descriptors.get(key)
+        return descriptor.field(role, default) if descriptor is not None else default
+
+    def scene_field(self, role: str, default: Any = None) -> Any:
+        descriptor = self.scene()
+        return descriptor.field(role, default) if descriptor is not None else default
+
+    def archive_field(self, role: str, default: Any = None) -> Any:
+        descriptor = self.archive()
+        return descriptor.field(role, default) if descriptor is not None else default
+
+    def scene_now(self, scene_data: Any) -> Mapping:
+        """The scene's current-state block (`now` role on the scene struct)."""
+        if not isinstance(scene_data, Mapping):
+            return {}
+        block = scene_data.get(self.scene_field("now", "now"))
+        return block if isinstance(block, Mapping) else {}
+
+    def scene_start(self, scene_data: Any) -> Mapping:
+        if not isinstance(scene_data, Mapping):
+            return {}
+        block = scene_data.get(self.scene_field("start", "start"))
+        return block if isinstance(block, Mapping) else {}
+
+    def scene_who(self, scene_data: Any) -> Mapping:
+        """The scene's present-cast buckets (`who` role inside `now`)."""
+        block = self.scene_now(scene_data)
+        who = block.get(self.scene_field("who", "who"))
+        return who if isinstance(who, Mapping) else {}
+
+    def scene_what(self, scene_data: Any) -> str:
+        if not isinstance(scene_data, Mapping):
+            return ""
+        role = self.scene_field("what", "what")
+        what = scene_data.get(role)
+        if not isinstance(what, str):
+            what = self.scene_now(scene_data).get(role)
+        return what.strip() if isinstance(what, str) else ""
+
+    def scene_when(self, scene_data: Any, part: str = "now") -> Mapping:
+        """Timestamp block for the scene's `start` or `now` state."""
+        block = self.scene_start(scene_data) if part == "start" else self.scene_now(scene_data)
+        when = block.get(self.scene_field("when", "when"))
+        return when if isinstance(when, Mapping) else {}
+
+    def scene_node(self, scene_data: Any, part: str = "start") -> str:
+        """Message node stamped on the scene's `start`/`now` timestamp."""
+        when = self.scene_when(scene_data, part)
+        node = when.get("_message_node")
+        if isinstance(node, (str, int)) and node != "":
+            return node
+        block = self.scene_start(scene_data) if part == "start" else self.scene_now(scene_data)
+        node = block.get("_message_node")
+        return node if isinstance(node, (str, int)) else ""
+
+    def cast_state(self, cast_entry: Any) -> Mapping:
+        """Per-entity scene state block (`state` role on the scene cast entry)."""
+        if not isinstance(cast_entry, Mapping):
+            return {}
+        state = cast_entry.get(self.scene_field("state", "state"))
+        return state if isinstance(state, Mapping) else {}
+
+    def entry_aliases(self, data: Any) -> list:
+        """Alias list of an entry (the entry struct's declared `aliases` field)."""
+        if not isinstance(data, Mapping):
+            return []
+        for descriptor in self._descriptors.values():
+            role = descriptor.fields.get("aliases")
+            if role and isinstance(data.get(role), (list, tuple)):
+                return list(data[role])
+        return []
+
+    def range_node(self, entry: Any, which: str = "start") -> str:
+        """Message node stamped on an archive entry's `start`/`end` timestamp."""
+        if not isinstance(entry, Mapping):
+            return ""
+        block = entry.get(self.archive_field(which, which))
+        if not isinstance(block, Mapping):
+            return ""
+        node = block.get("_message_node")
+        return node if isinstance(node, (str, int)) else ""
+
 
 SUBJECTS = SubjectRegistry()
+
+
+def graph_schema_classes(parser) -> dict[str, Any]:
+    """Structs the entity graph needs: the graph subjects' container and entry
+    structs plus every relationship_definition struct their relationship_format
+    fields declare (payload roles resolve against those definitions)."""
+    definitions = getattr(parser, "definitions", {}) or {}
+    names: list[str] = []
+    for desc in SUBJECTS.graph_subjects():
+        names.append(desc.struct)
+        if desc.entry:
+            names.append(desc.entry)
+    rel_defs: set[str] = set()
+    for name in names:
+        cls = definitions.get(name)
+        rel_fields = cls.get_relationship_fields() if cls is not None and hasattr(cls, "get_relationship_fields") else {}
+        for cfg in (rel_fields or {}).values():
+            definition = cfg.get("relationship_definition") if isinstance(cfg, Mapping) else None
+            if definition:
+                rel_defs.add(str(definition))
+    classes = {n: definitions.get(n) for n in names + sorted(rel_defs)}
+    return {k: v for k, v in classes.items() if v}
+
+
+def entries_of(data: Any) -> Mapping:
+    """The entry map of a container payload (the `entries` wrapper is the parser's map convention)."""
+    if isinstance(data, Mapping):
+        entries = data.get("entries")
+        if isinstance(entries, Mapping):
+            return entries
+    return data if isinstance(data, Mapping) else {}
 
 
 def configure_subject_names(parser=None, subjects: Mapping[str, Any] | None = None) -> SubjectRegistry:

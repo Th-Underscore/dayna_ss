@@ -613,14 +613,16 @@ class Summarizer:
                 # computed in prepare_context (history there excludes the current
                 # exchange, so len(history[:-1])*2 == len(history)*2 - 2 here).
                 _cs_data = all_subjects_data[SUBJECTS.scene_key()]
-                _start_block = _cs_data.get("start")
+                _start_key = SUBJECTS.scene_field("start", "start")
+                _when_key = SUBJECTS.scene_field("when", "when")
+                _start_block = _cs_data.get(_start_key)
                 if not isinstance(_start_block, dict):
                     _start_block = {}
-                    _cs_data["start"] = _start_block
-                _start_when = _start_block.get("when")
+                    _cs_data[_start_key] = _start_block
+                _start_when = _start_block.get(_when_key)
                 if not isinstance(_start_when, dict):
                     _start_when = {}
-                    _start_block["when"] = _start_when
+                    _start_block[_when_key] = _start_when
                 _start_when["_message_node"] = f"{max(0, (len(history) * 2) - 2)}_1_1"
                 log.info(f"{_DEBUG}Stamped current_scene.start.when._message_node = {_start_when['_message_node']}{_RESET}")
 
@@ -628,7 +630,7 @@ class Summarizer:
         """At a scene boundary, promote each Scene* cast entry's crystallize source
         field onto its entity's private target field. One-way copy: the source stays
         in the (outgoing, about-to-be-archived) scene; the target is the entity."""
-        who = (all_subjects_data.get(SUBJECTS.scene_key()) or {}).get("who") or {}
+        who = SUBJECTS.scene_who(all_subjects_data.get(SUBJECTS.scene_key()))
         parser = self.last.schema_parser if self.last else None
         if not parser:
             return
@@ -868,9 +870,9 @@ class Summarizer:
                         for entry_key, entry_info in container.items():
                             if not isinstance(entry_info, dict):
                                 continue
-                            entry_id = entry_info.get("title") or str(entry_key)
-                            start_node = (entry_info.get("start") or {}).get("_message_node", "")
-                            end_node = (entry_info.get("end") or {}).get("_message_node", "")
+                            entry_id = entry_info.get(SUBJECTS.archive_field("key", "title")) or str(entry_key)
+                            start_node = SUBJECTS.range_node(entry_info, "start")
+                            end_node = SUBJECTS.range_node(entry_info, "end")
                             if not (start_node and end_node):
                                 continue
                             meta_key = "scene_id" if container_name == "scenes" else "event_id"
@@ -1014,7 +1016,7 @@ class Summarizer:
             current_timestamp_str = datetime.now().isoformat()
             current_scene_data = processed_subjects_data.get(SUBJECTS.scene_key(), {})
             if current_scene_data:
-                scene_time_data = current_scene_data.get("now", {}).get("when", {})
+                scene_time_data = SUBJECTS.scene_when(current_scene_data)
                 if scene_time_data.get("specific_time") and scene_time_data.get("date"):
                     current_timestamp_str = f"{scene_time_data['date']}T{scene_time_data['specific_time']}"
                 elif scene_time_data.get("date"):

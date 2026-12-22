@@ -40,8 +40,8 @@ def capture(exchange, paragraph):
         lambda prompt, state=None, *a, **kw: (seen.__setitem__("p", prompt), ("[]", ""))[1]
     )
     c.nlp = lambda text: SimpleNamespace(sents=[])
+    c.speakers_key = "characters"
     c.character_name_patterns = {}
-    c.group_name_patterns = {}
     c._determine_speakers(paragraph, exchange)
     return seen.get("p", "")
 
@@ -59,6 +59,8 @@ def forwarded(exchange):
 
     c = MessageChunker.__new__(MessageChunker)
     c.current_scene_data = {}
+    c.speakers_key = "characters"
+    c.name_patterns = {}
     c._determine_speakers = record
     c.storage_dir = Path("/tmp/selftest_speaker_prompt_docstore")
     c.index = SimpleNamespace(

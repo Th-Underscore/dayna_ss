@@ -35,7 +35,7 @@ from ...rag.structured_rag.context_retriever import RetrievalContext, StoryConte
 from ...utils.history_delta import materialize
 from ...utils.turn_store import TurnStore
 from ...utils.schema_parser import SchemaParser
-from ...utils.subject_names import SUBJECTS, configure_subject_names
+from ...utils.subject_names import SUBJECTS, configure_subject_names, graph_schema_classes
 from ..formatted_data import FormattedData
 from ...utils.log import log
 
@@ -82,7 +82,7 @@ base_state = {
 
 def _start_node(entry: dict):
     """Message number from an event entry's start TimePoint, or None if unreadable."""
-    start = entry.get("start")
+    start = entry.get(SUBJECTS.archive_field("start", "start"))
     if not isinstance(start, dict):
         return None
     node = start.get("_message_node")
@@ -151,7 +151,7 @@ def compute_last_seen(events: dict, current_scene: dict, tail: int = 3) -> dict:
             # node-order position, which is the same count unless entries were removed.
             ordinal = entry.get("_number") if isinstance(entry, dict) else None
             scene_numbers[key] = ordinal if isinstance(ordinal, int) and ordinal > 0 else position
-            participants = entry.get("participants")
+            participants = entry.get(SUBJECTS.archive_field("participants", "participants"))
             if not isinstance(participants, dict):
                 continue
             for name, part in participants.items():
@@ -189,7 +189,7 @@ def compute_last_seen(events: dict, current_scene: dict, tail: int = 3) -> dict:
         for key in sorted_event_keys(container):
             entry = container[key]
             node = _start_node(entry)
-            participants = entry.get("participants")
+            participants = entry.get(SUBJECTS.archive_field("participants", "participants"))
             if node is None or not isinstance(participants, dict):
                 continue
             for name, part in participants.items():
@@ -256,13 +256,13 @@ def compute_stale_entities(
     if isinstance(events_scenes, dict):
         scenes = [s for s in events_scenes.values() if isinstance(s, dict)]
         for scene in scenes[-max(0, window):]:
-            fresh.update(_iter_entity_names(scene.get("participants")))
+            fresh.update(_iter_entity_names(scene.get(SUBJECTS.archive_field("participants", "participants"))))
     else:
         scenes = []
 
     stale: set[str] = set()
     for scene in scenes:
-        for name in _iter_entity_names(scene.get("participants")):
+        for name in _iter_entity_names(scene.get(SUBJECTS.archive_field("participants", "participants"))):
             if name not in fresh:
                 stale.add(name)
     return stale
@@ -772,7 +772,7 @@ class ContextEngine:
         _events_for_stale = getattr(retrieval_context, "events_full", None) or retrieval_context.subjects.get(SUBJECTS.archive_key(), {})
         stale_entities = compute_stale_entities(
             (_events_for_stale or {}).get(SUBJECTS.scene_bucket(), {}),
-            (retrieval_context.current_scene or {}).get("now", {}).get("who", {}),
+            SUBJECTS.scene_who(retrieval_context.current_scene),
             window=_demote_window,
         )
 
@@ -1057,15 +1057,7 @@ class ContextEngine:
             configure_subject_names(schema_parser)
             log.info(f"{_SUCCESS}Summarizer.schema_parser loaded for {history_path}{_RESET}")
 
-            # Schema classes for the graph: the container structs carry the list
-            # shape, the entry structs carry relationship_format (e.g. knows).
-            _struct_names = []
-            for _desc in SUBJECTS.graph_subjects():
-                _struct_names.append(_desc.struct)
-                if _desc.entry:
-                    _struct_names.append(_desc.entry)
-            schema_classes = {n: schema_parser.definitions.get(n) for n in _struct_names}
-            schema_classes = {k: v for k, v in schema_classes.items() if v}
+            schema_classes = graph_schema_classes(schema_parser)
 
             _rag_anchor_count = int(self.config.get("rag_anchor_count", 5) or 5)
             _retrieval_order = [d.entry or d.struct for d in SUBJECTS.ordered()]
@@ -1129,14 +1121,14 @@ class ContextEngine:
                 for s in scenes.values():
                     if not isinstance(s, dict):
                         continue
-                    node = (s.get("start") or {}).get("_message_node", "")
-                    if isinstance(node, str) and node:
+                    node = SUBJECTS.range_node(s, "start")
+                    if isinstance(node, (str, int)) and node:
                         idx = int(str(node).split("_")[0])
                         if idx >= 0:
                             bounds.append(idx)
             cur = getattr(retrieval_ctx, "current_scene", None) or {}
-            node = (cur.get("start") or {}).get("_message_node", "") or cur.get("_message_node", "")
-            if isinstance(node, str) and node:
+            node = SUBJECTS.scene_node(cur, "start")
+            if isinstance(node, (str, int)) and node:
                 idx = int(str(node).split("_")[0])
                 if idx >= 0:
                     bounds.append(idx)
@@ -1155,8 +1147,8 @@ class ContextEngine:
             return None
         try:
             cur = getattr(retrieval_ctx, "current_scene", None) or {}
-            node = (cur.get("start") or {}).get("_message_node", "") or cur.get("_message_node", "")
-            if isinstance(node, str) and node:
+            node = SUBJECTS.scene_node(cur, "start")
+            if isinstance(node, (str, int)) and node:
                 return node
             num = cur.get("_scene_number")
             if num is not None:
@@ -1286,11 +1278,7 @@ class ContextEngine:
             current_scene = context_retriever.get_current_scene()
             start_node = ""
             if current_scene and isinstance(current_scene, dict):
-                start_node = (
-                    current_scene.get("start", {})
-                    .get("when", {})
-                    .get("_message_node", "")
-                ) or (current_scene.get("start", {}) or {}).get("_message_node", "")
+                start_node = SUBJECTS.scene_node(current_scene, "start")
             elif self.last and self.last.new_scene_start_node:
                 start_node = str(self.last.new_scene_start_node)
             if start_node:
