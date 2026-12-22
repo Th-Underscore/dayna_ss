@@ -46,7 +46,8 @@ start_background_import("llama_index.embeddings.huggingface", "HuggingFaceEmbedd
 
 
 from .decay_config import DecayConfig
-from ...utils.subject_names import struct_for
+from ...utils.subject_names import struct_for, entries_of
+from ...utils.subject_names import SUBJECTS
 
 
 def _alias_key(term) -> str:
@@ -88,8 +89,6 @@ class RetrievalContext:
     subjects: dict[str, dict] = field(default_factory=dict)
     messages: list[str] = field(default_factory=list)
     messages_metadata: list[dict] = field(default_factory=list)
-    character_status: dict[str, dict] = field(default_factory=dict)
-    character_milestones: dict[str, list[dict]] = field(default_factory=dict)
     relevant_entities: dict[str, dict[str, float]] = field(default_factory=dict)
     # Strict current-scene cast (who is actually present), keyed by subject name.
     # Distinct from relevant_entities (scene cast + graph extras): the select-filter
@@ -167,7 +166,8 @@ class RetrieverRelevanceMixin:
         if not self.entity_graph:
             return set()
         matched: set[str] = set()
-        target_lower = subject_type.lower()
+        desc = SUBJECTS.get(SUBJECTS.key_for_struct(subject_type) or "")
+        target_lower = desc.entity_type if desc is not None else subject_type.lower()
         for anchor_type, anchor_names in anchors.items():
             if not anchor_names:
                 continue
@@ -212,8 +212,9 @@ class RetrieverRelevanceMixin:
         Runs each signal from the subject's schema-declared relevance list,
         unioning the results. Returns {name: entry_data}.
         """
+        desc = SUBJECTS.get(SUBJECTS.key_for_struct(subject_type) or "")
         entries = self._get_entries(
-            getattr(self, subject_type.lower(), {}),
+            self.subject(desc.key) if desc is not None else {},
             subject_type,
         )
         if not entries:
@@ -250,10 +251,8 @@ class RetrieverRelevanceMixin:
     def _select_relevant_events(
         self,
         context: str,
-        characters: list[str],
-        groups: dict[str, dict],
         current_scene: dict | None,
-        max_events: int = 8,
+        max_events: int | None = None,
     ) -> dict[str, dict | list]:
         """Data-driven events selection for the retrieval context.
 
@@ -267,14 +266,26 @@ class RetrieverRelevanceMixin:
         up to max_events. Returns the FULL category shape the events format
         template renders (``{offscreen, scenes, events, chapters, beats, entries}``).
         """
+        desc = SUBJECTS.get(SUBJECTS.archive_key())
+        if max_events is None:
+            max_events = desc.cap if desc is not None and desc.cap is not None else 8
+        buckets = list(desc.archive_buckets) if desc is not None else []
+        raw_buckets = self.archive_buckets()
         by_cat: dict[str, dict] = {}
-        for bucket in ("offscreen", "scenes", "events", "chapters", "beats"):
-            bd = self._get_field_value(self.events, "Event", bucket, {}) or {}
-            by_cat[bucket] = {k: v for k, v in bd.items() if isinstance(v, dict)} if isinstance(bd, dict) else {}
+        list_buckets: set[str] = set()
+        for bucket in buckets:
+            bd = raw_buckets.get(bucket)
+            if isinstance(bd, list):
+                list_buckets.add(bucket)
+                by_cat[bucket] = {}
+            elif isinstance(bd, dict):
+                by_cat[bucket] = {k: v for k, v in bd.items() if isinstance(v, dict)}
+            else:
+                by_cat[bucket] = {}
 
         def _node_idx(data: dict) -> int:
             try:
-                node = (data.get("start") or {}).get("_message_node", "")
+                node = SUBJECTS.range_node(data, "start")
                 return int(str(node).split("_")[0]) if node else -1
             except (AttributeError, TypeError, ValueError, IndexError):
                 return -1
@@ -291,7 +302,7 @@ class RetrieverRelevanceMixin:
         for name, cat, data in flat:
             if name in picked_keys:
                 continue
-            aliases = data.get("aliases")
+            aliases = data.get(SUBJECTS.archive_field("aliases", "aliases"))
             if not isinstance(aliases, (list, tuple)):
                 aliases = []
             hay = " ".join(
@@ -305,7 +316,7 @@ class RetrieverRelevanceMixin:
         # 2) current scene's own events (started at/after its opening)
         cs_start = -1
         if isinstance(current_scene, dict):
-            node = (current_scene.get("start") or {}).get("_message_node", "") or current_scene.get("_message_node", "")
+            node = SUBJECTS.scene_node(current_scene, "start")
             if node:
                 try:
                     cs_start = int(str(node).split("_")[0])
@@ -327,12 +338,13 @@ class RetrieverRelevanceMixin:
                 picked_keys.add(name)
 
         result: dict[str, dict | list] = {}
-        for bucket, bd in by_cat.items():
-            result[bucket] = {n: d for n, c, d in picked if c == bucket}
-            if bucket == "chapters":
-                # chapters is a LIST[Chapter] in the schema; keep the original
-                # list shape (the template iterates it as a sequence).
+        for bucket in by_cat:
+            # List-shaped buckets keep their sequence shape (the template
+            # iterates them as a sequence).
+            if bucket in list_buckets:
                 result[bucket] = [d for n, c, d in picked if c == bucket]
+            else:
+                result[bucket] = {n: d for n, c, d in picked if c == bucket}
         result["entries"] = {n: d for n, c, d in picked}
         return result
 
@@ -369,14 +381,13 @@ class RetrieverRelevanceMixin:
                 continue
             # events fallback: freshest event/scene whose text mentions the entity
             combined: dict[str, dict] = {}
-            for bucket in ("offscreen", "scenes", "events"):
-                bd = self._get_field_value(self.events, "Event", bucket, {}) or {}
+            for bd in self.archive_buckets().values():
                 if isinstance(bd, dict):
                     combined.update({k: v for k, v in bd.items() if isinstance(v, dict)})
 
             def _node(v: dict) -> int:
                 try:
-                    node = (v.get("start") or {}).get("_message_node", "")
+                    node = SUBJECTS.range_node(v, "start")
                     return int(str(node).split("_")[0]) if node else -1
                 except (AttributeError, TypeError, ValueError, IndexError):
                     return -1
@@ -384,7 +395,7 @@ class RetrieverRelevanceMixin:
             best = None
             best_idx = -1
             for k, v in combined.items():
-                blob = " ".join(str(x) for x in [k, v.get("summary"), v.get("catalyst"), v.get("outcome")] if x)
+                blob = " ".join(str(x) for x in [k, *(v.get(f) for f in SUBJECTS.archive_field("text", []))] if x)
                 if nf in blob.casefold():
                     idx = _node(v)
                     if idx > best_idx:
@@ -392,12 +403,13 @@ class RetrieverRelevanceMixin:
                         best = (k, v)
             if best:
                 k, v = best
-                result[name] = "[%s] %s" % (k, str(v.get("summary") or v.get("catalyst") or "")[:220])
+                _text = next((str(v.get(f)) for f in SUBJECTS.archive_field("text", []) if v.get(f)), "")
+                result[name] = "[%s] %s" % (k, _text[:220])
         return result
 
     def _event_importance(self, data: dict) -> int:
         """importance.score of an event dict (0 when absent/non-int)."""
-        imp = data.get("importance")
+        imp = data.get(SUBJECTS.archive_field("importance", "importance"))
         if isinstance(imp, dict):
             s = imp.get("score")
             if isinstance(s, (int, float)):
@@ -406,7 +418,7 @@ class RetrieverRelevanceMixin:
 
     def _event_participants(self, data: dict) -> list[str]:
         """Event participant names, highest per-participant importance first."""
-        parts = data.get("participants")
+        parts = data.get(SUBJECTS.archive_field("participants", "participants"))
         if not isinstance(parts, dict):
             return []
         def _pimp(v: Any) -> int:
@@ -445,7 +457,7 @@ class RetrieverRelevanceMixin:
                     return score
                 if isinstance(score, dict):
                     return score.get("score", 0)
-        importance = item_data.get("importance", {})
+        importance = item_data.get(SUBJECTS.field(SUBJECTS.key_for_entity_type(item_type) or "", "importance", "importance"), {})
         if isinstance(importance, dict):
             return importance.get("score", 0)
         return importance if isinstance(importance, int) else 0
@@ -454,18 +466,13 @@ class RetrieverRelevanceMixin:
         """Get entries from data dict using schema-driven key resolution.
 
         Args:
-            data: The data dict (e.g., self.characters)
+            data: The data dict (e.g., self.subject(SUBJECTS.key_for_struct('Character')))
             subject_type: Subject type (e.g., "Character", "Group")
 
         Returns:
             The entries dict or the data itself if no entries wrapper
         """
-        if self.schema_wrapper:
-            entity_type = struct_for(subject_type)
-            all_fields = self.schema_wrapper.get_entity_fields(entity_type)
-            if "entries" in all_fields or "entries" in data:
-                return data.get("entries", data)
-        return data.get("entries", data)
+        return dict(entries_of(data))
 
     def _get_field_value(self, entity_data: dict, entity_type: str, field_name: str, default=None):
         """Get a field value from entity data using schema-driven resolution.
@@ -510,7 +517,6 @@ class RetrieverRelevanceMixin:
     def _unified_entity_aggregation(
         self,
         initial_entities: dict[str, set[str]],
-        all_data: dict[str, dict],
         importance_threshold: int = 75,
         max_depth: int = 10,
         decay_config: DecayConfig | None = None,
@@ -528,26 +534,11 @@ class RetrieverRelevanceMixin:
             decay_config = DecayConfig()
 
         field_map = self.entity_graph.get_schema_relationship_map()
-        if not field_map:
-            field_map = {
-                "character": {
-                    "relationships": [{"target_type": "character", "direction": "both"}],
-                    "group_status": [{"target_type": "group", "direction": "outgoing"}],
-                    "milestones": [{"target_type": "event", "direction": "outgoing"}],
-                },
-                "group": {
-                    "characters": [{"target_type": "character", "direction": "outgoing"}],
-                    "relationships": [{"target_type": "group", "direction": "both"}],
-                },
-                "element": {
-                    "relationships": [{"target_type": "character", "direction": "both"}],
-                    "events": [{"target_type": "event", "direction": "outgoing"}],
-                },
-            }
 
+        seed_types = {desc.entity_type.lower() for desc in SUBJECTS.graph_subjects() if desc.seed}
         graph_initial: dict[str, set[str]] = {}
         for etype, names in initial_entities.items():
-            if etype.lower() in ("character", "group", "event"):
+            if etype.lower() in seed_types:
                 graph_initial[etype.lower()] = names
 
         initial_scene_entities: set[str] = set()

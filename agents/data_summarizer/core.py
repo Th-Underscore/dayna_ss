@@ -119,7 +119,7 @@ class DataSummarizer:
             turn_start_numbers=self._turn_start_numbers,
         )
         self._collabs = None
-        cs = all_subjects_data.get(SUBJECTS.current_scene, {})
+        cs = all_subjects_data.get(SUBJECTS.scene_key(), {})
         if isinstance(cs, dict):
             for k, v in cs.items():
                 if k.startswith("_") and k.endswith("_number") and isinstance(v, int):
@@ -394,7 +394,7 @@ class DataSummarizer:
 
         # Dynamic on_{unit}_archived triggers: fire when a unit's number field
         # was incremented this turn (i.e., that unit was archived).
-        cs = self.all_subjects_data.get(SUBJECTS.current_scene, {})
+        cs = self.all_subjects_data.get(SUBJECTS.scene_key(), {})
         if isinstance(cs, dict):
             for num_field, start_val in self._turn_start_numbers.items():
                 current_val = cs.get(num_field)
@@ -631,9 +631,10 @@ class DataSummarizer:
             # only copies to now ~31% of the time; see scene_start_to_now_copy.md).
             # Delta-check variant: only copy if start actually changed; skip when
             # start is the empty NO_UPDATES shell and now is already populated.
-            if data_type == SUBJECTS.current_scene and self.summarizer.last and self.summarizer.last.is_new_scene_turn:
-                if data.get("start") is not None:
-                    data["now"] = copy.deepcopy(data["start"])
+            if data_type == SUBJECTS.scene_key() and self.summarizer.last and self.summarizer.last.is_new_scene_turn:
+                _start = SUBJECTS.scene_field("start", "start")
+                if data.get(_start) is not None:
+                    data[SUBJECTS.scene_field("now", "now")] = copy.deepcopy(data[_start])
 
             # Memory hygiene: collapse restated sentences (intra-entity), strip
             # verbatim copies injected into peer entities, canonicalize/prune/cap

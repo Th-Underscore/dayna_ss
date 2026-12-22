@@ -14,6 +14,11 @@ from types import SimpleNamespace
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
 from dayna_ss.rag.structured_rag.context_retriever import StoryContextRetriever
+from dayna_ss.utils.schema_parser import SchemaParser
+from dayna_ss.utils.subject_names import configure_subject_names
+
+SCHEMA = Path(__file__).resolve().parent.parent / "user_data" / "example" / "schemas" / "subjects_schema_noschema.json"
+configure_subject_names(SchemaParser(str(SCHEMA)))
 
 # a surviving run fixture: the original path was removed during the runs/ cleanup, and
 # this sibling carries the same 2-archival-unit shape the checks assert against.

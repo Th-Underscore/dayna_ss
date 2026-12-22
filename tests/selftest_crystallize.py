@@ -48,7 +48,7 @@ from dayna_ss.agents.summarizer.core import Summarizer  # noqa: E402
 
 fake = types.SimpleNamespace(last=types.SimpleNamespace(schema_parser=sp))
 data = {
-    "current_scene": {"who": {"characters": [{"name": "Kira", "state": {"location": "Hall"}}]}},
+    "current_scene": {"now": {"who": {"characters": [{"name": "Kira", "state": {"location": "Hall"}}]}}},
     "characters": {"entries": {"Kira": {}}},
 }
 Summarizer._crystallize_scene_state(fake, data)

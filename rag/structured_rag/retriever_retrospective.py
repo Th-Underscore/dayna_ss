@@ -42,6 +42,7 @@ from ...utils.background_importer import (
     start_background_import,
 )
 from ...utils.log import log
+from ...utils.subject_names import SUBJECTS, entries_of
 
 
 start_background_import("nltk")
@@ -95,8 +96,6 @@ class RetrievalContext:
     subjects: dict[str, dict] = field(default_factory=dict)
     messages: list[str] = field(default_factory=list)
     messages_metadata: list[dict] = field(default_factory=list)
-    character_status: dict[str, dict] = field(default_factory=dict)
-    character_milestones: dict[str, list[dict]] = field(default_factory=dict)
     relevant_entities: dict[str, dict[str, float]] = field(default_factory=dict)
     # Strict current-scene cast (who is actually present), keyed by subject name.
     # Distinct from relevant_entities (scene cast + graph extras): the select-filter
@@ -133,13 +132,15 @@ class RetrieverRetrospectiveMixin:
         patterns: dict[str, re.Pattern] = {}
         alias_map: dict[str, str] = {}
 
-        data = getattr(self, subject_type.lower(), {})
+        desc = SUBJECTS.get(SUBJECTS.key_for_struct(subject_type) or "")
+        data = self.subject(desc.key) if desc is not None else {}
         entries = self._get_entries(data, subject_type)
+        entity_type = desc.entity_type if desc is not None else subject_type.lower()
 
         # Names: JSON entries first, then any graph-only names
         names = list(entries.keys())
         if self.entity_graph:
-            graph_nodes = self.entity_graph.get_nodes_by_type(subject_type.lower())
+            graph_nodes = self.entity_graph.get_nodes_by_type(entity_type)
             for node in graph_nodes:
                 if node.name not in names:
                     names.append(node.name)
@@ -210,17 +211,22 @@ class RetrieverRetrospectiveMixin:
         data itself, so new buckets need no code change here."""
         units: list[tuple[str, int, int, dict]] = []
         containers = []
-        if isinstance(self.events, dict):
-            containers.extend(v for v in self.events.values() if isinstance(v, dict))
-        arcs = self.arcs.get("entries", self.arcs) if isinstance(self.arcs, dict) else None
-        if isinstance(arcs, dict):
-            containers.append(arcs)
+        for desc in SUBJECTS.all():
+            data = self.subject(desc.key)
+            if not isinstance(data, dict):
+                continue
+            if desc.shape == "entries":
+                entries = entries_of(data)
+                if isinstance(entries, dict):
+                    containers.append(entries)
+            else:
+                containers.extend(v for v in data.values() if isinstance(v, dict))
         for bucket in containers:
             for name, entry in bucket.items():
                 if str(name).startswith("_") or not isinstance(entry, dict):
                     continue
-                s = self._r10_node_idx((entry.get("start") or {}).get("_message_node"))
-                e = self._r10_node_idx((entry.get("end") or {}).get("_message_node"))
+                s = self._r10_node_idx(SUBJECTS.range_node(entry, "start"))
+                e = self._r10_node_idx(SUBJECTS.range_node(entry, "end"))
                 if s is None or e is None:
                     continue
                 units.append((str(name), s, e, entry))
@@ -293,7 +299,7 @@ class RetrieverRetrospectiveMixin:
 
     def _r10_anchor_seeds(self, context: str) -> dict[str, set[str]] | None:
         """Names recovered by reading the message ranges of archival units the
-        query anchors to. Returns {'characters': {...}, 'elements': {...}} or
+        query anchors to. Returns {subject_key: {...}} for the cast subjects or
         None when the gate (>= _R10_MIN_UNITS resolved units) does not open."""
         if self.chunker is None:
             return None
@@ -303,10 +309,8 @@ class RetrieverRetrospectiveMixin:
             qg = self._r10_ngrams(context)
             hits = []
             for name, s, e, entry in units:
-                aliases = entry.get("aliases") or []
-                if not isinstance(aliases, (list, tuple)):
-                    aliases = []
-                hay = [name, entry.get("title"), entry.get("formal_name"), *aliases]
+                aliases = SUBJECTS.entry_aliases(entry)
+                hay = [name, entry.get(SUBJECTS.archive_field("key", "title")), entry.get("formal_name"), *aliases]
                 ug = set()
                 for h in hay:
                     if isinstance(h, str):
@@ -315,8 +319,8 @@ class RetrieverRetrospectiveMixin:
                     hits.append((name, s, e))
             # Only units that ENDED before the current scene began: the current
             # scene's own text is already in context, so re-reading it is pure cost.
-            cs = getattr(self, "current_scene", None) or {}
-            cs_start = self._r10_node_idx((cs.get("start") or {}).get("_message_node"))
+            cs = self.subject(SUBJECTS.scene_key())
+            cs_start = self._r10_node_idx(SUBJECTS.scene_node(cs, "start"))
             if cs_start is not None:
                 hits = [h for h in hits if max(h[1], h[2]) < cs_start]
             if len(hits) < _R10_MIN_UNITS:
@@ -340,22 +344,24 @@ class RetrieverRetrospectiveMixin:
             if not text_parts:
                 return None
             text = "\n".join(text_parts)
-            found: dict[str, set[str]] = {"characters": set(), "elements": set()}
-            for subj in ("Character", "Element"):
+            found: dict[str, set[str]] = {desc.key: set() for desc in SUBJECTS.cast_subjects()}
+            for desc in SUBJECTS.cast_subjects():
+                struct = desc.entry or desc.struct
                 names = self._extract_entity_names(
-                    self._entity_patterns.get(subj, {}),
-                    self._entity_alias_maps.get(subj, {}),
+                    self._entity_patterns.get(struct, {}),
+                    self._entity_alias_maps.get(struct, {}),
                     text,
                 )
                 if names:
-                    found["characters" if subj == "Character" else "elements"].update(names)
-            for subj, already in (("Character", found["characters"]), ("Element", found["elements"])):
+                    found[desc.key].update(names)
+            for desc in SUBJECTS.cast_subjects():
+                already = found[desc.key]
                 pool = list(self._get_entries(
-                    self.characters if subj == "Character" else self.elements, subj
+                    self.subject(desc.key), desc.entry or desc.struct
                 ).keys())
                 extra = self._semantic_entity_fallback(text, already, pool)
                 if extra:
-                    found["characters" if subj == "Character" else "elements"].update(extra)
+                    found[desc.key].update(extra)
             found = {k: v for k, v in found.items() if v}
             if not found:
                 return None

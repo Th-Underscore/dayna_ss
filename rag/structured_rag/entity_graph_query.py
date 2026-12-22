@@ -19,6 +19,7 @@ from .entity_graph_types import (
     _trim_path_record,
 )
 from ...utils.log import log
+from ...utils.subject_names import SUBJECTS
 
 
 class EntityGraphQueryMixin:
@@ -46,6 +47,38 @@ class EntityGraphQueryMixin:
             r for r in self.relationships
             if r.source_id == character_id and r.importance >= min_importance
         ]
+
+    def get_relationships_for(
+        self,
+        entity_type: str,
+        name: str,
+        field_name: str | None = None,
+        min_importance: int = 0,
+    ) -> list[Relationship]:
+        """Outgoing relationships of an entity of any type, optionally by field."""
+        source_id = f"{entity_type}:{name}"
+        return [
+            r for r in self.relationships
+            if r.source_id == source_id
+            and (field_name is None or r.field_name == field_name)
+            and r.importance >= min_importance
+        ]
+
+    def get_pair_relationship(
+        self,
+        entity_type: str,
+        name1: str,
+        name2: str,
+        field_name: str | None = None,
+    ) -> Relationship | None:
+        """Outgoing edge name1 -> name2 between two entities of the same type."""
+        source_id = f"{entity_type}:{name1}"
+        target_id = f"{entity_type}:{name2}"
+        for r in self.relationships:
+            if r.source_id == source_id and r.target_id == target_id:
+                if field_name is None or r.field_name == field_name:
+                    return r
+        return None
 
     def get_important_relationships(self, character_name: str, threshold: int = 75) -> list[Relationship]:
         """Get important relationships for a character (importance >= threshold)."""
@@ -167,44 +200,6 @@ class EntityGraphQueryMixin:
                 events.add(event_name)
         return list(events)
 
-    def get_character_milestones(
-        self,
-        character_name: str,
-        importance_threshold: int = 0,
-        current_scene: int | None = None
-    ) -> list[dict]:
-        """
-        Get milestones for a character filtered by importance and/or scene.
-
-        Args:
-            character_name: Name of the character
-            importance_threshold: Minimum importance score (0-100)
-            current_scene: Optional scene number to filter by
-
-        Returns:
-            List of milestone dicts with name, importance, scenes
-        """
-        character_id = f"character:{character_name}"
-        milestones = []
-
-        for r in self.relationships:
-            if r.source_id == character_id and r.field_name == "milestones":
-                if r.importance < importance_threshold:
-                    continue
-                if current_scene is not None and r.scenes:
-                    if current_scene not in r.scenes:
-                        continue
-                target_name = r.target_id.split(":", 1)[1] if ":" in r.target_id else r.target_id
-                milestones.append({
-                    "title": target_name,
-                    "importance": r.importance,
-                    "importance_reason": r.importance_reason,
-                    "faction": r.faction,
-                    "scenes": r.scenes
-                })
-
-        return milestones
-
     def get_relevant_events(
         self,
         character_names: list[str],
@@ -270,10 +265,7 @@ class EntityGraphQueryMixin:
         group_id = f"group:{group_name}"
         node = self.get_node(group_id)
         if node and node.type == "group":
-            members = node.relationships.get("members", [])
-            if not members:
-                members = list(node.relationships.get("characters", {}).keys())
-            return members
+            return node.relationships.get("members", [])
         return []
 
     def get_bidirectional_relationship(self, entity1: str, entity2: str) -> dict[str, Relationship]:
@@ -344,7 +336,7 @@ class EntityGraphQueryMixin:
             event_id = f"{prefix}{event_name}"
             node = self.get_node(event_id)
             if node:
-                participants = node.data.get("participants", [])
+                participants = node.data.get(SUBJECTS.archive_field("participants", "participants"), [])
                 if participants:
                     if isinstance(participants, dict):
                         return list(participants.keys())

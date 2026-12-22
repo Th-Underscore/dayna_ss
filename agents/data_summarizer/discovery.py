@@ -27,7 +27,7 @@ from ...runtime import check_stop, StopRequested
 from ...utils.schema_parser import (
     ParsedSchemaClass,
 )
-from ...utils.subject_names import SUBJECTS
+from ...utils.subject_names import SUBJECTS, singularize
 
 from ..formatted_data import FormattedData
 
@@ -64,7 +64,7 @@ class Discovery(TurnCollaborator):
         Used by the new-entry query so content narrated between scene turns is
         still offered for minting. Empty when no scene boundary is recorded.
         """
-        cs = self.all_subjects_data.get(SUBJECTS.current_scene) or {}
+        cs = self.all_subjects_data.get(SUBJECTS.scene_key()) or {}
         start_msg = cs.get("_scene_start_message")
         history = getattr(self, "real_history", None) or []
         if not isinstance(start_msg, int) or start_msg <= 0 or not history:
@@ -388,15 +388,16 @@ class Discovery(TurnCollaborator):
                     new_entry_data = new_entry_data[wrapper_key]
 
             current_message_node = self._prompts._resolve_current_message_node()
-            if "start" in new_entry_data:
-                new_entry_data["start"]["_message_node"] = current_message_node
+            _start_field = SUBJECTS.archive_field("start", "start")
+            if _start_field in new_entry_data:
+                new_entry_data[_start_field]["_message_node"] = current_message_node
             if is_list_branch and not any(
                 isinstance(new_entry_data.get(k), str) and new_entry_data.get(k, "").strip()
                 for k in ("title", "name", "formal_name", "id")
             ):
                 # Keep list entries addressable by their proposed title even
                 # if the model omitted the field.
-                new_entry_data["title"] = entry_name
+                new_entry_data[SUBJECTS.archive_field("key", "title")] = entry_name
             log.info(f"{_DEBUG}Auto-set '_message_node' to '{current_message_node}' for new entry '{entry_name}'.{_RESET}")
 
             if is_list_branch:
@@ -442,7 +443,7 @@ class Discovery(TurnCollaborator):
         pass: the entry is passed as `{{ temp_data }}` in the prompt; the LLM
         names it and fills narrative fields.
         """
-        current_scene = self.all_subjects_data.get(SUBJECTS.current_scene, {})
+        current_scene = self.all_subjects_data.get(SUBJECTS.scene_key(), {})
         if not current_scene:
             log.warning(f"{_WARNING}_archive_boundary: no current_scene data; skipping.{_RESET}")
             return data
@@ -453,11 +454,10 @@ class Discovery(TurnCollaborator):
         # Dict branches are passed as a list of values so `| last` works in Jinja.
         branch_key = branch_name.lower().split(".")[-1]
         branch_data = list(data.values()) if isinstance(data, dict) else data
-        template_vars = {"current_scene": current_scene, branch_key: branch_data}
+        template_vars = {SUBJECTS.scene_key(): current_scene, branch_key: branch_data}
         archive_tpl_key = "archive_template"
         _defaults = branch_schema_class.defaults or {}
-        key_field = _defaults.get("key_field", "title")
-        placeholder_prefix = {"scenes": "SCENE #", "chapters": "CHAPTER #", "arcs": "ARC #"}.get(branch_key, "")
+        key_field = _defaults.get("key_field", SUBJECTS.archive_field("key", "title"))
 
         # Render the programmatic base entry
         archive_tpl = (branch_schema_class.defaults or {}).get(archive_tpl_key)
@@ -474,6 +474,10 @@ class Discovery(TurnCollaborator):
 
         # Derive the entry key from the programmatic name (will be overwritten by LLM)
         programmatic_name = temp_data.get(key_field, f"{branch_name.title()} ?")
+        # A name still carrying the rendered placeholder's prefix was never replaced by
+        # the LLM; take the prefix from the rendered name itself so it needs no table.
+        _prog = str(programmatic_name)
+        placeholder_prefix = (_prog.split("#")[0] + "#") if "#" in _prog else ""
 
         # Build span_context: one-line summaries of the entries this archive covers
         span_context = ""
@@ -482,7 +486,7 @@ class Discovery(TurnCollaborator):
         span_end_field = _defaults.get("span_end_field")
         if span_source and span_end_field:
             span_start_field = span_end_field.replace("_ending_", "_starting_")
-            span_entries = self.all_subjects_data.get(SUBJECTS.events, {}).get(span_source, {})
+            span_entries = self.all_subjects_data.get(SUBJECTS.archive_key(), {}).get(span_source, {})
             if not isinstance(span_entries, dict):
                 span_entries = {}
             span_list = list(span_entries.values())
@@ -492,7 +496,7 @@ class Discovery(TurnCollaborator):
                 selected = span_list[s - 1:e]
                 if selected:
                     span_context = "\n".join(
-                        f"- {v.get('title', '?')}: {v.get('summary', '')}"
+                        f"- {v.get(SUBJECTS.archive_field('key', 'title'), '?')}: {v.get(SUBJECTS.archive_field('text', ['summary'])[0], '')}"
                         for v in selected
                     )
 
@@ -555,7 +559,7 @@ class Discovery(TurnCollaborator):
         # still land on a placeholder; fall back to a deterministic unit name rather
         # than committing "SCENE #N — REPLACE..." as a dict key.
         if placeholder_prefix and str(final_name).startswith(placeholder_prefix):
-            unit = branch_key[:-1] if branch_key != "scenes" else "scene"
+            unit = singularize(branch_key)
             numbering = _defaults.get("numbering_field")
             n = int(current_scene.get(numbering) or 0) if numbering else 0
             # The counter is absent until the scene-turn stamp runs (population
@@ -572,9 +576,10 @@ class Discovery(TurnCollaborator):
         # to a single message, leaving the anchor hop with nothing to scan.
         if _defaults.get("stamp_message_node"):
             current_message_node = self._prompts._resolve_current_message_node()
-            if "start" in refined and isinstance(refined["start"], dict):
+            _start_field = SUBJECTS.archive_field("start", "start")
+            if _start_field in refined and isinstance(refined[_start_field], dict):
                 start_node = self._resolve_boundary_start_node(data, current_scene)
-                refined["start"]["_message_node"] = start_node or current_message_node
+                refined[_start_field]["_message_node"] = start_node or current_message_node
 
         # Ordinal of this unit within its own branch. The entries carry no number of
         # their own, so a consumer reading one cannot tell how many units precede it
@@ -629,7 +634,7 @@ class Discovery(TurnCollaborator):
             None,
         )
         if last_entry:
-            end_node = (last_entry.get("end") or {}).get("_message_node")
+            end_node = SUBJECTS.range_node(last_entry, "end")
             if end_node:
                 try:
                     return f"{int(str(end_node).split('_')[0]) + 1}_1_1"
@@ -672,7 +677,7 @@ class Discovery(TurnCollaborator):
 
             # Current position in the span source (e.g. _scene_number for chapters, _chapter_number for arcs)
             span_num_field = f"_{span_source.removesuffix('s')}_number"
-            current_scene_data = self.all_subjects_data.get(SUBJECTS.current_scene, {})
+            current_scene_data = self.all_subjects_data.get(SUBJECTS.scene_key(), {})
             current_num = int(current_scene_data.get(span_num_field, 1))
 
             # Last boundary from the most recent entry in THIS branch (e.g. last chapter's ending_scene)
@@ -687,7 +692,7 @@ class Discovery(TurnCollaborator):
             span_count = max(0, current_num - last_boundary)
 
             # Build span digest: last N entries from the span source
-            source_data = self.all_subjects_data.get(SUBJECTS.events, {}).get(span_source, {})
+            source_data = self.all_subjects_data.get(SUBJECTS.archive_key(), {}).get(span_source, {})
             if isinstance(source_data, dict):
                 entries = [(k, v) for k, v in source_data.items() if not k.startswith("_")]
             elif isinstance(source_data, list):
@@ -699,7 +704,8 @@ class Discovery(TurnCollaborator):
             span_entries = entries[-span_count:] if span_count > 0 else []
             span_lines = []
             for idx, (name, entry) in enumerate(span_entries, start=1):
-                summary = str(entry.get("summary", ""))[:160] if isinstance(entry, dict) else ""
+                _text_field = SUBJECTS.archive_field("text", ["summary"])[0]
+                summary = str(entry.get(_text_field, ""))[:160] if isinstance(entry, dict) else ""
                 span_lines.append(f"{child_unit.capitalize()} {idx}: {name} - {summary}")
             span_digest = "\n".join(span_lines) if span_lines else "(no archived entries yet)"
 
@@ -715,7 +721,7 @@ class Discovery(TurnCollaborator):
         elif gate_template and span_source and span_count < hard_max:
             # Render gate prompt with span data
             unit_label = span_source  # "scenes" or "chapters"
-            total_count = len([k for k in self.all_subjects_data.get(SUBJECTS.events, {}).get(unit_label, {}) if not k.startswith("_")])
+            total_count = len([k for k in self.all_subjects_data.get(SUBJECTS.archive_key(), {}).get(unit_label, {}) if not k.startswith("_")])
             digest_key = "span_digest" if unit_label == "scenes" else "chapters_digest"
             gate_vars = {
                 f"{unit_label}_in_" + ("arc" if unit_label == "chapters" else "chapter"): span_count,
@@ -754,7 +760,7 @@ class Discovery(TurnCollaborator):
         # 4. Numbering increment (only on successful archive)
         num_field = d.get("numbering_field")
         if num_field and len(data) > prev_len:
-            current_scene = self.all_subjects_data.get(SUBJECTS.current_scene, {})
+            current_scene = self.all_subjects_data.get(SUBJECTS.scene_key(), {})
             current_scene[num_field] = current_scene.get(num_field, 1) + 1
             # Track where the new unit starts, so templates can derive
             # relative counts (e.g. scenes_in_chapter) without Python.

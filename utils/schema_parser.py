@@ -608,6 +608,7 @@ class SchemaParser:
         self.schema = self._load_schema()
         self.definitions: dict[str, ParsedSchemaClass] = {}
         self.subjects: dict[str, ParsedSchemaClass | type] = {}
+        self.subject_descriptors: dict[str, dict] = {}
         self.subject_routing: dict[str, str] = {}
         self.relative_relevant_json_schemas: dict[Any, dict[str, dict]] = {}
         self.example_jsons: dict[Any, Any] = {}
@@ -1078,13 +1079,21 @@ class SchemaParser:
         }
 
     def _parse_subjects(self):
-        """Parse the 'subjects' section, resolving types."""
+        """Parse the 'subjects' section (descriptor map), resolving types."""
         schema_subjects = self.schema.get("subjects", {})
-        for name, type_str in schema_subjects.items():
-            parsed_type = self._parse_type_string(type_str)
+        self.subject_descriptors: dict[str, dict] = {}
+        for name, entry in schema_subjects.items():
+            descriptor = dict(entry) if isinstance(entry, dict) else {"struct": entry}
+            struct_name = descriptor.get("struct", "")
+            parsed_type = self._parse_type_string(struct_name)
             resolved_type = self._resolve_type_placeholders(parsed_type)
             self.subjects[name] = resolved_type
-        self.subject_routing = dict(self.schema.get("subject_routing", {}) or {})
+            self.subject_descriptors[name] = descriptor
+        self.subject_routing = {
+            name: desc["routing"]
+            for name, desc in self.subject_descriptors.items()
+            if desc.get("routing")
+        }
 
     def generate_example_json(self, type_hint: Any, depth: int = 0, max_depth: int = 8) -> Any:
         """

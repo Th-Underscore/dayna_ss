@@ -360,8 +360,8 @@ class InstructionGenerator:
             if self.last and self.last.context:
                 retrieval_ctx: RetrievalContext = self.last.context[0]
                 if retrieval_ctx and retrieval_ctx.current_scene:
-                    scene_time_data = retrieval_ctx.current_scene.get("now", retrieval_ctx.current_scene.get("start", {})).get(
-                        "when", {}
+                    scene_time_data = SUBJECTS.scene_when(retrieval_ctx.current_scene) or SUBJECTS.scene_when(
+                        retrieval_ctx.current_scene, "start"
                     )
                     if scene_time_data.get("specific_time") and scene_time_data.get("date"):
                         current_timestamp_str = f"{scene_time_data['date']}T{scene_time_data['specific_time']}"
@@ -538,7 +538,7 @@ class InstructionGenerator:
                     instr_prompt = ""
                     writing_style = ""
                     try:
-                        gi = (retrieval_ctx.subjects.get(SUBJECTS.general_info, {}) or {}) if retrieval_ctx else {}
+                        gi = (retrieval_ctx.subjects.get(SUBJECTS.world_info_key(), {}) or {}) if retrieval_ctx else {}
                         writing_style = (gi.get("writing_style") or "").strip()
                     except (AttributeError, TypeError):
                         writing_style = ""

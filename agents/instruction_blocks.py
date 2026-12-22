@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections import deque
 import difflib
 import re
+from ..utils.subject_names import SUBJECTS, entries_of
 
 
 # post-check and instruction-generation paths.
@@ -248,10 +249,13 @@ def _collect_known_names(retrieval_ctx) -> list[str]:
     """
     if retrieval_ctx is None:
         return []
+    key = SUBJECTS.props_key()
+    if not key:
+        return []
+    m = (getattr(retrieval_ctx, "subjects", None) or {}).get(key) or {}
     names: list[str] = []
-    m = getattr(retrieval_ctx, "elements", None) or {}
     if isinstance(m, dict):
-        entries = m.get("entries", {})
+        entries = entries_of(m)
         if isinstance(entries, dict):
             names.extend(k for k in entries if isinstance(k, str))
     return names
@@ -300,35 +304,33 @@ def _current_scene_recap(scene: dict | None) -> str:
     sn = scene.get("_scene_number")
     if isinstance(sn, int):
         parts.append(f"Scene {sn}")
-    now = scene.get("now")
-    # Prefer the live `now.what` (refreshed eagarly by the per-turn now
-    # update) over the top-level `what`, which lags 1-3 turns and is the
-    # prop-recycling source; fall back to `what` only when `now.what` is
-    # absent.
-    what = ""
-    if isinstance(now, dict) and isinstance(now.get("what"), str):
-        what = now["what"].strip()
-    if not what:
-        top = scene.get("what")
-        if isinstance(top, str):
-            what = top.strip()
+    now = SUBJECTS.scene_now(scene)
+    # scene_what prefers the live `now.what` (refreshed eagerly by the per-turn
+    # now update) over the top-level `what`, which lags 1-3 turns and is the
+    # prop-recycling source.
+    what = SUBJECTS.scene_what(scene)
     if what:
         parts.append(f"What is happening: {what}")
     if isinstance(now, dict):
-        when = now.get("when") if isinstance(now.get("when"), dict) else {}
+        when = SUBJECTS.scene_when(scene)
         t = ", ".join(str(when.get(k) or "") for k in ("date", "time", "specific_time")).strip()
         if t:
             parts.append(f"Scene time: {t}")
-        where = now.get("where")
+        where = now.get(SUBJECTS.scene_field("where", "where"))
         if isinstance(where, str) and where.strip():
             parts.append(f"Scene location: {where.strip()}")
-        who = now.get("who")
-        if isinstance(who, dict) and isinstance(who.get("characters"), list):
-            spots = [
-                f"{c.get('name')} ({c.get('location')})"
-                for c in who["characters"]
-                if isinstance(c, dict) and c.get("name") and c.get("location")
-            ]
+        who = SUBJECTS.scene_who(scene)
+        if isinstance(who, dict):
+            spots = []
+            for desc in SUBJECTS.cast_subjects():
+                bucket = who.get(desc.key)
+                items = bucket.values() if isinstance(bucket, dict) else (bucket or [])
+                for c in items:
+                    if not isinstance(c, dict) or not c.get("name"):
+                        continue
+                    location = SUBJECTS.cast_state(c).get("location") or c.get("location")
+                    if location:
+                        spots.append(f"{c.get('name')} ({location})")
             if spots:
                 parts.append("Present: " + ", ".join(spots[:6]))
     return "\n".join(parts)

@@ -548,7 +548,7 @@ class Summarizer:
             min_part_msgs = int(self.config.get("min_scene_part_messages", 0) or 0)
             if not min_part_msgs:
                 min_part_msgs = int(se_defaults.get("suggested_min_turns", 2)) * 2
-            cs_data = all_subjects_data.get(SUBJECTS.current_scene) or {}
+            cs_data = all_subjects_data.get(SUBJECTS.scene_key()) or {}
             part_start_msg = int(cs_data.get("_scene_start_message") or 0)
             msgs_in_part = (len(history) * 2) - part_start_msg
             if max_part_msgs and msgs_in_part >= max_part_msgs:
@@ -598,10 +598,10 @@ class Summarizer:
         """On a scene turn, advance scene numbering and stamp scene-start/chapter/arc metadata."""
         if self.last and self.last.is_new_scene_turn:
             self._crystallize_scene_state(all_subjects_data)
-            if SUBJECTS.current_scene in all_subjects_data:
+            if SUBJECTS.scene_key() in all_subjects_data:
                 # Track the message index where this scene part begins so the
                 # hard message-budget split can count messages per part.
-                all_subjects_data[SUBJECTS.current_scene]["_scene_start_message"] = max(
+                all_subjects_data[SUBJECTS.scene_key()]["_scene_start_message"] = max(
                     0, (len(history) * 2) - 2
                 )
 
@@ -612,15 +612,17 @@ class Summarizer:
                 # answers NO_UPDATES_REQUIRED. Same value as new_scene_start_node
                 # computed in prepare_context (history there excludes the current
                 # exchange, so len(history[:-1])*2 == len(history)*2 - 2 here).
-                _cs_data = all_subjects_data[SUBJECTS.current_scene]
-                _start_block = _cs_data.get("start")
+                _cs_data = all_subjects_data[SUBJECTS.scene_key()]
+                _start_key = SUBJECTS.scene_field("start", "start")
+                _when_key = SUBJECTS.scene_field("when", "when")
+                _start_block = _cs_data.get(_start_key)
                 if not isinstance(_start_block, dict):
                     _start_block = {}
-                    _cs_data["start"] = _start_block
-                _start_when = _start_block.get("when")
+                    _cs_data[_start_key] = _start_block
+                _start_when = _start_block.get(_when_key)
                 if not isinstance(_start_when, dict):
                     _start_when = {}
-                    _start_block["when"] = _start_when
+                    _start_block[_when_key] = _start_when
                 _start_when["_message_node"] = f"{max(0, (len(history) * 2) - 2)}_1_1"
                 log.info(f"{_DEBUG}Stamped current_scene.start.when._message_node = {_start_when['_message_node']}{_RESET}")
 
@@ -628,7 +630,7 @@ class Summarizer:
         """At a scene boundary, promote each Scene* cast entry's crystallize source
         field onto its entity's private target field. One-way copy: the source stays
         in the (outgoing, about-to-be-archived) scene; the target is the entity."""
-        who = (all_subjects_data.get(SUBJECTS.current_scene) or {}).get("who") or {}
+        who = SUBJECTS.scene_who(all_subjects_data.get(SUBJECTS.scene_key()))
         parser = self.last.schema_parser if self.last else None
         if not parser:
             return
@@ -675,7 +677,7 @@ class Summarizer:
         store = TurnStore.for_turn(new_history_path)
         populated_before = (
             store.is_populated(last_history_path, new_history_path)
-            or bool((all_subjects_data.get(SUBJECTS.general_info) or {}).get("_populated_from_first_scene"))
+            or bool((all_subjects_data.get(SUBJECTS.world_info_key()) or {}).get("_populated_from_first_scene"))
         )
         if (
             self.last
@@ -685,11 +687,11 @@ class Summarizer:
         ):
             # Preserve scene/chapter/arc numbers set by the scene turn handler above,
             # since population will reload all_subjects_data from disk.
-            if SUBJECTS.current_scene in all_subjects_data:
+            if SUBJECTS.scene_key() in all_subjects_data:
                 preserved_scene_meta = {
-                    k: all_subjects_data[SUBJECTS.current_scene][k]
+                    k: all_subjects_data[SUBJECTS.scene_key()][k]
                     for k in ("_scene_number", "_chapter_number", "_arc_number", "_scene_start_message")
-                    if k in all_subjects_data[SUBJECTS.current_scene]
+                    if k in all_subjects_data[SUBJECTS.scene_key()]
                 }
             else:
                 preserved_scene_meta = {}
@@ -701,20 +703,20 @@ class Summarizer:
             except Exception as e:
                 log.warning(f"{_WARNING}Could not write first-scene marker: {e}{_RESET}")
             all_subjects_data = store.load_subjects(last_history_path, self.last.schema_parser.subjects)
-            if preserved_scene_meta and SUBJECTS.current_scene in all_subjects_data:
-                all_subjects_data[SUBJECTS.current_scene].update(preserved_scene_meta)
+            if preserved_scene_meta and SUBJECTS.scene_key() in all_subjects_data:
+                all_subjects_data[SUBJECTS.scene_key()].update(preserved_scene_meta)
 
             # Initialize the scene-part start marker on the population turn
             # (population creates current_scene without it).
-            cs_data = all_subjects_data.get(SUBJECTS.current_scene)
+            cs_data = all_subjects_data.get(SUBJECTS.scene_key())
             if cs_data is not None and "_scene_start_message" not in cs_data:
                 cs_data["_scene_start_message"] = max(0, (len(state["history"]["internal"]) * 2) - 2)
             # into every subsequent history dir.
-            gi_data = all_subjects_data.get(SUBJECTS.general_info)
+            gi_data = all_subjects_data.get(SUBJECTS.world_info_key())
             if gi_data is not None:
                 gi_data["_populated_from_first_scene"] = True
                 try:
-                    save_json(gi_data, last_history_path / f"{SUBJECTS.general_info}.json")
+                    save_json(gi_data, last_history_path / f"{SUBJECTS.world_info_key()}.json")
                 except Exception as e:
                     log.warning(f"{_WARNING}Could not persist population marker in general_info: {e}{_RESET}")
 
@@ -855,7 +857,7 @@ class Summarizer:
                     context_retriever = self.last.context[1]
                     chunker_instance = context_retriever.chunker
                     persist_dir = getattr(chunker_instance, "storage_dir", None) or (context_retriever.history_path / "message_index")
-                    events_data = processed_subjects_data.get(SUBJECTS.events, {})
+                    events_data = processed_subjects_data.get(SUBJECTS.archive_key(), {})
                     pending_stamps: dict[int, dict] = {}
 
                     # Stamp chunk metadata from every archival container under events (scenes,
@@ -868,9 +870,9 @@ class Summarizer:
                         for entry_key, entry_info in container.items():
                             if not isinstance(entry_info, dict):
                                 continue
-                            entry_id = entry_info.get("title") or str(entry_key)
-                            start_node = (entry_info.get("start") or {}).get("_message_node", "")
-                            end_node = (entry_info.get("end") or {}).get("_message_node", "")
+                            entry_id = entry_info.get(SUBJECTS.archive_field("key", "title")) or str(entry_key)
+                            start_node = SUBJECTS.range_node(entry_info, "start")
+                            end_node = SUBJECTS.range_node(entry_info, "end")
                             if not (start_node and end_node):
                                 continue
                             meta_key = "scene_id" if container_name == "scenes" else "event_id"
@@ -963,9 +965,9 @@ class Summarizer:
             events_data = (
                 self.last.context[0].events_full
                 if self.last and self.last.context and getattr(self.last.context[0], "events_full", None)
-                else (self.last.context[0].subjects.get(SUBJECTS.events, {}) if self.last and self.last.context else {})
+                else (self.last.context[0].subjects.get(SUBJECTS.archive_key(), {}) if self.last and self.last.context else {})
             )
-            has_archived_scenes = bool(events_data.get("scenes", {}))
+            has_archived_scenes = bool(events_data.get(SUBJECTS.scene_bucket(), {}))
 
             all_subjects_data, missing_schemas = self._load_all_subjects_data(last_history_path, history)
 
@@ -1012,9 +1014,9 @@ class Summarizer:
 
             # Determine current timestamp from the processed current_scene data
             current_timestamp_str = datetime.now().isoformat()
-            current_scene_data = processed_subjects_data.get(SUBJECTS.current_scene, {})
+            current_scene_data = processed_subjects_data.get(SUBJECTS.scene_key(), {})
             if current_scene_data:
-                scene_time_data = current_scene_data.get("now", {}).get("when", {})
+                scene_time_data = SUBJECTS.scene_when(current_scene_data)
                 if scene_time_data.get("specific_time") and scene_time_data.get("date"):
                     current_timestamp_str = f"{scene_time_data['date']}T{scene_time_data['specific_time']}"
                 elif scene_time_data.get("date"):

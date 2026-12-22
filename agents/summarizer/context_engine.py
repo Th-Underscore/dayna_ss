@@ -35,7 +35,7 @@ from ...rag.structured_rag.context_retriever import RetrievalContext, StoryConte
 from ...utils.history_delta import materialize
 from ...utils.turn_store import TurnStore
 from ...utils.schema_parser import SchemaParser
-from ...utils.subject_names import SUBJECTS, configure_subject_names
+from ...utils.subject_names import SUBJECTS, configure_subject_names, graph_schema_classes
 from ..formatted_data import FormattedData
 from ...utils.log import log
 
@@ -82,7 +82,7 @@ base_state = {
 
 def _start_node(entry: dict):
     """Message number from an event entry's start TimePoint, or None if unreadable."""
-    start = entry.get("start")
+    start = entry.get(SUBJECTS.archive_field("start", "start"))
     if not isinstance(start, dict):
         return None
     node = start.get("_message_node")
@@ -142,7 +142,7 @@ def compute_last_seen(events: dict, current_scene: dict, tail: int = 3) -> dict:
 
     present_scenes: dict[str, list[str]] = {}
     scene_numbers: dict[str, int] = {}
-    scenes = events.get("scenes")
+    scenes = events.get(SUBJECTS.scene_bucket())
     if isinstance(scenes, dict):
         for position, key in enumerate(sorted_event_keys(scenes), start=1):
             entry = scenes[key]
@@ -151,7 +151,7 @@ def compute_last_seen(events: dict, current_scene: dict, tail: int = 3) -> dict:
             # node-order position, which is the same count unless entries were removed.
             ordinal = entry.get("_number") if isinstance(entry, dict) else None
             scene_numbers[key] = ordinal if isinstance(ordinal, int) and ordinal > 0 else position
-            participants = entry.get("participants")
+            participants = entry.get(SUBJECTS.archive_field("participants", "participants"))
             if not isinstance(participants, dict):
                 continue
             for name, part in participants.items():
@@ -181,14 +181,15 @@ def compute_last_seen(events: dict, current_scene: dict, tail: int = 3) -> dict:
         return found
 
     known: dict[str, tuple[str, str, int]] = {}
-    for container_name in ("scenes", "offscreen"):
-        container = events.get(container_name)
+    for container_name, container in events.items():
+        if container_name.startswith("_") or container_name == "entries":
+            continue
         if not isinstance(container, dict):
             continue
         for key in sorted_event_keys(container):
             entry = container[key]
             node = _start_node(entry)
-            participants = entry.get("participants")
+            participants = entry.get(SUBJECTS.archive_field("participants", "participants"))
             if node is None or not isinstance(participants, dict):
                 continue
             for name, part in participants.items():
@@ -255,13 +256,13 @@ def compute_stale_entities(
     if isinstance(events_scenes, dict):
         scenes = [s for s in events_scenes.values() if isinstance(s, dict)]
         for scene in scenes[-max(0, window):]:
-            fresh.update(_iter_entity_names(scene.get("participants")))
+            fresh.update(_iter_entity_names(scene.get(SUBJECTS.archive_field("participants", "participants"))))
     else:
         scenes = []
 
     stale: set[str] = set()
     for scene in scenes:
-        for name in _iter_entity_names(scene.get("participants")):
+        for name in _iter_entity_names(scene.get(SUBJECTS.archive_field("participants", "participants"))):
             if name not in fresh:
                 stale.add(name)
     return stale
@@ -514,9 +515,9 @@ class ContextEngine:
                     "metadata": messages_metadata,
                 }
                 scene_names = getattr(
-                    getattr(retrieval_context, "events_full", None) or retrieval_context.subjects.get(SUBJECTS.events, {}),
+                    getattr(retrieval_context, "events_full", None) or retrieval_context.subjects.get(SUBJECTS.archive_key(), {}),
                     "get", lambda k, d={}: d.get(k, "Unknown"),
-                )("scenes", {})
+                )(SUBJECTS.scene_bucket(), {})
                 scene_name_map = {name.lower(): name for name in scene_names.keys()} if isinstance(scene_names, dict) else {}
                 # Speaker labels for the numbered message lines (even = name1,
                 # odd = name2), same mapping as the history and summaries blocks.
@@ -534,7 +535,7 @@ class ContextEngine:
             if formatted and formatted.strip() == "<EMPTY>":
                 formatted = ""
 
-            if data_type == SUBJECTS.general_info and formatted:
+            if data_type == SUBJECTS.world_info_key() and formatted:
                 gi_template_rendered = True
 
             if to_context:
@@ -693,11 +694,11 @@ class ContextEngine:
         # FALLBACK for runs whose template yields nothing (previously BOTH rendered,
         # duplicating the full synopsis + premise meta twice per prompt).
         has_archived_scenes = bool(
-            (getattr(retrieval_context, "events_full", None) or retrieval_context.subjects.get(SUBJECTS.events, {})).get("scenes", {})
+            (getattr(retrieval_context, "events_full", None) or retrieval_context.subjects.get(SUBJECTS.archive_key(), {})).get(SUBJECTS.scene_bucket(), {})
         )
         gi_fallback_render = ""
         if has_archived_scenes:
-            gi_fallback_render = self._format_general_info_static(retrieval_context.subjects.get(SUBJECTS.general_info, {}))
+            gi_fallback_render = self._format_general_info_static(retrieval_context.subjects.get(SUBJECTS.world_info_key(), {}))
         else:
             custom_state["context"] += f"\n\n{current_context}"
 
@@ -714,11 +715,11 @@ class ContextEngine:
 
         log.info(f"{_BOLD}Retrieving context for {formatted_last_x} messages: {retrieval_context}{_RESET}")
         log.info(f"{_HILITE}RetrievalContext attributes:")
-        log.info(f"  general_info: {retrieval_context.subjects.get(SUBJECTS.general_info, {})}")
+        log.info(f"  general_info: {retrieval_context.subjects.get(SUBJECTS.world_info_key(), {})}")
         log.info(f"  current_scene: {retrieval_context.current_scene}")
-        log.info(f"  characters: {retrieval_context.subjects.get(SUBJECTS.characters, {})}")
-        log.info(f"  groups: {retrieval_context.subjects.get(SUBJECTS.groups, {})}")
-        log.info(f"  events: {retrieval_context.subjects.get(SUBJECTS.events, {})}")
+        for _desc in SUBJECTS.cast_subjects():
+            log.info(f"  {_desc.key}: {retrieval_context.subjects.get(_desc.key, {})}")
+        log.info(f"  {SUBJECTS.archive_key()}: {retrieval_context.subjects.get(SUBJECTS.archive_key(), {})}")
         log.info(f"  messages: {retrieval_context.messages}")
         log.info(f"  messages_metadata: {retrieval_context.messages_metadata}{_RESET}")
 
@@ -768,10 +769,10 @@ class ContextEngine:
         # Canon Synopsis P0: roster-demotion set, computed once per turn and
         # injected for every subject render (templates consult _stale_entities).
         _demote_window = int(self.config.get("demote_after_scenes", 6) or 6)
-        _events_for_stale = getattr(retrieval_context, "events_full", None) or retrieval_context.subjects.get(SUBJECTS.events, {})
+        _events_for_stale = getattr(retrieval_context, "events_full", None) or retrieval_context.subjects.get(SUBJECTS.archive_key(), {})
         stale_entities = compute_stale_entities(
-            (_events_for_stale or {}).get("scenes", {}),
-            (retrieval_context.current_scene or {}).get("now", {}).get("who", {}),
+            (_events_for_stale or {}).get(SUBJECTS.scene_bucket(), {}),
+            SUBJECTS.scene_who(retrieval_context.current_scene),
             window=_demote_window,
         )
 
@@ -933,7 +934,7 @@ class ContextEngine:
             )
             GLOBAL_FORMAT_TEMPLATES_TEMPLATE_PATH = runtime.extension_dir / "user_data" / "example" / "format_templates.json"
             GLOBAL_SCHEMA_PARSER = SchemaParser(GLOBAL_SUBJECTS_SCHEMA_TEMPLATE_PATH, include_descriptions=self.config.get("include_schema_descriptions", True))
-            configure_subject_names(GLOBAL_SCHEMA_PARSER.schema.get("subjects"), GLOBAL_SCHEMA_PARSER.schema.get("subject_roles"), GLOBAL_SCHEMA_PARSER.schema.get("subject_entries"))
+            configure_subject_names(GLOBAL_SCHEMA_PARSER)
 
             log.info(f"{_BOLD}Fresh chat detected. Initializing...{_RESET}")
 
@@ -1000,18 +1001,18 @@ class ContextEngine:
                 # Write empty placeholder files for all subjects (data_summarizer's generate handles empty dicts)
                 for subject_name in GLOBAL_SCHEMA_PARSER.subjects:
                     subject_file = f"{subject_name}.json"
-                    if subject_name == SUBJECTS.general_info:
+                    if subject_name == SUBJECTS.world_info_key():
                         continue  # general_info gets seeded via LLM below
                     save_json({}, initial_world_data_path / subject_file)
 
                 # Seed general_info static fields from state["context"] via LLM
-                general_info_config = initial_schema_parser.get_subject_class(SUBJECTS.general_info).defaults.get("initial_population", {})
+                general_info_config = initial_schema_parser.get_subject_class(SUBJECTS.world_info_key()).defaults.get("initial_population", {})
                 if general_info_config.get("mode") == "direct":
                     self._populate_subject_direct(
                         initial_world_data_path,
                         initial_schema_parser,
                         state,
-                        SUBJECTS.general_info,
+                        SUBJECTS.world_info_key(),
                         general_info_config,
                     )
                 log.info(f"{_SUCCESS}Initial world data (empty placeholders + seeded general_info) written to cache: {initial_world_data_path}{_RESET}")
@@ -1053,21 +1054,13 @@ class ContextEngine:
             custom_state = copy.deepcopy(state)
             # Initialize schema parser first to get schema classes for entity graph
             schema_parser = initial_schema_parser or SchemaParser(history_path / "subjects_schema.json", include_descriptions=self.config.get("include_schema_descriptions", True))
-            configure_subject_names(schema_parser.schema.get("subjects"), schema_parser.schema.get("subject_roles"), schema_parser.schema.get("subject_entries"))
+            configure_subject_names(schema_parser)
             log.info(f"{_SUCCESS}Summarizer.schema_parser loaded for {history_path}{_RESET}")
 
-            # Get schema classes for subjects (Characters, Groups, etc.) to pass to EntityGraph
-            schema_classes = {
-                "Characters": schema_parser.definitions.get("Characters"),
-                "Groups": schema_parser.definitions.get("Groups"),
-                "Elements": schema_parser.definitions.get("Elements"),
-                "Events": schema_parser.definitions.get("Events"),
-                "Arcs": schema_parser.definitions.get("Arcs"),
-            }
-            schema_classes = {k: v for k, v in schema_classes.items() if v}
+            schema_classes = graph_schema_classes(schema_parser)
 
             _rag_anchor_count = int(self.config.get("rag_anchor_count", 5) or 5)
-            _retrieval_order = schema_parser.schema.get("retrieval_order", [])
+            _retrieval_order = [d.entry or d.struct for d in SUBJECTS.ordered()]
             context_retriever = StoryContextRetriever(history_path, schema_classes=schema_classes, summarizer=self, rag_anchor_count=_rag_anchor_count, retrieval_order=_retrieval_order, subject_structs=schema_parser.schema.get("subjects"))
 
             # Retrieve last x messages (scene-bounded: the recent-dialogue window
@@ -1122,20 +1115,20 @@ class ContextEngine:
             return []
         bounds: list[int] = []
         try:
-            ev = getattr(retrieval_ctx, "events_full", None) or getattr(retrieval_ctx, "events", None) or {}
-            scenes = (ev or {}).get("scenes", {})
+            ev = getattr(retrieval_ctx, "events_full", None) or (getattr(retrieval_ctx, "subjects", None) or {}).get(SUBJECTS.archive_key(), {}) or {}
+            scenes = (ev or {}).get(SUBJECTS.scene_bucket(), {})
             if isinstance(scenes, dict):
                 for s in scenes.values():
                     if not isinstance(s, dict):
                         continue
-                    node = (s.get("start") or {}).get("_message_node", "")
-                    if isinstance(node, str) and node:
+                    node = SUBJECTS.range_node(s, "start")
+                    if isinstance(node, (str, int)) and node:
                         idx = int(str(node).split("_")[0])
                         if idx >= 0:
                             bounds.append(idx)
             cur = getattr(retrieval_ctx, "current_scene", None) or {}
-            node = (cur.get("start") or {}).get("_message_node", "") or cur.get("_message_node", "")
-            if isinstance(node, str) and node:
+            node = SUBJECTS.scene_node(cur, "start")
+            if isinstance(node, (str, int)) and node:
                 idx = int(str(node).split("_")[0])
                 if idx >= 0:
                     bounds.append(idx)
@@ -1154,8 +1147,8 @@ class ContextEngine:
             return None
         try:
             cur = getattr(retrieval_ctx, "current_scene", None) or {}
-            node = (cur.get("start") or {}).get("_message_node", "") or cur.get("_message_node", "")
-            if isinstance(node, str) and node:
+            node = SUBJECTS.scene_node(cur, "start")
+            if isinstance(node, (str, int)) and node:
                 return node
             num = cur.get("_scene_number")
             if num is not None:
@@ -1285,11 +1278,7 @@ class ContextEngine:
             current_scene = context_retriever.get_current_scene()
             start_node = ""
             if current_scene and isinstance(current_scene, dict):
-                start_node = (
-                    current_scene.get("start", {})
-                    .get("when", {})
-                    .get("_message_node", "")
-                ) or (current_scene.get("start", {}) or {}).get("_message_node", "")
+                start_node = SUBJECTS.scene_node(current_scene, "start")
             elif self.last and self.last.new_scene_start_node:
                 start_node = str(self.last.new_scene_start_node)
             if start_node:

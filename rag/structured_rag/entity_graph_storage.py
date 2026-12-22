@@ -42,13 +42,7 @@ class EntityGraphStorageMixin:
     def _compute_source_fingerprint(self) -> dict:
         """Compute fingerprint of source files based on modification times."""
         fingerprint = {}
-        source_files = [
-            f"{SUBJECTS.characters}.json",
-            f"{SUBJECTS.groups}.json",
-            f"{SUBJECTS.elements}.json",
-            f"{SUBJECTS.events}.json",
-            f"{SUBJECTS.arcs}.json",
-        ]
+        source_files = [f"{desc.key}.json" for desc in SUBJECTS.graph_subjects()]
 
         for filename in source_files:
             file_path = self.history_path / filename

@@ -20,7 +20,7 @@ from ...utils.helpers import (
 from ...utils.schema_parser import (
     ParsedSchemaClass,
 )
-from ...utils.subject_names import SUBJECTS
+from ...utils.subject_names import SUBJECTS, entries_of
 
 from ...utils.data_expansion import _make_comments_inline
 
@@ -78,7 +78,7 @@ class Prompts(TurnCollaborator):
             if subj_name == exclude_root or not isinstance(subj, dict):
                 continue
             containers = []
-            entries = subj.get("entries")
+            entries = entries_of(subj) if subj.get("entries") else None
             if isinstance(entries, dict):
                 containers.append((subj_name, entries))
             else:
@@ -402,7 +402,7 @@ class Prompts(TurnCollaborator):
         events/chapters) for scene-aggregation (Type 2) schema prompts.
         Only rendered when a template references {{ scene_events }}.
         """
-        events = self.all_subjects_data.get(SUBJECTS.events, {})
+        events = self.all_subjects_data.get(SUBJECTS.archive_key(), {})
         if not isinstance(events, dict):
             return "(no events recorded yet)"
         sections = []
@@ -413,7 +413,7 @@ class Prompts(TurnCollaborator):
             entries = []
             for name, ev in list(d.items())[:max_entries]:
                 if isinstance(ev, dict):
-                    summary = str(ev.get("summary", "") or "")
+                    summary = str(ev.get(SUBJECTS.archive_field("text", ["summary"])[0], "") or "")
                     entries.append(f"- {name}: {summary}" if summary else f"- {name}")
                 # else:
                 #     entries.append(f"- {name}")

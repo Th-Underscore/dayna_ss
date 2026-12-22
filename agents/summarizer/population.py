@@ -33,7 +33,7 @@ from ...utils.helpers import (
 from ...utils.schema_parser import SchemaParser, ParsedSchemaClass
 from .context_engine import base_state
 from ...utils.log import log
-from ...utils.subject_names import struct_for
+from ...utils.subject_names import SUBJECTS, struct_for, entries_of
 
 if False:  # forward refs only
     pass
@@ -267,7 +267,7 @@ class Population:
                     ref_path = initial_world_data_path / f"{ts}.json"
                     if ref_path.exists():
                         loaded = load_json(ref_path)
-                        entries = loaded.get("entries", loaded)
+                        entries = entries_of(loaded)
                         if isinstance(entries, dict):
                             ref_data.update(entries)
                 field_type = individual_schema.fields.get(field_name, "str")
@@ -371,7 +371,7 @@ class Population:
             if json_path.name in target_files:
                 continue
             exclude_data = load_json(json_path)
-            exclude_entries = exclude_data.get("entries", exclude_data)
+            exclude_entries = entries_of(exclude_data)
             if isinstance(exclude_entries, dict):
                 existing_names[json_path.stem] = list(exclude_entries.keys())
 
@@ -424,8 +424,8 @@ class Population:
             entity_descriptor: str = entity["descriptor"]
 
             # Determine which target file to use
-            target_key = type_mapping.get(entity_type, entity_type + "s")  # "character" -> "characters", "entity" -> "entities"
-            if target_key not in entity_data:
+            target_key = type_mapping.get(entity_type) or SUBJECTS.key_for_entity_type(entity_type)
+            if not target_key or target_key not in entity_data:
                 log.info(f"{_ERROR}Unknown entity type '{entity_type}' for '{entity_name}'. Skipping.{_RESET}")
                 continue
 

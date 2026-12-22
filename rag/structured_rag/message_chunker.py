@@ -54,6 +54,7 @@ start_background_import("llama_index.embeddings.huggingface", "HuggingFaceEmbedd
 
 from typing import Any
 from ...utils.log import log
+from ...utils.subject_names import SUBJECTS, entries_of
 
 
 def message_index_dir(history_path: PathLike, persist_copies: bool = True) -> Path:
@@ -153,11 +154,7 @@ class MessageChunker:
     def __init__(
         self,
         history_path: PathLike,
-        characters_data: dict[str, Any],
-        groups_data: dict[str, Any],
-        elements_data: dict[str, Any],
-        events_data: dict[str, Any],
-        current_scene_data: dict[str, Any],
+        subjects: dict[str, Any],
         summarizer: 'Summarizer' | None = None,
         use_llm_for_speakers: bool = True,
         persist_message_index_copies: bool = True,
@@ -176,12 +173,16 @@ class MessageChunker:
         self.storage_dir = message_index_dir(self.history_path, persist_message_index_copies)
         self.storage_dir.mkdir(parents=True, exist_ok=True)
 
-        # Store provided data
-        self.characters_data = characters_data
-        self.groups_data = groups_data
-        self.elements_data = elements_data
-        self.events_data = events_data
-        self.current_scene_data = current_scene_data
+        # Store provided data; every subject comes from the schema descriptor
+        self.subjects = subjects
+        self.cast_data = {
+            desc.key: self._subject_entries(desc.key)
+            for desc in SUBJECTS.cast_subjects()
+        }
+        self.speakers_key = SUBJECTS.speakers_key()
+        self.characters_data = self.cast_data.get(self.speakers_key, {})
+        self.events_data = self._subject(SUBJECTS.archive_key())
+        self.current_scene_data = self._subject(SUBJECTS.scene_key())
 
         # Initialize or load existing index
         if not TYPE_CHECKING:
@@ -205,10 +206,21 @@ class MessageChunker:
         self.pronoun_character_patterns = self._load_pronoun_character_patterns()
 
         # Create simpler name/alias patterns for direct entity matching
-        self.character_name_patterns = self._create_name_alias_patterns(self.characters_data, main_name_key_is_dict_key=True)
-        self.group_name_patterns = self._create_name_alias_patterns(self.groups_data, main_name_key_is_dict_key=True)
-        self.element_name_patterns = self._create_name_alias_patterns(self.elements_data, main_name_key_is_dict_key=True)
+        self.name_patterns = {
+            key: self._create_name_alias_patterns(data, main_name_key_is_dict_key=True)
+            for key, data in self.cast_data.items()
+        }
+        self.character_name_patterns = self.name_patterns.get(self.speakers_key, {})
         self.event_name_patterns = self._create_event_name_patterns(self.events_data)
+
+    def _subject(self, key: str | None) -> dict:
+        data = (self.subjects or {}).get(key or "")
+        return data if isinstance(data, dict) else {}
+
+    def _subject_entries(self, key: str | None) -> dict:
+        data = self._subject(key)
+        entries = entries_of(data)
+        return entries if isinstance(entries, dict) else {}
 
     DIALOGUE_VERBS = {
         "say",
@@ -246,10 +258,9 @@ class MessageChunker:
             return patterns
         for main_name, data in entity_data.items():
             names_to_match = [main_name]
-            if isinstance(data, dict) and "aliases" in data:
-                aliases = data.get("aliases", [])
-                if isinstance(aliases, list):
-                    names_to_match.extend(aliases)
+            aliases = SUBJECTS.entry_aliases(data)
+            if aliases:
+                names_to_match.extend(aliases)
 
             # Filter out empty strings and ensure uniqueness
             unique_names = sorted(list(set(filter(None, names_to_match))), key=len, reverse=True)
@@ -299,16 +310,14 @@ class MessageChunker:
 
         # 1. Check for "Name: Dialogue" format line by line
         lines = paragraph_text.split("\n")
-        char_patterns_for_speakers = {
-            name: pattern for name, pattern in self.character_name_patterns.items() if isinstance(pattern, re.Pattern)
-        }
-        group_patterns_for_speakers = {
-            name: pattern for name, pattern in self.group_name_patterns.items() if isinstance(pattern, re.Pattern)
-        }
-        # Primarily, characters are speakers. Groups might be if they have a collective voice represented.
+        # Speaker candidates: every seeding cast subject (the speaking roster plus
+        # groups, which may have a collective voice); props are excluded.
         speaker_name_patterns = {
-            **char_patterns_for_speakers,
-            **group_patterns_for_speakers,
+            name: pattern
+            for desc in SUBJECTS.cast_subjects()
+            if desc.seed
+            for name, pattern in self.name_patterns.get(desc.key, {}).items()
+            if isinstance(pattern, re.Pattern)
         }
 
         for line in lines:
@@ -411,10 +420,7 @@ Return an empty array `[]` if none.'''
         patterns = {}
         for char_name, char_data in self.characters_data.items():
             names = [char_name]
-            if isinstance(char_data, dict) and "aliases" in char_data:
-                aliases = char_data.get("aliases", [])
-                if isinstance(aliases, list):
-                    names.extend(aliases)
+            names.extend(SUBJECTS.entry_aliases(char_data))
 
             sex = char_data.get("sex") if isinstance(char_data, dict) else None
             pronouns = []
@@ -513,16 +519,13 @@ Return an empty array `[]` if none.'''
 
         # Determine characters present in the current scene once
         scene_active_characters = []
-        if self.current_scene_data and isinstance(self.current_scene_data.get("now"), dict) and isinstance(self.current_scene_data["now"].get("who"), dict):
-            characters = self.current_scene_data["now"]["who"].get("characters")
-            if isinstance(characters, dict):
-                for char_info in characters.values():
-                    if isinstance(char_info, dict) and "name" in char_info:
-                        scene_active_characters.append(char_info["name"])
-            elif isinstance(characters, list):
-                for char_info in characters:
-                    if isinstance(char_info, dict) and "name" in char_info:
-                        scene_active_characters.append(char_info["name"])
+        _who = SUBJECTS.scene_who(self.current_scene_data)
+        if isinstance(_who, dict) and self.speakers_key:
+            _bucket = _who.get(self.speakers_key)
+            _items = _bucket.values() if isinstance(_bucket, dict) else (_bucket if isinstance(_bucket, list) else [])
+            for char_info in _items:
+                if isinstance(char_info, dict) and char_info.get("name"):
+                    scene_active_characters.append(char_info["name"])
 
         # Split into paragraphs
         paragraphs = [p.strip() for p in message.split("\n\n") if p.strip()]
@@ -541,17 +544,13 @@ Return an empty array `[]` if none.'''
                 speakers = paragraph_speakers
 
                 # Extract entities directly mentioned in the current sentence
-                characters_mentioned_in_sentence = self._extract_entities(sentence_text, self.character_name_patterns)
-                groups_referenced_in_sentence = self._extract_entities(sentence_text, self.group_name_patterns)
-                elements_referenced_in_sentence = self._extract_entities(sentence_text, self.element_name_patterns)
-                events_referenced_in_sentence = self._extract_entities(sentence_text, self.event_name_patterns)
-
                 subjects_referenced = {
-                    "characters": characters_mentioned_in_sentence,
-                    "groups": groups_referenced_in_sentence,
-                    "elements": elements_referenced_in_sentence,
-                    "events": events_referenced_in_sentence,
+                    desc.key: self._extract_entities(sentence_text, self.name_patterns.get(desc.key, {}))
+                    for desc in SUBJECTS.cast_subjects()
                 }
+                subjects_referenced[SUBJECTS.archive_key()] = self._extract_entities(
+                    sentence_text, self.event_name_patterns
+                )
 
                 chunks.append(
                     {
