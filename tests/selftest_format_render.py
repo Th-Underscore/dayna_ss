@@ -150,6 +150,22 @@ check(_probe.strip_markers("line\n<<<<<<<<<<<< .a.b\nnext") == "line\n\nnext",
 for _key, _out in rendered.items():
     check("<<<" not in _probe.strip_markers(_out), f"{_key}: stripped render carries no marker")
 
+# ---- enriched relationship payloads: the retriever replaces a stored stance string
+# with graph payload dicts (knows, group_status, ...). Rendering must show relation/status,
+# never the dict repr.
+enriched = json.loads((EXAMPLE / "characters.json").read_text(encoding="utf-8"))
+_first = next(iter(enriched["entries"]))
+_payload = {"relation": "knows", "status": "confirmed", "aliases": [], "events": [],
+            "importance": {"score": 75, "reason": "", "faction": "neutral"}}
+enriched["entries"][_first]["knows"] = {"some_fact": [_payload], "plain_fact": "knows"}
+enriched["entries"][_first]["group_status"] = {"The Guild": [_payload]}
+_try = FormattedData(enriched, "characters", parser=None, context_cache=None,
+                     extra_context={"_stale_entities": [], "metadata": []}).st
+check("{'relation'" not in _try, "enriched relationship payloads render without a dict repr")
+check("- some_fact: knows (confirmed)" in _try, "enriched knows renders relation and status")
+check("- plain_fact: knows" in _try, "stored knows stance still renders")
+check("- The Guild: knows (confirmed)" in _try, "enriched group_status renders relation and status")
+
 # ---- static (data-less) templates reach context: no_prompt entries have no subject
 # behind them, so they must render through FormattedData.render_static rather than
 # the empty-data guard that returns "".

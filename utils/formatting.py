@@ -134,7 +134,31 @@ def _get_jinja_env():
         _jinja_env.filters['tojsonc'] = to_jsonc
         _jinja_env.filters['range_list'] = _range_list
         _jinja_env.filters['cast_map'] = _build_cast_map
+        _jinja_env.filters['rel_text'] = _rel_text
     return _jinja_env
+
+
+def _rel_text(value: Any) -> str:
+    """Jinja filter: display a relationship value.
+
+    A stored relationship field holds a plain stance string; graph enrichment
+    replaces it with one payload dict or a list of them ({relation, status, ...}).
+    Rendering the raw value would print the dict repr into the prompt.
+    """
+    if isinstance(value, str):
+        return value
+    items = value if isinstance(value, (list, tuple)) else [value]
+    parts: list[str] = []
+    for item in items:
+        if isinstance(item, dict):
+            relation = str(item.get("relation", "") or "")
+            status = str(item.get("status", "") or "")
+            text = f"{relation} ({status})" if status else relation
+        else:
+            text = str(item)
+        if text:
+            parts.append(text)
+    return "; ".join(parts)
 
 
 def _range_list(start: int, end: int) -> list:
