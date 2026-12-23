@@ -14,6 +14,7 @@ Section numbers are final; older item numbers from the flat pre-split TODO are n
 | 3.3 | Entity resolution shared by write and read paths | 0 | High |
 | 3.5 | Renaming, splitting and merging entities (`reidentify` + `split_from`) | 1 gate question per rename/merge, 0 per split | High (rename/merge), Medium (split) |
 | 3.6 | ~~Entity minting: shared names-only enumeration → deterministic routing~~ **GATE MEASURED — build NOT justified** (Dec 11, `mint_classify.py`, 9 runs offline: junk share 0–44%, spread within one config family; classifier is shape-only so it over-counts) | One names-only call per scene boundary | ⛔ classification half closed; duplication half still unmeasured |
+| 3.7 | Entity identity at the source — placeholders in scene cast vs post-hoc near-duplicate description scan vs `same_as` pointer | Flat list declaration, 0 LLM calls for the scan | **Open** — settle with the offline scan probe, not by design choice |
 | 3.4 | Rewind safety for swipes, edits and deletes | 0 | High |
 | 4.1 | ~~World rules as deviations from real life~~ **DONE** | 1 call per scene boundary (rules query only) | ✅ |
 | 4.2 | ~~Epistemics (who knows what)~~ **DONE** — `Knowledge` subject + `KnowledgeItem` dataclass + `on_new_scene` trigger + format template; writer-side rendering fixed; per-character stance lines (`knows`) now render in the character block, 12/16 populated (s610) | 1 call per scene | ✅ |
@@ -23,7 +24,7 @@ Section numbers are final; older item numbers from the flat pre-split TODO are n
 | 4.6 | In-world lexicon — a shared `TermDef` gloss on Element/Group/Character/WorldRule, rendered inline and as an aggregated glossary | ~1–2 tokens per entry, no new call | Medium — after the replay probe |
 | 5.2 | ~~Values for characters~~ **DONE** — 16/16 characters populated, `source: inferred` dominant (s610) | Set at creation, revised on milestone | ✅ |
 | 5.3 | ~~Goals / intent~~ **DONE** — 16/16 populated with sensible horizons (s610) | Folded into the scene-boundary call | ✅ |
-| 5.4 | Spatial and physical state | Mostly code-derived | Medium |
+| 5.4 | Spatial and physical state — `last_seen` **IMPLEMENTED** (two derived axes + `present`), unvalidated live | Zero LLM calls, derived at retrieval | Medium — **5.6 is unblocked** |
 | 5.5 | Ownership and possession — `owned_by`/`held_by` on Element (title vs custody) | Rides on `add_new`/`branch_update` | High |
 | 5.6 | Conditions (status effects) — one `conditions` map with a valence enum | Rides on `add_new`/`branch_update` (unconfirmed) | Medium — after `last_seen` |
 | 6 | Skills, aptitudes and anchored scales | Small, plus a short `can_do` per entry | ✅ schema rework done (attributes/skills as keyed dicts) |
@@ -63,6 +64,8 @@ _history: list of { turn, scene, path, old, new, reason? }
 - It makes other items enforceable: a field that changes every scene becomes visible (5.1), and it supplies the tier-increase rate (6.2).
 
 Follow-up (not yet implemented): add `node` (the message node of the turn that produced the patch) and `actor` (`llm` | `user` | `system`) to each entry. Both are free at write time. `node` is what makes rewind possible (3.4) and `actor` is what makes user-edit precedence enforceable (3.2). A read of state as of an earlier turn is already possible in principle by loading that turn's snapshot directory (3.4 Evidence); `node` adds a turn-to-directory index and a cheaper replay of `_history`. Graphiti's bi-temporal edges are the reference (`memory_comparisons.md`, criterion 17).
+
+**Planned: `get_data(message_id)`** (on top of the committed jsonpatch delta history, `utils/history_delta.py`'s `state_after`): `get_data(30)` returns the data as of message 30, letting us read state *during* a scene rather than only at turn boundaries. Robustness note: data is summarized *after* an assistant message, so a user-message index must resolve to the correct boundary (the state as of the last completed assistant turn at/below that index), not crash or return the wrong side.
 
 ### 3.2 Source and precedence
 
@@ -248,6 +251,261 @@ The classification failure the gate was built for is still real at the top of th
 
 Open: does phase 1 need its own trigger action or can it ride `on_new_scene` as a pre-pass? Where a candidate matches entries in *two* subjects (the crowded scene in s605 matched three variant names across two subjects), phase 2 has no tie-break — first-match wins, or hold for the LLM. Should the enumeration also cover the event branches (`StoryEvents`, `OffscreenEvents`), which mint today and are the largest entry counts, or stay scoped to the four entity subjects for the first increment?
 
+### 3.7 Entity identity at the source: alternatives to mint-time deduplication
+
+Observed failure (s122, turn 031): `Old Ash` was minted at turn 027. The story then reveals him —
+*"Master Orrel Vance," he says* — and `add_new` minted a second entry. `Old Ash` remains in state
+**and** in the writer's context on every turn (17-44 mentions per turn throughout), so this is a
+duplicate-identity defect, not a context-loss defect. Correction to an earlier note: the roster
+never omitted him — at 20:23 the character `new_entry_query` was shown
+`['Soren Hakari', 'Kira Hakari', 'the Examiner', 'Bran Gale', 'Mirelle', 'Old Ash']`, the prompt
+already carried the DUPLICATES rule and `{{ branch_list }}`, and the model replied `["Orrel"]`
+anyway. (The earlier "left the roster" claim came from sqlite filters in naive UTC reading s121's
+calls; s122 runs 22:05-02:12 UTC.)
+
+**Why the minting call is the wrong place to fix this — corrected against the captured request
+(Dec 17).** It is a single-entry decision ("is this new?") that requires cross-entry knowledge
+("did I see this being 15 turns ago?"). The earlier framing said the two halves are never in the
+same context because the roster is names-only and "the identity evidence lives in descriptions the
+prompt does not show" — **that claim is false**, and the captured request proves it: `cfaa2af9`
+(s122 turn-031, 2026-12-16 01:23:25 UTC, response `["Orrel"]`) carries Old Ash's full description
+block in the 135,271-char system context (**"An elderly man who blocks the Hakari twins' path...
+His left forearm is hidden beneath a wrapped sleeve. He speaks in grunts..."**), and the
+narration in the same request labels the reveal in one message (§64: *Old Ash stops at a basalt
+slab...* → *"Lit by hand, every dusk," **Orrel grunts*** — the bridge verb "grunts" matching
+"speaks in grunts"). So the model had the description, the reveal, and the name — what the prompt
+never did is **ask the identity question**: it asks only "what's new" and points the DUPLICATES
+rule at a names-only list. The defect is question framing, not information availability, which is
+what motivates the query restructure (ordered questions + typed per-name response records) rather
+than a payload change. The roster being names-only is still true, and irrelevant to availability:
+the typed record only needs the model to *name* the key (roster suffices) and *judge* identity
+(system context sufficed here). Lexical determinism cannot close it either: the
+`reidentify` token-subset gate shares **zero** tokens between "Old Ash" and "Master Orrel Vance",
+which makes this the third measured instance of that gap (partial-name duplicates like "Master
+Vance" are caught; non-contiguous splits are not).
+
+So the useful question is not how to word the prompt but how to move the decision somewhere it is
+structurally cheaper. Four routes, ordered by how far they sit from the mint-time decision:
+
+| # | Route | What it does | Fixes | Status |
+|---|-------|--------------|-------|--------|
+| 1 | Mint placeholders in the scene cast, not the entity registry | a per-scene label never becomes a stable entry; the canonical entry appears when the story names the being | prevents | promising, **gated on R10** |
+| 2 | Near-duplicate description scan, post-hoc | one deterministic pass per subject over existing entries' prose | recovers | **the offline measurement to run first** |
+| 3 | `same_as` pointer, merge lazily at retrieval | an additive, reversible link instead of a rekey-and-rewrite | recovers | desirable once 2 finds the pair |
+| 4 | Provisional marking of minted placeholders | one underscore field so later passes can highlight them | mitigates | cheap enabler only |
+
+Route 1's honest cost is the one already rejected under policy-B terms: a presence that never
+receives a name has no home. The asymmetry has partly shifted — R10 now exists and the message
+index retains verbatim history — but s122 measured **0 of 2,669** docstore nodes carrying
+`scene_id` (s606 measured 297), so R10's anchor hop is unproven and this route cannot be built
+until that is. Constructed carefully it is still the strongest of the four, because it turns a
+merge problem into a non-problem.
+
+**Route 2's field set, and why it is a flat list.** The scan needs to know which fields
+constitute an entity's identity surface. Three declaration options, and only two are worth having:
+
+- **Derive it** — every `str`-typed field on the dataclass. Zero schema additions and fully general,
+  but it over-includes in a way that matters: it pulls in `status`, which was measured locational
+  8/8 on s122, and two characters sharing a location is *not* identity evidence — it is a
+  false-positive generator. Rejected.
+- **Declare a flat list in defaults** — `identity_fields: ["description", "biography"]` on
+  Character/Element/Group, with dict-shaped values (`properties`, `attributes`) concatenated by the
+  reader. Schema-driven, no per-subject Python, each type declares only what discriminates.
+- **Piggyback the render layer's field lists** — `format_templates.json` already carries per-subject
+  field sets for the STABILITY rule. Possible, but it couples a data concern to a file that changes
+  for visual reasons. Rejected.
+
+The likely objection to the flat list is that it cannot express a nested path (`foo.bar.baz`), so it
+"only really works on top-level fields." That is not a limitation here, because **no
+identity-relevant field in this schema is nested**: Character is `description`/`biography`/`traits`/
+`voice`, Element is `description` plus `properties`/`attributes` (dicts needing value concatenation,
+not descent), Group is `description`/`status`. A dotted-path language would solve a problem this
+problem does not have — and if a nested identity field ever genuinely appears, the codebase's
+existing move is to lift it (`held_by`/`owned_by` were promoted to edges for the same reason), not
+to invent a path parser. Rejected alongside: any `foo.bar.baz` path grammar.
+**Probe built and measured (Dec 16, `benchmarks/dedup_probe.py`, CPU-only, 13 runs on disk plus a
+synthetic fixture).** The question was whether a description-near-duplicate scan can catch the
+Old Ash / Master Orrel Vance class without an LLM. It can — with one correction to the design.
+
+Results, per run, top unvetoed pair and its IDF-cosine score:
+
+| run | top pair | score |
+|---|---|---|
+| s122 (`56b797bb`) | Old Ash ↔ Orrel | 0.607 |
+| s114 (`d489fbca`) | Old Ash ↔ Orrel | 0.556 |
+| s120 (`fc3a38d7`) | the broad-shouldered figure ↔ the man at the annex door | 0.646 |
+| s120 (`fc3a38d7`) | Orrel ↔ "Orrel signs the Trial rolls." | 0.494 |
+| s100 (`5b38d9e8`) | Mirelle Teague ↔ the girl with the leather pouch | 0.553 |
+| s627 (`9f35ce03`) | the Warden ↔ the woman with the cane | 0.606 |
+| s625 (`9c690aae`) | the hooded figure ↔ the presence in the dark | 0.550 |
+| s115 (`864ad356`) | Examiner ↔ Hesper Lowe | 0.366 |
+
+Eight of thirteen runs surface a real duplicate pair, including the s615/s616 case the doc opened
+with (Examiner ↔ Hesper Lowe, at the lowest score of the set) and the Old Ash/Orrel pair in two
+independent runs. The scan is genuinely recall-competitive with the problem it is aimed at.
+
+**The correction: no threshold separates duplicates from siblings, and no metric fixes it.** On
+the synthetic fixture the weakest true duplicate scores 0.498 while the Hakari twins score 0.588
+— the twins sit *between* the two true duplicates. Across thirteen real runs true duplicates
+range 0.206–0.747 while the twins range 0.243–0.588, so the distributions overlap and any
+threshold that catches the weak duplicate also merges the twins, which would destroy the premise
+of the story.
+
+Measured side by side on the synthetic fixture, all three candidate metrics rank the twins above
+the weaker duplicate: IDF-cosine 0.588, Jaccard 0.516, difflib ratio 0.802. On the real s122
+roster none of them does (duplicate 0.624/0.416/0.054 vs twins 0.442/0.361/0.024). So the
+ordering problem is **metric-independent** — it is not that the wrong similarity function was
+picked, it is that similarity is the wrong instrument for this distinction. IDF is kept anyway
+because it makes the scores comparable across roster sizes (the twins move 0.476 → 0.544 between
+a 4-entry and a 23-entry roster), which is what lets the candidate list be ranked rather than
+thresholded at all; difflib's character-level ratio is discarded as uninformative on
+description-length text (0.054 on a true duplicate).
+
+**What does work is one deterministic signal: reciprocal name mention.** Second pass, quantified
+over fifteen runs (each run's final character snapshot, veto applied before ranking):
+
+- **12 veto firings, 12 of them the twins** — and **0 runs where the twins survive to the top
+  unvetoed slot**. The one signal that reliably stops the worst merge is the one signal that is
+  cheap and deterministic.
+- **2 firings on other pairs, 1 of them wrong.** `Bran Gale` / `Mirelle` (s122) is correct — two
+  distinct classmates whose descriptions name each other. `the woman with mismatched eyes` /
+  `the woman with the cane` (s627) is a genuine error: two clause keys for one entity, whose
+  near-copy descriptions contain each other's clause words, so the veto reads them as siblings.
+  That is the shape the veto cannot see, and it is exactly the pair the token-subset gate *does*
+  catch (both keys are clause-shaped, so the union of the two candidate sources covers it).
+- The top unvetoed pair is a real duplicate or leaked junk in **13 of 15** runs — including three
+  runs whose top pair is a leaked-roster placeholder (`${currentEntriesList}` / `Here is the
+  current list`) or a sentence-fragment key, which are genuinely duplicate entries the minting
+  gate should never have created.
+
+**What does work is one deterministic signal: reciprocal name mention.** The Hakari twins'
+descriptions each name the other ("sharing every physical sight... with her twin sister Kira"),
+because two distinct people with a relationship describe each other; two entries that are one being
+do not, because the duplicate's description never invents the other key. The veto fires on 7 of 7
+runs where the twins would otherwise be the top pair, and never fires on a true duplicate in the
+fixture or in the thirteen runs. It is the highest-cost false-positive class, so it earns a
+dedicated signal rather than a threshold.
+
+**Verdict on 3.7 question 2: justified, but only as candidate generation.** The scan's role is to
+produce a ranked, veto-filtered candidate list that feeds the `reidentify` gate — the LLM decides,
+exactly as 3.5 already established — not to gate anything itself. What is *not* justified is a
+deterministic yes/no on the score. Route 1 (placeholders in the scene cast) remains gated on R10's
+anchor hop being unproven (0 of 2,669 nodes `scene_id`-stamped on s122), and route 3 (`same_as` +
+lazy merge) is unchanged: cheap once the scan finds the pair.
+
+**Implemented behind an opt-in flag (Dec 16, unvalidated live).** `_description_candidates` in
+`agents/data_summarizer/parsing.py` produces the ranked, veto-filtered candidate list;
+`DSReidentifyMixin._reidentify_candidate_set` unions it with the token-subset candidates and
+`_reidentify_check` asks the existing YES/NO gate on each. Three deliberate choices:
+
+- **`reidentify_description_scan` defaults to off.** The probe's verdict was candidate
+  generation, not detection, and an unvalidated gate must not fire in production. Same pattern as
+  3.7's sibling: `freeze_scene_prefix`.
+- **The log line records the score when a content candidate reaches the gate**, so a validation run
+  can measure how often the scan would have fired and on what — which is the measurement that
+  decides whether to flip the default.
+- **`identity_fields` is declared on `CharacterMap`/`GroupMap`/`ElementMap` defaults**
+  (`["description"]`), not hardcoded in Python, so the same code serves all three entity types.
+
+Verified on the real s122 snapshot: `Old Ash` proposes `Orrel` at 0.624 (the token-subset gate
+returns nothing for this pair, because they share no name token), `Orrel` proposes `Old Ash`
+symmetrically, and neither twin appears in the other's candidate list.
+
+The field-set question settled in the doc above is unchanged by the measurement: `description` is
+where the signal lives, dict-shaped fields contribute values, and the flat declaration is enough.
+A corollary the probe adds: IDF must be computed over the roster being scanned, because a bare
+Jaccard reverses the ranking, and a four-entry roster scores the twins at 0.476 where a
+twenty-three-entry roster scores them at 0.544 — the absolute number is not portable between
+rosters, which is a second reason the threshold cannot be fixed.
+
+**Post-mint placement: the gate moved from in front of generation to after it (Dec 17, unsoaked).**
+The first prototype put the content gate where the subset gate already sits — before generation, on
+the proposed name. Measured on the real s122 turn_031 case, pre-mint is the wrong side of the write:
+
+- The only proposed-side text that exists pre-generation is the scene narration, and it does not
+  bridge. Proposing `Orrel` with turn_031's narration against the pre-mint roster ranks the true
+  pair at **0.14 (noise, and not in the top three at all)** — while a *sibling* control (proposing
+  `Kira Hakari` with the same narration) tops at **0.36**. Any threshold that catches the true pair
+  fires first on siblings.
+- The reciprocal-name veto drops the true pair outright once the narration names both, which the
+  reveal turn always does.
+- Post-generation the numbers reverse: the generated descriptions rank the true pair **0.61–0.64,
+  rank 1, veto silent** — the descriptions are the fingerprint, not the narration.
+
+So the gate now runs after the entry is written (`discovery.py`, immediately after the `data[...]`
+assignment) and reuses `_reidentify_check`'s existing arbitration and `_apply_reidentify`'s alias
+fold, accepting only the fold direction (the established entry survives, the new name becomes an
+alias, the mint is dropped). A re-key is refused because pointers and the frozen prefix already
+hold the established key — that stays 3.5's decision. A score floor (`POST_MINT_SCAN_FLOOR = 0.30`)
+sits below every measured duplicate and above the measured narration noise, and the log records the
+score on every firing and every below-floor proposal so a soak can measure the distribution rather
+than trust the number.
+
+One consequence recorded honestly: **as committed, the scan was unreachable.** `_reidentify_check`'s
+only call site is pre-generation, where the proposed key is not yet in the roster, so
+`_description_candidates` returned `[]` and the flag did nothing. The post-mint wiring is what makes
+the committed mechanism fire at all.
+
+Also recorded from the seven-repo comparison fanout (memory_comparisons.md is ~1 month stale; treated
+as a guide only): four of seven systems make the add-vs-existing decision content-conditioned
+(TunnelVision cosine/trigram over title+content with a **redirect mode that declines the write and
+forces Update or `force=true`**, OpenVault's 4-tier ladder, Graphiti's LLM dedupe tier, Talemate's
+full-state refresh prompt). DSS's names-only mint roster was the outlier, and Talemate is its closest
+relative: the same LLM-check-plus-exact-key shape, the same failure ("Bob" vs "Bobby" near-misses
+unmerged), and no merge path at all. Luker validates the `identity_fields` flat-list choice
+(per-type declared key columns, prompt rule mirroring the code rule) and supplies the best merge
+shape found — archive-with-replacement with `supersededBy` + edge re-point.
+
+**Sequence, and where the complexity actually is.** Route 4's full chain — provisional marking, the
+new pass highlighting them, `reidentify` gaining a trigger from the pass — is more machinery than
+the problem needs, and the expensive coupling is the last link. Drop it: route 2's scan is
+deterministic and runs over the same roster, so **the scan can feed `reidentify` directly**, with no
+LLM pass existing at all. What survives is the flag (one underscore field, invisible to the LLM),
+the scan, and a prompt improvement to the existing dedup pass that highlights marked entries.
+
+**What would settle it, before any of this gets built.** Route 2 is the only one of the four that
+can be evaluated right now with no LLM, no soak and no schema change. One offline probe over runs
+already on disk — s122's final roster, plus s605/s615/s616 for the known failing pairs — running
+the near-duplicate scan over the declared field set and reporting pairs found and false positives.
+If it finds the Old Ash/Orrel pair and nothing else, route 2 is justified and route 3 follows
+cheaply. If it does not find it, the description set is the wrong fingerprint and the answer is
+route 1 gated on R10, which is a measurement of a different thing entirely. Either outcome is data,
+which is what the last three ranking-input mis-callings had too little of.
+
+### 3.7a Query-side identity resolution — implemented (Dec 18, awaiting soak)
+
+The query-side pass was built after the s122 capture proved the model already had the identity
+evidence (Old Ash's description in system context, the reveal in the same request) and minted `["Orrel"]`
+anyway: the prompt asked only "what's new" and never asked the identity question. So the fix is
+question framing, not more payload.
+
+**Prompt (Character/Group/Element `new_entry_query_prompt_template`).** Three ordered questions —
+whose identity was revealed this scene → who else should be merged → who is genuinely new — with
+one typed record per name: `{"<new name>": {"type": "reidentify", "value": "<existing entry>"}}`
+or `{"<new name>": {"type": "add_new"}}`. The reidentify record's semantics are stated in the prompt
+itself: the value entry is re-keyed to the key and the old key rotates into aliases. The seven event
+branches keep the flat array.
+
+**Parser (`_extract_entry_records`, parsing.py).** Accepts the typed record, the
+`{"new": "old"}` shorthand, and the legacy array, returning `(reidentify, add_new, structured)`.
+A malformed record degrades to `add_new` — minting is the guarded path (deterministic filter, token
+subset gate, post-mint content gate), while guessing at a broken merge would silently drop a being.
+
+**Wiring (`_execute_mint_reidentify`, discovery.py).** Records execute before generation, so a
+resolved identity costs zero generation calls. Both-existing names merge by alias (the established
+entry keeps its data, the other name is absorbed) rather than re-keying onto a taken key. A value
+naming no existing entry falls back to minting the name.
+
+**Not done:** no config flag. The response shape decides the path, which is the requested design, but
+it also means the template change is unconditional for entity maps and a same-seed relaunch would mix
+prompt regimes — validation must use a bumped seed (any existing state root would resume under the
+new prompt). Control: s122 (the Orrel false mint) and s125.
+
+**Falsifiable for the next run:** `Identity resolved in 'characters'` lines appear and the Orrel class
+is suppressed (no second entry minted for a revealed name); generation calls per scene boundary drop
+on merge turns; no new traceback class; events branches still answer flat arrays without parse
+failures.
+
 ## 4. World knowledge
 
 ### 4.1 Rules as deviations from real life
@@ -320,6 +578,22 @@ EventKnowledgeRole: established | reinforced | challenged | debunked
 - **Select items** first by an edge to a scene character, then by importance and status (`active` and `confirmed` before `debunked` and `resolved`), inside a budget set by the shared scorer (`retrieval_plan.md` R8).
 - **Omit** items with no edge to any scene character, rather than showing them unfiltered.
 
+**Measured on s142 (turn_100): nothing filters knowledge today, and the edges are dead in the graph.**
+139/139 entries rendered (29,947 chars = 11.7% of the 255 KB context). Three independent gaps:
+(1) `context_retriever.py:2080-2082` assigns the whole subject (`result.subjects["knowledge"] =
+self.knowledge`) and the template loops every entry — no `_get_relevant_entries`, no cap;
+(2) decayed-importance scoring never sees knowledge — `_unified_entity_aggregation` is called with
+`all_data = {Character, Group, Event, Element}` only, and `KnowledgeItem.importance` (139/139 scored,
+min 18 / p50 38 / max 60) is printed, never used to select (a 40 threshold cuts 71/139);
+(3) knowledge is not a graph node at all — `context_engine.py:987-993` omits `Knowledge` from
+`schema_classes`, and even with it added the `knows` edges still don't appear because
+`_build_from_schema` reads `relationship_format` from the container alias class (`Characters`,
+`Groups`), which omits `knows` (declared only on the entry classes `Character`/`Group`). Rebuilt from
+the s142 snapshot: 183 nodes / 617 rels / 0 knows; with `Knowledge` added: 322 nodes (+139 knowledge)
+/ 617 rels / still 0 knows. The data has 124 character→knowledge and 10 group→knowledge `knows`
+edges. The relevance dispatcher's anchor map is also hardcoded to Character/Element/Group, and
+`Knowledge` declares no `relevance` signal list.
+
 Verify with the Leak and Knowledge render probes (9).
 
 **Implementation:** `Knowledge` wrapper with `KnowledgeMap` (`dict[str, KnowledgeItem]`). Triggers: `on_new_scene` → `[add_new, perform_gate_check]` on `KnowledgeMap` (creation), `query_branch_for_changes` on `Knowledge` (modification). `Source` alias with `field_options` (5 values). `EpistemicStance` alias with `field_options` (5 values). `type` and `status` use `field_options` in KnowledgeItem defaults. `score_range: [0,100]` on Importance. `knows`/`learned` declared in `relationship_format` on wrapper classes (`Characters`, `Groups`, `StoryEvents`) for entity graph edge extraction — the string-value branch in `_process_relationship_dict` handles `dict[str, str]` edge labels. Format template renders entries with type/status/fact/importance/source. Schema-driven subject discovery — no code changes needed for the subject itself.
@@ -373,6 +647,37 @@ Plan:
 **Ties to recurring and future events:** the tie runs through the existing event spine, one-directional. `target` may reference a scene, chapter or arc entry (the deterministic `end.*` / `_starting_*` / `_ending_*` fields make "planned against scene N" computable without a new scheduling concept), and `horizon: arc` already aligns with chapter/arc boundaries. What is *not* added: recurrence. A beat is a one-shot; a recurring event is a pattern (a weekly ritual, a patrolling guard), not a schedule, and encoding cadence in the plan model would make plans carry event semantics. If recurring events are wanted later, they belong on `StoryEvent` (a `cadence` enum on the entry), reachable from a plan via `target` — not inside `Plan`.
 
 Verify with the existing Leak and Knowledge probes (9) plus one new: plant a plan at a scene boundary, complete it three scenes later, and check that the plan's `status` advances, its `held_by` stays single, and no knowledge item was minted to carry it.
+
+**Horizons — measured on s142, and the shape I'd argue for.**
+
+- `objectives` / `main_objective` is dead, not a channel being eclipsed: `main_objective == ''`,
+  `objectives == []` in all 101 turns (same root cause as the never-written `synopsis` — general_info's
+  `on_new_scene` is `query_branch_for_changes`, so every field logs `Skipping update
+  (trigger_update=False)`).
+- `goals` is live but tactical and monotonically accumulating: 15 → 22 → 45 → 49 → 59 goals over the
+  run, **horizon scene 45 / arc 1**, never pruned (Soren alone has 27 at turn_100, the oldest from the
+  opening scene). **13/59 (22%) are null-valued** (slug only, no `want`/`horizon`/`source`). Goals
+  render only above `importance_detail_threshold` (50): in turn_100 only Kira (85) and Soren (80) got
+  the full block with `Goals:`; the other 6 rendered characters got one-line roster entries.
+- `type: plan` items in s142: 0 — the 4.4 migration is a no-op on current data.
+
+So a plan is goal-shaped and held by the same character that holds goals (`held_by`), while 4.4's
+argument that it is not *knowledge* still holds. Putting it in `Knowledge.plans` splits one
+character's forward-looking state across two subjects; extending `Goal` (add `steps`, `status`,
+`held_by`/`known_by`) keeps it in one place. Do **not** add short/medium/long as a third vocabulary —
+`horizon: scene | arc` already exists on `Goal` and is re-declared on `Plan`, and the doc's own
+`target` (scene/chapter/arc ref, with deterministic `end.*` / `_starting_*` / `_ending_*`) makes
+"when it resolves" computable, so short/medium/long is a derived bucket, not a field. Keep meta
+plans out of the character-held map: story-world plans are `held_by` characters, writer-side
+directives are `general_info`'s job (currently dead).
+
+Placement: after `current_scene_now` / `entity_current_state`, inline, `stability: turn` — plans are
+per-turn state like HP/conditions, and the scene-stable head is the prefix-cached region, so a
+per-turn block in the head would bust the cache every turn.
+
+Open risk to settle first: goals already grow with no lifecycle (22% null, 27 on one character); a
+`steps` list appended per scene compounds that, and capping steps at 8 does not bound the number of
+plans. The mechanism needs `status` plus a real close/prune path.
 
 ### 4.5 Far item: path-bound knowledge items ("everything is a knowledge item")
 
@@ -492,11 +797,27 @@ Fold the update into the scene-boundary call, not per-entry patches. `hiding` an
 
 `current_scene` tracks where characters are now. The gap is where they are when not in the scene, and the system must not hallucinate movement.
 
-- **`last_seen` in code,** updated from `current_scene.now.who` each turn: `{scene, location, turn}`. Zero LLM calls.
+- **`last_seen` in code.** IMPLEMENTED as two derived axes on `EventParticipant` and `compute_last_seen`, zero LLM calls, nothing persisted (same contract as `_stale_entities`):
+  - `EventParticipant.present: bool` — the party is ACTING in this scene (live, by relay, writing, or video call) as opposed to merely being referenced or discussed. Required, not `bool | null`: a null field lets the LLM dodge the question, and the question is the whole value of asking it. **`participants` only** — `setpieces` got its own `EventSetpiece` struct (`{importance}`) because `present` asks a question with a real answer for people and groups and none at all for props, so requiring it there would spend the archive's densest field on an invented answer. Breaking change, no back-compat alias, consistent with the `cast_map` rename.
+  - `present_scenes` — scenes they acted in, tail-capped at 3, so the writer can say what the last few scenes were rather than only the most recent.
+  - `last_known` / `known_since` — most recent scene **or offscreen** carrying any reference, regardless of participation. A scenes-only scan drops off-stage characters who are being talked about, which is precisely the case this axis exists for.
+  - `scenes_since` is a subtraction against `current_scene._scene_number`, not a walk.
+- **Rendering split.** Roster line carries the single value only (`; last in a scene 2 scenes ago ("Title")`); the tail and `last_known` live in the detail tier (importance ≥ 50), each as its own line. Derived text carries **no edit pointer** — the `<<<` convention means "this came from here, edit it here", so a derived block must not carry one or it teaches the LLM to write to it. Applies to `characters` and `groups`; groups will not populate until the LLM starts listing groups as scene participants (same self-healing migration `present` grants characters).
+- **Scene order is authoritative, not assumed.** `sorted_event_keys` orders by the archive-stamped `start._message_node`, because `merge_underscore_preserve` rebuilds a dict in the NEW data's key order — a full-rewrite branch update takes whatever order the LLM emitted, so insertion order is one LLM whim away from silently inverting every `last_seen` derivation. Entries with an unreadable node sort last preserving relative order; the fallback is unknown, not first. Measured on 912 snapshots / 34 max scenes / 17,665 participant entries before writing this: zero missing nodes, zero violations — evidence about the current regime, not a guarantee.
 - **Surface "last seen at X, N scenes ago," not "is at X."** Optionally downgrade confidence as scenes pass. Only an explicit statement ("Dex left for the docks") sets a new location, and that comes from the scene-boundary call.
-- **Physical state:** a small struct on characters and groups (`held_items`, `injuries`, `attire`), overwritten like `status`. Injuries use the severity enum from 6.2. ~~Pick one source of truth for who holds what, either `held_by` on elements or `held_items` on characters.~~ **RESOLVED by 5.5 — `owned_by`/`held_by` on Element, no Character mirror.**
+- **Location stays out of scope, deliberately.** `EventParticipant` records attendance, not location, and one scene spans multiple locations (the twins under the arch while the Examiner is at the gate), so any single place claim would be fabricated. The doc's earlier `{scene, location, turn}` shape cannot be filled honestly and was not implemented.
+- **Physical state:** ~~a small struct on characters and groups (`held_items`, `injuries`, `attire`), overwritten like `status`. Injuries use the severity enum from 6.2.~~ Pick one source of truth for who holds what — **RESOLVED by 5.5: `owned_by`/`held_by` on Element, no Character mirror**, which retires `held_items` outright. `injuries` **folds into 5.6's `conditions`** (an injury is an affliction) rather than getting its own field — two homes for a broken arm, and it strands 6.2's severity enum as an unbuilt dependency. `attire` is now covered by `wearing` on `SceneCharacterState` (5.4a).
 - **Place state (candidate):** Smart-Memory's state cards track `hazards`, `accessibility`, `damage` and `occupants` for places, which suits a heist (a sealed door, a tripped alarm, a collapsed corridor). Keep `hazards`, `accessibility` and `damage` as short overwritten strings on location elements. Derive `occupants` in code from `last_seen` instead of storing it. Add it only if the writer context will use it.
 - **Small enums:** element `condition` (intact, damaged, lost, consumed). Character `lifecycle` (active, absent, deceased, unknown) only if not already tracked; I did not check.
+
+### 5.4a Scene-scoped `state` + `crystallize` (BUILT, uncommitted pending soak)
+
+Home for the fast-changing physical facts that have no schema home today: outfit, mood, and location. Subject-scoped fast-changing values are the class that produced four measured staleness bugs (`_ending_scene` nulled, `_scene_number` never populated, `_starting_scene` overwritten, goals entries nulled), so the design puts the state on the **scene**, where it self-expires with the scene and needs no burn-down rule.
+
+- **Shape (typed, not free-key):** a `state` field on the three Scene* structs, typed per type — `SceneCharacterState {location: str, wearing: list[str], carrying: list[str], mood: str}`, `SceneGroupState {location}`, `SceneElementState {location}`. `location` **moved into it** (zero Python reads `Scene*.location`; every reference lives in `format_templates.json`, now at the `c.state.location` shape). "current" is redundant inside `CurrentScene`, hence `state` not `current_state`.
+- **Entity side:** `Character.current_state = CharacterCurrentState {hp, mana, conditions}`; `Group.current_state = GroupCurrentState {conditions}`; `Element.current_state = ElementCurrentState {conditions, durability}`. `conditions` is consolidated here as the single home across all three (top-level `conditions` removed); `attributes` holds max values (max HP, max durability), `current_state` holds current.
+- **`crystallize` (the carry mechanism, settled + built):** a dict-action under `on_new_scene` on each Scene* struct — `{action: crystallize, from: state, target: <subject>.entries[{{ name }}]._last_state}`. At the scene boundary it one-way copies each cast entry's `state` onto the entity's underscore-private `_last_state` (per #1020: stripped from schema/example JSON and LLM output, purely programmatic). Decisions: (1) **no scene-start seeding** — the model has the data in system context when writing the new scene's `start`; (2) **carry everything** — no per-channel policy, staleness self-expires; (3) **supersedes Route 1** — `compute_last_seen` can read location off the archived scene's `state` (or the entity's `_last_state`) instead of a `cast_map` extension.
+- **attire gap closed:** `wearing` on `SceneCharacterState` records what someone is wearing (was the one item 5.6 did not subsume).
 
 ### 5.5 Ownership and possession
 

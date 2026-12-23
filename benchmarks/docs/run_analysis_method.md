@@ -18,16 +18,21 @@ How to analyze a completed long-horizon soak run. Replicable for any run.
 
 ## Analysis Scripts
 
-Two scripts automate the bulk of the analysis. Run both before deep-diving.
+`deep_timing.py` and `analyze_run.py` automate the bulk of the end-of-run analysis;
+`soak_health.py` is the fast health check (mid-run and triage). The rest are targeted
+instruments. Run `deep_timing.py`, `analyze_run.py` and `soak_health.py` before deep-diving.
+
+All scripts in `scripts/` resolve bare run names and extension-relative paths through
+`scripts/run_paths.py`, so they work from any cwd.
 
 ### `deep_timing.py`
 
 Per-subject, per-action timing from `dss_calls.jsonl`.
 
 ```bash
-python3 benchmarks/deep_timing.py <run_dir>            # full report
-python3 benchmarks/deep_timing.py <run_dir> --slices 5 # + per-slice breakdowns
-python3 benchmarks/deep_timing.py <run_dir> --turns 1,22  # turn range filter
+python3 scripts/deep_timing.py <run_dir>            # full report
+python3 scripts/deep_timing.py <run_dir> --slices 5 # + per-slice breakdowns
+python3 scripts/deep_timing.py <run_dir> --turns 1,22  # turn range filter
 ```
 
 `--slices N` divides the turn range into N equal slices and prints per-slice
@@ -39,10 +44,10 @@ overall DSS/writer stats per slice. Replaces the old 6-command `--turns` approac
 State evolution + prose quality from `turn_NNN/*` files. Writes a Markdown report.
 
 ```bash
-python3 benchmarks/analyze_run.py <run_dir>                          # both sections
-python3 benchmarks/analyze_run.py <run_dir> --sections state         # state only
-python3 benchmarks/analyze_run.py <run_dir> --sections prose         # prose only
-python3 benchmarks/analyze_run.py <run_dir> --out PATH --sample 15   # custom output
+python3 scripts/analyze_run.py <run_dir>                          # both sections
+python3 scripts/analyze_run.py <run_dir> --sections state         # state only
+python3 scripts/analyze_run.py <run_dir> --sections prose         # prose only
+python3 scripts/analyze_run.py <run_dir> --out PATH --sample 15   # custom output
 ```
 
 **State section:** per-turn tracking table, turns-per-scene, entity growth curves,
@@ -58,8 +63,8 @@ story-prose** presence, so a gap can be attributed to retrieval, the write side,
 or the writer's non-echo.
 
 ```bash
-python3 benchmarks/retrieval_eval.py <run_dir>
-python3 benchmarks/retrieval_eval.py <run_dir> --spreadsheet benchmarks/spreadsheets/shounen_twins.json
+python3 scripts/retrieval_eval.py <run_dir>
+python3 scripts/retrieval_eval.py <run_dir> --spreadsheet benchmarks/spreadsheets/shounen_twins.json
 ```
 
 By-type retention 1.00 across the board means there is nothing left to fix on
@@ -91,7 +96,7 @@ when the question is whether the judge's *per-turn* checks are right, rather
 than whether a narrative claim is right.
 
 ```bash
-python3 benchmarks/judge_audit.py <run_dir> [--turn N]
+python3 scripts/judge_audit.py <run_dir> [--turn N]
 ```
 
 ### `tests/verify_overview_claims.py`
@@ -131,6 +136,61 @@ Two rules the instrument enforces on itself, both learned by getting them wrong:
 A run carrying the capture can distinguish "the judge wrote 3 claims and all 3
 were removed" from "the judge wrote none". Without it only the latter is
 knowable.
+
+### `soak_health.py`
+
+One-command health report for a run (mid-run checkpoint or end-of-run triage). Mechanical
+I/O only — no LLM calls. Sections: `log` (error-class counts + first traceback),
+`trajectory` (per-turn state counts), `delta` (anchors/checkpoints/hybrids + `load_state`
+replay), `crystallize` (`_last_state` coverage), `standing` (placeholder keys, scene range
+chain, roster junk, determiner-led names, subset-name pairs, entry anomalies, graph, log
+`full` stat values).
+
+```bash
+python3 scripts/soak_health.py                                      # newest run + newest soak log
+python3 scripts/soak_health.py <run_dir> [--log PATH] [--history PATH] [--sections log,trajectory,delta,crystallize,standing]
+```
+
+Run, log and history chat are resolved automatically: `run` defaults to the most recently
+modified run with `turn_*` dirs; `--log` defaults to the newest
+`benchmarks/runs/logs/shounen_twins_*.log`; history defaults to the newest `soak_*` chat
+under `sandbox/user_data/history/`. Subject keys, shapes and nested fields come from the
+schema registry (`utils/subject_names.py`), so the report follows the schema instead of a
+hard-coded subject list.
+
+### `audit_hardcoding.py`
+
+Audits the engine tree (`agents/`, `rag/`, `utils/`, `ui/`, `runtime*.py`, `script.py`,
+`shared.py`, `test_direct.py`) for hard-coded subject / struct / nested-field vocabulary.
+Vocabulary comes from the schema's folded `subjects` map (subject keys plus each
+descriptor's container and entry struct names). Categories: `subjects_attr`,
+`subject_key`, `struct_name`, `nested_field`, `dict_key`. `--detail` prints each hit as
+`path:line: [value] source` (deduped per line), `--json` emits `{category: [{file, line,
+value}]}`, `--category` (repeatable) narrows, path args scope the scan.
+
+```bash
+python3 scripts/audit_hardcoding.py [--detail] [--json] [--category NAME] [path...]
+python3 scripts/audit_hardcoding.py --category subjects_attr             # should be 0
+```
+
+### `replay_request.py`
+
+Replays captured oaiproxy requests against the local endpoint with overridden parameters,
+without fixtures: pulls the full `request_messages` + `params` of a request by id from the
+oaiproxy dashboard API (`:5001/__dashboard/api`), applies overrides, sends them through
+`writer_replay.call`, and reports finish reason, completion/reasoning tokens, content and
+reasoning lengths, whether a `<thinking>` block is in content, and the post-strip prose
+length. Used to validate a model's behaviour under different reasoning/`max_tokens`
+caps (e.g. the reply-turn `custom_reply_parameters`).
+
+```bash
+python3 benchmarks/replay_request.py --id 2aa7c9d1 2a543e67 --n 2 \
+    --enable-thinking --reasoning-effort xhigh --max-tokens 8192
+python3 benchmarks/replay_request.py --ping --max-tokens 256 --enable-thinking
+```
+
+`--file` accepts saved oaiproxy entry JSON files, `--out` writes the raw per-call content
+and reasoning, and `--no-thinking` drops `reasoning_effort` / disables thinking.
 
 ### Supporting modules
 
@@ -339,11 +399,13 @@ an early read while the deeper analysis runs.
 
 ### Step 2: Run analysis scripts + targeted deep-dives
 
-Run both scripts (they produce the bulk of the analysis):
+Run `soak_health.py` first for the mechanical health pass (log counts, trajectory,
+delta chain, crystallize, standing checks), then both analysis scripts:
 
 ```bash
-python3 benchmarks/deep_timing.py <run_dir> --slices 5
-python3 benchmarks/analyze_run.py <run_dir> --out benchmarks/docs/<run_id>_analysis.md
+python3 scripts/soak_health.py <run_dir>
+python3 scripts/deep_timing.py <run_dir> --slices 5
+python3 scripts/analyze_run.py <run_dir> --out benchmarks/docs/<run_id>_analysis.md
 ```
 
 Then the parent reads the script outputs and does **targeted deep-dives** on
@@ -445,8 +507,8 @@ Use `deep_timing.py --turns N,N` for specific turns to see the per-call breakdow
 turns are typically the ones with the most DSS calls (scene turns that trigger cascades):
 
 ```bash
-python3 benchmarks/deep_timing.py <run_dir> --turns 60,60
-python3 benchmarks/deep_timing.py <run_dir> --turns 84,84
+python3 scripts/deep_timing.py <run_dir> --turns 60,60
+python3 scripts/deep_timing.py <run_dir> --turns 84,84
 ```
 
 This shows which subjects/actions fired and their individual call times.
@@ -546,6 +608,22 @@ For subagent-dispatched runs (100+ turns), each subagent writes its own
 
 Checks to perform at natural pause points (reboot, timeout kill, user-initiated stop) to verify the run is healthy before resuming.
 
+### Scheduling check-ins (no 10-minute notifications)
+
+The run is started outside the tool (the user runs `tmp.sh`). Do not hold a tracked background
+bash task for it — that is polled every 10 minutes and fires a notification each time (~48 for
+an 8-hour soak). Instead arm a `Monitor` per checkpoint with `timeoutSeconds=0` (disables the
+300 s silence stop — a silent `sleep` is otherwise killed after 5 minutes):
+
+```
+Monitor(command="sleep 3600; echo SOAK_CHECKPOINT_1H", match="SOAK_CHECKPOINT_1H",
+        timeoutSeconds=0, onDone="1-hour soak checkpoint: basic mid-run checks")
+```
+
+Arm 1 h / 3 h / 8 h (`sleep 3600` / `10800` / `28800`) at once, or re-arm the next at each wake.
+End the turn — the wake delivers `onDone` as the next instruction. `CheckLater(delaySeconds=N,
+prompt=...)` is the alternative when no shell command is needed.
+
 ### Data structure integrity
 
 - **`events.json` top-level keys** — must be exactly `['past', 'scenes', 'chapters', 'beats']`. Any other key (especially `'events'`) indicates the LLM echoed the branch name as a parent wrapper (the bug the prompt fixes target).
@@ -616,269 +694,158 @@ mid-run review (general health) or the 3-axis subagent analysis (general quality
 these verify a specific feature landed correctly. Remove the section once the run attains
 excellent quality for this standard.
 
-### Validated checks
+### Standing checks (every run)
 
-These checks were added for specific features and are now confirmed working.
-Keep them for regression monitoring but they are no longer the primary focus.
+These verify invariants no specific feature owns. One grep per run, worth keeping permanently.
+Run `python3 scripts/soak_health.py <run_dir>` for the mechanical pass over log counts,
+trajectory, delta chain, crystallize and the structural checks below.
 
-- **Knowledge population** — 29 entries in s562. Clean vocab. ✅
-- **CHECK_ARCHIVE trigger system** — Scenes 1:1 with scene turns, chapters
-  increment at boundaries, synopsis updates. ✅
-- **Format template restructure** — No `_history`/`_message_node` in rendered
-  prompts, no bare `N/A` artifacts, path markers stripped. ✅
-- **`stamp_end_message_nodes` guard** — 15/16 unique `_message_node` values
-  (1 shared due to placeholder scene). ✅
-- **PATH SCOPE integrity** — Clean top-level keys, no corruption. ✅
-- **Schema-agnostic retrieval** — `subjects` dict, 0 errors, all subjects
-  populated. ✅
-- **Chapter LLM gate check** — Signal-detection framing (s563: 11 chapters,
-  proper titles). ✅
+- **Zero tracebacks attributable to our code.** Pre-existing classes are exempt but must be
+  named when seen: the `message_chunker.py` punkt `LookupError` when nltk data is absent, and the
+  `recursive_set` shape class.
+- **`missed` = 0** on the `context_use_judged` rollup — the writer-context contract, with
+  appropriately-omitted as the expected majority.
+- **No placeholder archive keys** — grep the final `events.json` scenes/chapters for keys
+  containing `REPLACE` or starting `SCENE #`/`CHAPTER #` (expect 0).
+- **Scene ranges chain** — scene N's `start._message_node` = scene N-1's `end._message_node` + 1,
+  spans are the scene's true 3-6 messages, and every covered message belongs to exactly one scene.
+- **Roster junk share** — post-cast character entries that are unnamed or determiner-led
+  descriptors. The minting-gate contract is ≤2 of 10.
+- **No `a X` / `the X` orphan pairs** and no partial-name duplicates ("Master Orrel Vance" /
+  "Master Vance") left unflagged — article dedupe is deterministic, partial-name needs `reidentify`.
+- **No flattened dict-of-dataclass entries.** For every `dict[str, <dataclass>]` field, the keys
+  must be entry names, never the dataclass's own field names. `soak_health.py standing` reports
+  non-dict/empty entry values as the cheap proxy; the field-name check stays manual.
+- **No duplicate `long_horizon_soak.py` processes** before treating a run as clean — a harness-killed
+  launch leaves its python child alive, and two writers on one state root produce mixed-provenance
+  turns that look fine in the log.
 
-### Character fields: values / goals / plans (s594–s610)
+### Validated (regression monitoring only)
 
-Schema + prompt rework for `values`, `goals` and the `plan` KnowledgeItem type.
-Verify from the final state snapshot and the writer context:
+These checks were added for specific features and are now confirmed working. Keep them for
+regression monitoring; they are no longer the primary focus.
 
-- **Values populated** — every character carries 2-4 values with `maxim`,
-  `drives`, `source`; no `"N/A": null` placeholder entries (s610: 16/16).
-- **Goals populated** — `want` + `horizon` + `source` per character; horizons
-  split scene/arc sensibly (s610: 16/16).
-- **No N/A regression** — the "Never emit N/A" directive must not cause field
-  omission; `coping`/`in_tension_with` may be `null` but must be PRESENT.
-- **Rendered in writer context** — `Values:`, `Goals:` appear in the
-  characters block of `context.txt`.
+- **Knowledge population** — 29 entries in s562. Clean vocab.
+- **CHECK_ARCHIVE trigger system** — Scenes 1:1 with scene turns, chapters increment at boundaries, synopsis updates.
+- **Format template restructure** — No `_history`/`_message_node` in rendered prompts, no bare `N/A` artifacts, path markers stripped.
+- **`stamp_end_message_nodes` guard** — 15/16 unique `_message_node` values.
+- **PATH SCOPE integrity** — Clean top-level keys, no corruption.
+- **Schema-agnostic retrieval** — `subjects` dict, 0 errors, all subjects populated (s144, 16 turns).
+- **Chapter LLM gate check** — Signal-detection framing.
+- **Matured: `Polymorphic target_type`** — the list-vs-string `.lower()` crash class fixed at both call sites.
+- **Matured: `select_entries_to_update`** — the 70-80% events-call reduction measured on s579.
+- **Matured: graph-relevance filtering in `apply_updates`** — input tokens plateau sublinearly.
+- **Matured: spurious `"0"` dict keys** — the `_resolve_path_keys` integer skip.
+- **Matured: judge demote / STATE LAG** — subsumed by `context_use_judged`.
+- **Delta history** — validated s142 (101 turns: 102 delta dirs / 101 turns, checkpoints at 30/60/90,
+  digest match at every depth, 0 jsonpatch errors/skips) and s144 (18 dirs, digest-verified).
+  Regression check only: dirs/turn ≈ 1.0, checkpoints at depth % 30 == 0, 0 jsonpatch errors/skips.
+- **Crystallize** — validated s144: `Crystallized` fires at scene boundaries, `_last_state` on all
+  characters from turn 3 (the `now.who` fix).
+- **`entity_current_state` template** — renders `### Current Status` after `current_scene_now`;
+  empty bundle renders '' and is skipped.
 
-### knows / beats / template field coverage (s607–s610)
+### Validated in s145 (regression monitoring only)
 
-- **Beats reach the writer** — `#### Beats` appears in the events section of
-  `context.txt` when `events.beats` has entries (was: retrieval buckets omitted
-  beats, so the roster rendered nothing).
-- **Stance lines render** — `Knows:` flat lines (`- slug: stance`) appear in the
-  characters block for the ~75% of characters with `knows`.
-- **Element attributes/properties render** — `Attributes:`/`Properties:` appear
-  for high-importance elements (detail tier only).
-- **scene catalyst/outcome render** — `catalyst:`/`outcome:` appear on scene
-  roster lines in the events section.
-- **No placeholder archive keys** — grep the final `events.json` scenes/chapters
-  for keys containing `REPLACE` or starting `SCENE #`/`CHAPTER #` (expect 0).
-- **Scene ranges chain** — scene N's `start._message_node` = scene N-1's
-  `end._message_node` + 1, spans are the scene's true 3-6 messages, and every
-  message in the cover range belongs to exactly one scene (no gaps/overlaps).
+All of the following were confirmed on the seed-145 run (62 turns, 8-hour checkpoint;
+`benchmarks/docs/interim_findings/seed145_delta_mechanism.md`):
 
-### Chunk stamping cost (s610 regression watch)
+- **Prompt template consolidation** — 0 missing-key fallbacks; 0 `Raw response: YES`; no
+  PATH SCOPE prefix failures; guidance blocks verified in a live update prompt (STABILITY,
+  KEYED FIELDS, PATH SCOPE, PATH TYPES, EMPTY ENTRY, CANONICAL KEY CONSTRAINT, PATH VALIDITY;
+  CONDITIONS on Character/Group/Element only; IDENTITY BINDING on Character only); one
+  `Please provide your response` line per update; TTFT-implied prefix hit 88.4–89.1% (vs 88.2%
+  in s144).
+- **Trigger/template fixes** — GeneralInfo rules grew to 12; Objective `perform_gate_check` +
+  `query_changes` fire (9× each per objective) and the `gate_check_fail` importance update fires;
+  no dead Chapter/Arc gate checks.
+- **`current_state` every-turn update** — 1,289 `current_state/perform_update` calls across 63
+  turns (every entity, every turn); hp/stamina/durability all `n/m` (0 malformed across 62
+  snapshots), no `mana`, no `'full'`; conditions created and deleted (the Examiner's 4 cleared at
+  turn 24); `entity_current_state` renders HP/Stamina/Durability/Conditions.
+- **Schema-agnostic subjects** — entity graph 158 nodes / 477 rels including knowledge 75 and
+  `knows` 175 at importance 75; knowledge appears in `relevant_entities` 56/63 turns; all
+  subjects assembled (knowledge 62/63, arcs from turn 26).
 
-The bulk-stamp fix removed a per-turn O(story length) docstore persist storm
-(~98s/turn). On the next run, confirm via the harness's internal phase timers
-(`summarization done in Xs` in the log) that the DSS phase's non-LLM share is
-back to a small fraction — and that `Updated metadata for N nodes` lines no
-longer number in the dozens per turn.
+### s148 validation window (unvalidated)
 
-### Polymorphic target_type
+Changes landed after s145 (s146 exposed them, s147 predated the knowledge fix). Verify on
+the seed-148 run before moving them to the validated list.
 
-`CharacterMilestone.target_type` is now a list (e.g.
-`["offscreen","beat","scene","chapter","arc"]`). Verify:
+- **Knowledge branch update (template + engine root `value`)** — the Knowledge
+  `branch_update_prompt_template` now carries the `Example of expected output if updates
+  are needed:` block (`[{"path": "entries.<slug>", "value": {...}}]`), PATH VALIDITY
+  allows a new `entries.<slug>`, and RULES `type:` includes `plan`. The engine fix renders
+  the branch data as `value` when a subject-root prompt passes no keys (it was `null` for
+  `knowledge` and `general_info`). Checks: 0 `[knowledge] 1 path(s) failed validation` /
+  0 `response contained no parseable updates`; a live knowledge `apply_updates` prompt
+  shows the entries JSON under `Current knowledge entries:` (not `null`) and the example
+  block; knowledge entries land through path ops (new `entries.<slug>` plus existing
+  `entries.<slug>.<field>`); `general_info` root branch updates render a non-null
+  `Current entry state`.
+- **Reply-turn reasoning budget** — `dss_config.json` `custom_reply_parameters`
+  (`enable_thinking: true, reasoning_effort: xhigh, max_tokens: 8192`) applies to the
+  reply call only; DSS calls stay `max_tokens 2048 / enable_thinking false`. Check in
+  oaiproxy: every reply request carries those params; replies are non-empty prose (no
+  `<thinking>` in content, no empty reply); `reply_flags: []` on every turn;
+  `computed.verbatim_echo` shows `min_span: 10`; count any `reply post-check`
+  regenerations.
+- **Planner `note_ids` normalisation** — `parse_plan` maps bare ints / `n8` to `nNN`
+  (`[1, 11] -> ['n01','n11']`); `_plan_view` no longer raises `sequence item 0: expected
+  str instance, int found`. Check: no `_plan_view` traceback and plans survive past
+  turn 10.
+- **Judge / overview prompt refresh** — `improvement` on every per-turn judge record;
+  the rolling overview carries `top_improvements` (2–4 deduped imperatives) and 0-based
+  turn indices that land on the matching `turn_NNN`; STATE LAG extended to `contradicted`
+  (per-scene `_last_state` / `current_scene.now` lag is `unverifiable`, not contradicted);
+  note retention graded against the story (`note_retention n=0` when the notes were never
+  planted). Compare judge numbers against s145 (mean mf 2.36 / median 2.0 — the inflated
+  penalties were the lag bug).
+- **Reasoning-tag strip + echo guard** — `strip_thinking` matches the tag by name
+  (`<think>`, `<thinking>`, `<seed:think>`, unterminated); the verbatim-echo floor is 10
+  words (`_REPLY_ECHO_SPAN`); `reply_flags` (`thinking_tag`, `echo_cross`, `echo_self`,
+  `empty`) is present on every turn; a reasoning-only reply is retried, never published.
 
-- **No crashes** — 0 `AttributeError` in the run log (the list-vs-string
-  `.lower()`/`.capitalize()`/`+ "s"` crashes are the regression risk).
-- **No `no matching step`** errors related to milestone/relationship fields.
+### Open / watch list (carried from s145)
 
-### Graph-relevance filtering in apply_updates
+- **Conditions accumulation** — conditions never resolve for the active cast (newcomer 14,
+  Soren 8, Kindle Test candles 24 by turn 61); the `entity_current_state` block grows with every
+  event. Watch the growth rate.
+- **Identity duplicates** — `the newcomer` / `Orrel Vance` remained two mutually-aliased entries;
+  `Old Ash.aliases == ['Old Ash']` self-alias.
+- **Arcs update truncation** — 9 arcs `apply_updates` responses were truncated JSON (arc summary
+  exceeds the output budget), 3 retries each then skipped.
+- **Overview failures** — `rolling_overview_032`/`_040` failed with cloud network errors
+  (2 of 7 overviews missing).
+- **`entity_current_state` leading `|`** — groups with conditions only render
+  `**name**: | Conditions: ...`.
+- **Harness `_seed_dss_directive` out-of-band write** — `general_info.json` is written after the
+  engine's `commit()`; check `_digest(_read_state(ckpt)) == record["digest"]` at checkpoints.
+  Failed at both s145 checkpoints (depth 30, 60); replay unaffected.
+- **Stale-field residue** — `Unexpected field 'location'`/`'mood'` on SceneCharacter
+  (37 + 4) and SceneElement (1) in s145.
+- **`get_data(N)`** — still unimplemented.
 
-`_create_update_prompt` now filters `current_value` to only entries in the
-entity graph's relevance set. Verify:
+## Golden-fixture suite (`scripts/run_tests.py`)
 
-- **Filter activates** — in a long run (50+ turns), the input token count for
-  `apply_updates` on growing branches (beats, scenes) should plateau or grow
-  sublinearly, NOT linearly with entry count. Compare `avg_in` across slices:
-  if it stays roughly flat while entry count grows, the filter is working.
-- **No data loss** — filtered entries should still be present in the state
-  files (the filter only narrows the LLM prompt, not the data).
+Repaired Dec 17 (was unrunnable since Sept): ten of its scenario modules were deleted upstream, so
+every import failed. Guarded with `_optional()` — missing modules report SKIPPED instead of making the
+suite unimportable. Current state: **12 tests, 10 pass, 2 pre-existing failures** unrelated to the
+repair (it only touches import plumbing) and not yet investigated:
 
-### `select_entries_to_update` filtering
+- `gate_check_update_vs_preserve` — golden expects `importance: {score, reason, faction}` on the
+  character after turn 1; the current engine emits no `importance` block, and the scripted
+  description text differs. Golden files were last touched Nov 2; the schema has moved since.
+- `soak_conversation` — 3 planted facts, 0 retained; `f2_raid` and `f3_voice` are expected to survive.
 
-Events branches (StoryEvents, OffscreenEvents, Scenes, Chapters) now use
-`select_entries_to_update` to cap per-entry `apply_updates` to the 2-3 entries
-the LLM selects, instead of recursing into all entries.
+Both need their own work item. The seven instruments moved from `benchmarks/` to `scripts/` in the
+same pass resolve run dirs through `scripts/run_paths.py`, so bare run names and
+`benchmarks/runs/...` paths both work from any cwd.
 
-- **Select calls present** — `select_entries` action appears in `dss_calls.jsonl`
-  for events branches (beats, scenes, offscreen, chapters).
-- **Filter reduces apply_updates** — compare `apply_updates` call count for
-  events branches against a pre-select baseline (s573: ~78 chapter calls,
-  ~75 full-branch calls). Expect 70-80% reduction.
-- **No empty selections on active branches** — if the LLM selects 0 entries
-  for a branch that clearly has active content, the filter may be too aggressive.
-
-### Hierarchical archival triggers (`on_{unit}_archived`)
-
-Arcs now trigger on `on_chapter_archived` instead of `on_new_scene`, making
-arc archival dependent on a chapter having archived in the same turn.
-
-- **Arcs only fire after chapters** — in the log, `on_chapter_archived` trigger
-  should appear on the same turn as a chapter archive, never on a scene-only turn.
-- **No independent arc archives** — an arc archive on a turn where no chapter
-  archived indicates the hierarchy is broken.
-- **`_turn_start_numbers` snapshot** — the trigger map for arcs should be
-  `{'on_chapter_archived': [...]}` only when `_chapter_number` increased.
-
-### Attribute/Skill/Value dataclass restructure
-
-`Character.attributes` and `Element.attributes` changed from `list[str]`
-to `dict[str, Attribute]`; `Character.skills: dict[str, Skill]` and
-`Character.values: dict[str, Value]` added.
-
-- **Attributes are dicts** — in `characters.json`, each entry's `attributes`
-  should be a dict of `{name: {can_do, tier, source}}`, not a list of strings.
-- **Skills populated** — at least one character should have a non-empty `skills`
-  dict by mid-run.
-- **Values populated** — each character should have 2–4 real `values` entries
-  (`{name: {maxim, drives, in_tension_with, source, coping}}`). No `"N/A": null`
-  placeholder entries. The `source` field should be `stated`, `demonstrated`,
-  or `inferred` (never empty).
-- **Template renders correctly** — in the log's rendered prompts, attributes
-  should appear as `- name: can_do (tier N)` lines, values as
-  `- name: maxim → drives (tension: X)` lines, not raw dicts.
-
-### Underscore structural fields + archive path restoration
-
-`_starting_scene`/`_ending_scene`/`_starting_chapter`/`_ending_chapter` are
-underscore-prefixed (invisible to LLM in prompts) and ALWAYS restored from the
-programmatic archive template (overwriting any LLM modification, not just nulls).
-
-- **All `_ending_scene` values non-None and inclusive** — every chapter entry
-  in `events.json` must have a non-None `_ending_scene` equal to the LAST scene
-  in that chapter (not the first scene of the next chapter).
-- **All `_ending_chapter` values non-None and inclusive** — every arc entry in
-  `arcs.json` must have a non-None `_ending_chapter`.
-- **`_starting_scene` correct** — each chapter's `_starting_scene` must equal
-  the previous chapter's `_ending_scene + 1` (no gaps, no overlaps).
-- **`_chapter_start_scene` / `_arc_start_chapter` present** — in
-  `current_scene.json`, these tracking fields should be set after the first
-  chapter/arc archive.
-- **Cadence gate functional** — chapters should NOT archive on every scene turn.
-  Expected: ~1 chapter per 6-10 scenes (with `suggested_min_scenes=6`),
-  not 1 per 2-3 scenes.
-
-### span_context in archive refine prompts
-
-The `new_entry_prompt_template` for chapters/arcs now receives `span_context`
-(the actual scene/chapter entries within the span) so the LLM summarizes
-from real data rather than paraphrasing from general context.
-
-- **No chapter replication** — consecutive chapter summaries should NOT repeat
-  the same scene content. If chapter N+1's summary duplicates chapter N's,
-  the span_context constraint is not working.
-- **span_context in log** — in the soak log, archive refine calls for chapters
-  should show a `span_context` section listing the specific scenes.
-
-### Validation consolidation (`_generate_validated_entry`)
-
-All 4 whole-entry data-write paths (`add_new`, `check_archive` refine,
-`perform_update` dict path, `apply_updates`) now validate LLM output against
-the schema via `validate_data` before accepting it. Invalid entries are
-rejected with error feedback and retried (max 3 attempts).
-
-- **No silent schema violations** — no entries in state files should have
-  missing required fields or wrong types. If the LLM produces a violation,
-  the log should show a validation retry (not a silent acceptance).
-- **Rejections after 3 attempts** — the log may show "all attempts failed"
-  for genuinely unfixable violations (e.g. LLM consistently produces wrong
-  shape). These are acceptable; the entry is discarded rather than corrupted.
-
-### Spurious list-index skip in `_resolve_path_keys`
-
-When the LLM emits a path like `group_status.Halcyon Forge Academy.0.aliases.0`
-(spurious `.0` in a dict context), the path resolver now skips the integer
-string instead of creating a phantom `"0"` key in the dict.
-
-- **No `"0"` keys in dict fields** — in `characters.json`, `group_status`
-  entries should NOT contain a `"0"` key. The correct path is
-  `group_status.<name>.aliases.0` (no intermediate `.0`).
-
-### Memory fidelity demote fix
-
-The harness no longer demotes `partial` memory verdicts to `missing` when the
-`state_quote` is empty. Only `retained`/`saved` verdicts require a verbatim
-quote; `partial`/`stale` are accepted at face value.
-
-- **Partial verdicts preserved** — in `result.json` judge records, items with
-  status `partial` should remain `partial` (not downgraded to `missing`).
-  The computed `memory_fidelity` score should reflect this.
-
-### Judge STATE LAG caveat
-
-The judge system prompt now instructs that facts established in the current
-(still-open) scene are pending absorption and should NOT be marked `missing`.
-
-- **Early-turn memory scores** — turn 5 (first judged turn) `memory_fidelity`
-  should NOT be 1.0 due to the state being empty before the first scene archive.
-  Expected: ≥ 2.5 on the first judged turn (facts from the opening scene are
-  pending, not missing).
-
-### Show-don't-tell (twins' shared perception)
-
-The `shounen_twins.json` spreadsheet now includes a taboo: do not state that
-the twins' shared perception mirrors/links/syncs their senses — show the
-effect in the moment without naming the mechanism.
-
-- **No mechanism-naming** — in the replies, the twins' shared perception
-  should be shown through simultaneous sensory experience ("she sees it, he
-  sees it") without explicit statements like "the impact mirrors to my twin"
-  or "our senses are linked".
-
-### Entity minting gate (s623/s624)
-
-Prompt + deterministic dedupe for `add_new` on characters: stable designation, no descriptive clauses,
-aggregates/crowds routed to groups, article-variant dedupe.
-
-- Post-cast junk share: <= 2 of 10 entries, nothing unnamed or descriptive
-- Zero `a X` / `the X` pairs both present as entries (article dedupe is deterministic)
-- Crowds minted as characters: zero
-- Partial-name duplicates ("Master Orrel Vance" / "Master Vance") — **expected until 3.5
-  `reidentify`**; record them, they are not a gate failure
-
-### Context use / unused detail (s622/s623)
-
-- `ctx a/b` present per turn in `result.json`; the judge returns `unused_detail_checks`
-- **`missed` = 0** is the contract; appropriately_omitted is the expected majority
-- Own-POV character excluded before the denominator is computed
-
-### Level-2 director (`instr_mode 2`)
-
-- Director block: 2-4 concrete stored things with why-lines plus one PACE/DIALOGUE line; tier variants
-  carry `[recall]`/`[obvious]` tags with one mandatory recall pick
-- Beat-dropping irrelevant picks is design success, not a defect
-- Default is `none`; any A/B re-runs the control **on the same server session**
-- Fork-arm A/B (s625 mode-0 vs s626 mode-2 from the same turn-52 state): `missed` 0 in both arms,
-  used/turn 3.8 -> 4.3, judge appropriateness mix flipped (28 omitted-ok / 6 paraphrase ->
-  6 omitted-ok / 11 paraphrase). memory_fidelity 2.70 -> 1.75 on 5-6 verdicts — unresolved, needs
-  denser judge coverage. The raw ratio (32.7% -> 65.4%) is a denominator effect (roster 11.6 -> 6.6)
-
-### Entity reidentify (s625+)
-
-Pre-mint gate for a partial restatement of an existing entry (token-subset relation
-between a proposed and an existing name), merged mechanically under the canonical name.
-
-- `reidentify:` log lines appear on the merge turns; a merge re-keys the entry and
-  records the losers in `aliases`
-- Post-cast duplicate entries (same person, two keys) stay at 0 after a merge has fired
-- The gate does NOT fire on relatives sharing a surname (`Soren Hakari` vs `Kira Hakari`)
-- No `a X` / `the X` orphan pairs, no placeholder keys, no dangling pointers (a cleaned
-  entry's references in other subjects resolve to the canonical key)
-- Rendered gate prompt verified hermetically: `tests/probe_reidentify_prompt.py`
-
-### R0 triad recall (`retrieval_eval.py`)
-
-- Zero write gaps and zero retrieval-only gaps at every checkpoint; by-type retention 1.00
-- The needle matcher in this scorer is still literal, so the echo number is a lower bound
-
-### Scene-stable prefix and Prefix-C delta (seed 705 A/B)
-
-- `measure_scene_split.py` --label "arm B" reads the real writer requests from the router db
-- 'Start:' in head / not 'Now:' / 'Now:' is the last history pair → 4/4
-- within-scene byte-identical heads: freeze arm 12/19, control 0/19
-- head divergence confined to `### Scene Focus` / `### Current Scene`; never in subject blocks
-- mid-scene entry produces a `CONTEXT FOR THIS TURN` block and never reaches the frozen head
-- `tests/selftest_context_delta.py` 15/15 (hermetic, no run data needed)
+The hermetic selftests are run separately: `bash textgen/scripts/run_selftests.sh [pattern]`
+(from the textgen root) runs every `extensions/dayna_ss/tests/*selftest_*.py` with a 300 s
+per-file timeout and prints `failing files: N` — the gate is `failing files: 0`. The script
+resolves the extension root from its own location, so it works from any cwd.
 
 ## Lessons Learned
 

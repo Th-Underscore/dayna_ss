@@ -120,6 +120,7 @@
 `0` = Stranger
     - [X] “favour” level for negative/positive relationship
 - [ ] Entity aggregation decay
+- [ ] Per-edge decay values: let each relationship edge declare how fast/slow it decays per hop
 - [X] Instead of expanding lists (modifying the actual data structure), just add comments for each element e.g.
 
 ```jsonc
@@ -279,7 +280,7 @@ Open: how to structure spreadsheets to serve both modes (e.g. ability/role field
 - [ ] Handle `_continue` — debug how TGWUI passes `_continue`, `user_input`, and `state["history"]` during "Continue"
 - [ ] Handle message edits — detect changes, re-summarize only affected fields (pairs with the change-diff persistence item above)
 - [ ] Stop/cancel mid-generation — restore original seed, clean partial summaries
-- [ ] Backtrack history when no history_path exists
+- [ ] Backtrack history when no history_path exists (diffing/reconstruction is available via `state_after`, but backtracking itself is not implemented; mechanism is unchanged — hash backwards until a hit, then reconstruct via `state_after` if the hit dir is delta-mode)
 - [ ] Graceful child-phase failure in _update_recursive
 - [ ] Schema editor UI — tree view + JSON import/export + immutable default fallback
 - [ ] Fix banned_prefixes str/list parse edge case (script.py)
