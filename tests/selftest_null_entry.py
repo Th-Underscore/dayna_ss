@@ -1,12 +1,8 @@
-"""Layer 5: a null that addresses a whole dataclass entry is a dead slot, not an absent value.
+"""Layer 5: a null (or a remove op) on a whole dataclass entry deletes that entry.
 
-Measured on s122: the LLM emits {"path": "goals.pass_the_ashen_gate", "value": null} -- a null
-for an entire Goal entry, mixing the not-applicable convention it uses for FIELDS ("hiding":
-null) into the entry slot. recursive_set writes that null, both write paths then refuse a None
-parent, so every later per-field write is skipped and the literal None reaches the writer's
-context. Kira's goals ended 4-of-7 null with 176 skipped field writes.
-
-Null stays legal for a field, for a plain scalar field, and for a container of scalars.
+Null on a field stays legal (Goal.hiding is legitimately null for "not applicable"), and a
+null on the container itself is still refused -- only an entry inside a container can be
+removed.
 """
 import json
 import sys
@@ -47,22 +43,21 @@ def chk(label, ok, detail=""):
         FAILS.append(label)
 
 
-# --- rejected: null where an entry (or the entry map) is the target -----------------------
+# --- a null on an entry deletes that entry --------------------------------------------------
 for path in ("goals.pass_the_ashen_gate", "goals.light_the_hearth_lamp", "goals.swear_annex_oath"):
     valid, errors = run(path, None)
-    chk(f"null for entry '{path}' rejected with feedback",
-        not valid and any("null is not a valid value for an entry" in e for e in errors),
+    chk(f"null for entry '{path}' becomes a removal",
+        len(valid) == 1 and valid[0].get("remove") is True and not errors,
         f"valid={valid} errs={errors}")
 
 valid, errors = run("goals", None)
 chk("null for the whole dict-of-dataclass container rejected",
-    not valid and any("null is not a valid value for an entry" in e for e in errors),
-    f"valid={valid} errs={errors}")
+    not valid and bool(errors), f"valid={valid} errs={errors}")
 
 # the retry path feeds the error back, so the message must name the offending path
-valid, errors = run("goals.enter_the_ember_annex", None)
+valid, errors = run("goals", None)
 chk("the error names the path so retry feedback is actionable",
-    any("goals.enter_the_ember_annex" in e for e in errors), str(errors))
+    any("'goals'" in e for e in errors), str(errors))
 
 # --- allowed: null where a FIELD or a scalar container is the target ----------------------
 for label, path in (
@@ -90,9 +85,9 @@ for label, path in (
     ("a null relationship field", "relationships.Soren Hakari.relation"),
 ):
     valid, errors = run(path, None)
-    expect_reject = label.startswith("a null participant")
-    ok = (not valid) if expect_reject else bool(valid)
-    chk(f"{label} {'rejected' if expect_reject else 'allowed'}", ok, f"valid={valid} errs={errors}")
+    expect_remove = label.startswith("a null participant")
+    ok = (bool(valid) and valid[0].get("remove") is True) if expect_remove else bool(valid)
+    chk(f"{label} {'becomes a removal' if expect_remove else 'allowed'}", ok, f"valid={valid} errs={errors}")
 
 # --- helper-level regression --------------------------------------------------------------
 chk("helper: goads-style entry path is an entry", ds._path_targets_entry(["goals", "x"], CHAR))

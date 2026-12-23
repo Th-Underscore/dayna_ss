@@ -57,6 +57,7 @@ class Updates(TurnCollaborator):
         self._parse_llm_field_updates = parse_llm_field_updates
 
     _HISTORY_CAP = 20
+    _MAX_ENTRY_REMOVALS = 20
 
     def _record_history(self, data: dict, path_str: str, old_value, new_value):
         """Append a change record to the entry's private _history list.
@@ -518,6 +519,59 @@ class Updates(TurnCollaborator):
             pass
         return value
 
+    @staticmethod
+    def _resolve_alias_type(ftype):
+        """Follow alias definitions to the underlying type (KnowledgeMap -> dict[str, KnowledgeItem])."""
+        depth = 0
+        while getattr(ftype, "definition_type", None) == "alias" and depth < 8:
+            ftype = getattr(getattr(ftype, "_field", None), "type", None)
+            if ftype is None:
+                return None
+            depth += 1
+        return ftype
+
+    def _resolve_path_kind(self, keyList: list, schema_class) -> tuple[str | None, Any]:
+        """Classify `keyList` against the schema.
+
+        Returns ("entry", entry_type) when the path names one entry inside a declared
+        container field, ("container", value_type) when it names the container itself,
+        ("field", None) for a declared field, and (None, None) when it resolves to
+        neither. Alias fields resolve to their underlying container (a subject-level
+        `entries` map declared as `dict[str, KnowledgeItem]` is a container like any
+        other).
+        """
+        if schema_class is None or not keyList:
+            return None, None
+        node = self._resolve_alias_type(schema_class)
+        n = len(keyList)
+        i = 0
+        while i < n:
+            fields = getattr(node, "_fields", None)
+            key = keyList[i]
+            if not isinstance(fields, dict) or not isinstance(key, str) or key not in fields:
+                return None, None
+            ftype = self._resolve_alias_type(fields[key].type)
+            origin = getattr(ftype, "__origin__", None)
+            args = getattr(ftype, "__args__", None) or ()
+            if origin in (dict, list):
+                value_type = self._resolve_alias_type(args[-1] if args else None)
+                if i == n - 1:
+                    return "container", value_type
+                if i == n - 2:
+                    return "entry", value_type
+                if getattr(value_type, "_fields", None) is None:
+                    return "field", None
+                node = value_type
+                i += 2
+                continue
+            if i == n - 1:
+                return "field", None
+            if getattr(ftype, "_fields", None) is None:
+                return None, None
+            node = ftype
+            i += 1
+        return None, None
+
     def _path_targets_entry(self, keyList: list, schema_class) -> bool:
         """True when `keyList` addresses a whole dataclass entry, not a field inside one.
 
@@ -527,28 +581,46 @@ class Updates(TurnCollaborator):
         fields. Writing null to an entry instead produces a slot both write paths refuse, so no
         later update can revive it.
         """
-        if schema_class is None or not keyList:
+        kind, value_type = self._resolve_path_kind(keyList, schema_class)
+        if kind == "entry":
+            return True
+        return kind == "container" and getattr(value_type, "_fields", None) is not None
+
+    def _is_entry_removal(self, keyList: list, schema_class) -> bool:
+        """True when `keyList` names one entry inside a declared container field.
+
+        A key of a dict-of-structs (goals.<slug>, current_state.conditions.<slug>,
+        knows.<slug>), a key of a dict of scalars (held_by.<name>) or an index into
+        a list field. Never a struct field, never the container itself, never a
+        private `_`-prefixed key.
+        """
+        if schema_class is None or len(keyList) < 2:
             return False
-        node = schema_class
-        for i, key in enumerate(keyList):
-            fields = getattr(node, "_fields", None)
-            if not isinstance(fields, dict) or key not in fields:
-                return False
-            ftype = fields[key].type
-            if getattr(ftype, "__origin__", None) is dict:
-                args = getattr(ftype, "__args__", None)
-                if args and isinstance(args[1], ParsedSchemaClass):
-                    # the container is the last thing consumed, so the NEXT key is an entry,
-                    # and the key after that would be a field inside it.
-                    return i == len(keyList) - 2 or i == len(keyList) - 1
-                node = args[1] if args else None
-                if node is None:
-                    return False
-                continue
-            if getattr(ftype, "_fields", None) is None:
-                return i == len(keyList) - 1 and False
-            node = ftype
-        return False
+        if any(isinstance(k, str) and k.startswith("_") for k in keyList):
+            return False
+        kind, _ = self._resolve_path_kind(keyList, schema_class)
+        return kind == "entry"
+
+    @staticmethod
+    def _remove_entry(data: dict, keyList: list) -> tuple[bool, Any]:
+        """Delete the entry named by `keyList`. Returns (removed, old_value)."""
+        if not keyList:
+            return False, None
+        parent = recursive_get(data, keyList[:-1]) if len(keyList) > 1 else data
+        last = keyList[-1]
+        if isinstance(parent, dict):
+            if last not in parent:
+                return False, None
+            return True, parent.pop(last)
+        if isinstance(parent, list):
+            try:
+                idx = int(last)
+            except (TypeError, ValueError):
+                return False, None
+            if not (-len(parent) <= idx < len(parent)):
+                return False, None
+            return True, parent.pop(idx)
+        return False, None
 
     def _validate_branch_updates(
         self,
@@ -572,15 +644,20 @@ class Updates(TurnCollaborator):
 
         valid_updates = []
         errors = []
+        removals = 0
         for update_item in parsed_updates:
             path_str = update_item["path"]
             value = update_item["value"]
+            pointer_keys = update_item.get("keys")
 
             # Layer 1: strip branch-name prefix
             if "." in branch_name and path_str.startswith(branch_name + "."):
                 path_str = path_str[len(branch_name) + 1:]
+            if pointer_keys and pointer_keys[0] == branch_name:
+                pointer_keys = pointer_keys[1:]
+                path_str = ".".join(pointer_keys)
 
-            keyList = split_keys_to_list(path_str)
+            keyList = list(pointer_keys) if pointer_keys else split_keys_to_list(path_str)
             keyList = _resolve_path_keys(data, keyList)
 
             # Layer 2: parent existence — create missing intermediates with
@@ -637,14 +714,35 @@ class Updates(TurnCollaborator):
             # Layer 4: coerce empty container type mismatch (LLM emits [] where dict expected)
             value = self._coerce_value_to_schema_type(value, schema_class, keyList)
 
-            # Layer 5: a null that addresses a whole dataclass entry is not a "no value", it
-            # is a dead slot. Both write paths refuse a None parent, so nothing downstream can
-            # revive the key and the literal None reaches the writer's context. Null stays
-            # legal for a field (Goal.hiding is legitimately null for "not applicable").
-            if value is None and self._path_targets_entry(keyList, schema_class):
+            # Layer 5: a null (or a remove op) on a whole dataclass entry deletes that
+            # entry. Null on a field stays legal (Goal.hiding is legitimately null for
+            # "not applicable"); a removal only ever addresses an entry inside a
+            # declared container, never a struct field and never the container itself.
+            if update_item.get("op") == "remove" or (value is None and self._path_targets_entry(keyList, schema_class)):
+                if not self._is_entry_removal(keyList, schema_class):
+                    errors.append(
+                        f"path '{path_str}': only an entry inside a container can be removed"
+                    )
+                    continue
+                if removals >= self._MAX_ENTRY_REMOVALS:
+                    errors.append(
+                        f"path '{path_str}': too many removals in one update (max {self._MAX_ENTRY_REMOVALS})"
+                    )
+                    continue
+                removals += 1
+                valid_updates.append({"path": path_str, "value": None, "keyList": keyList, "remove": True})
+                continue
+
+            # A struct entry must be written as an object — a scalar would replace
+            # the whole entry instead of updating a field inside it.
+            entry_kind, entry_type = self._resolve_path_kind(keyList, schema_class)
+            if (
+                entry_kind == "entry"
+                and getattr(entry_type, "_fields", None) is not None
+                and not isinstance(value, dict)
+            ):
                 errors.append(
-                    f"path '{path_str}': null is not a valid value for an entry -- omit the "
-                    f"path or supply the entry's fields"
+                    f"path '{path_str}': expected an object for this entry, got {type(value).__name__}"
                 )
                 continue
 
@@ -666,6 +764,17 @@ class Updates(TurnCollaborator):
             path_str = update["path"]
             value = update["value"]
             keyList = update["keyList"]
+            if update.get("remove"):
+                try:
+                    removed, old_value = self._remove_entry(data, keyList)
+                    if removed:
+                        log.info(f"{_GRAY}[{branch_name}] Removing entry: {path_str} (was {json.dumps(old_value, default=str)[:200]}){_RESET}")
+                        formatted_updates.append({"path": path_str, "value": None, "old_value": old_value, "removed": True})
+                    else:
+                        log.info(f"{_GRAY}[{branch_name}] Removal target absent: {path_str}{_RESET}")
+                except Exception as e:
+                    log.error(f"{_ERROR}[{branch_name}] Failed to remove {path_str}: {e}{_RESET}")
+                continue
             # H3 (referent-resolution gate): retarget dangling referents in the
             # value onto their canonical same-branch node.
             value = _retarget_value(value, data)
