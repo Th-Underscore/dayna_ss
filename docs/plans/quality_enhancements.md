@@ -1143,6 +1143,7 @@ The current `format_templates.json` renders all subjects as flat `Field --- valu
 11. **3.2** Precedence rule, then `source` on goals, threads, rules and character and group relationships, after knowledge and values exist.
 12. **7.2** Roll-up of arc `plot_threads` from threads, once threads exist and arcs close during a run.
 13. **6** Skills, aptitudes and ladders. **PARTIAL** — schema rework done (attributes/skills as keyed dicts with `can_do`, `tier`, `source`) and both ladders render (`capability_ladders` block in `format_templates.json`). Remaining: code validation, migration of old `list[str]` data.
+14. **11** Unbounded fields: 11.1 decay traversal fixes (prerequisite) → 11.2 branch-update deletion → 11.3 knowledge selection → 11.4 identity merge → 11.5 context budget (last resort).
 
 **5.2 / 5.3 / 4.3 — DONE, validated s594–s610.** Values and goals populate for every character (16/16 by s610), sources mix stated/demonstrated/inferred with behavior-derived maxims, and the `plan` KnowledgeItem type rides the existing knowledge trigger (0 entries early is expected — plans need multi-character machination to observe). Both render in the writer context; 4.2's per-stance `knows` lines shipped flat as designed.
 
@@ -1233,3 +1234,107 @@ Scope decisions that need data first:
 - Should `source` apply to group `purpose` and `culture`? These are often inferred from few observations, but a per-field source adds a sibling field for scalars. An entry-level marker, or routing group facts through `knowledge`, may be cleaner.
 - Do character and group relationships need `source`? The soak has too few updates (34 on two characters) to measure. Decide once the change log provides data.
 - Should element relationships be tracked at all, or restricted to important elements? The soak shows 260 updates and 22% revisited paths for the lowest-value relationship type.
+
+## 11. Unbounded fields, pruning and relevance
+
+Fields that grow without bound (knowledge, conditions, goals, `held_by`) are managed by the LLM through the
+branch-update prompts, not by a programmatic lifecycle: the prompt tells the model to delete what resolved,
+and the write path has to accept that. Three pieces: LLM-driven deletion (11.2), decayed-relevance selection
+for knowledge (11.3), and identity merging (11.4). The relevance scorer has to be fixed before anything is
+built on it (11.1), and a context budget stays as a last resort (11.5).
+
+Measured: s149 turn_018 (19 turns) — knowledge 60 entries, conditions 81, goals 13; s145 turn_61/100 —
+conditions 142, goals 59.
+
+### 11.1 Decay traversal fixes (prerequisite)
+
+`traverse_graph_detailed` (`rag/structured_rag/entity_graph_query.py:667`) has two defects and an order
+dependency. All three were measured on the s149 `turn_018` snapshot:
+
+- **Last-entry-only (713-725).** `for nbr in neighbors:` is dedented out of `for entry in entries:`, so only
+  the last entry of a field's target list is traversed. Kira's two `character→character` edges (`The Examiner`
+  @35, `The Annex caretaker` @55) are never reached — `relationships` is `[character, element]` and only
+  `element` is walked; `character.milestones` walks only `arc` (offscreen/beat/scene/chapter dropped);
+  `group.owned_by` dropped.
+- **Path chaining (748-780).** A node that already has a path record never records its own direct edge
+  (`if previous_paths:` builds only combined paths). A seed reached from another seed has its outgoing edges
+  gated by the incoming edge: group @50 → character → knowledge = `50 * 0.5^0.4 = 37.9` instead of 75. With
+  the group seed, Kira's record holds 19 paths, all from the group.
+- **Order dependence (699).** `list(relevant.keys())` order comes from a string set (hash-randomized per
+  process); with chaining, which node is expanded first decides the score. Same graph and seeds, four
+  `PYTHONHASHSEED` values: `knowledge` 20 / 3 / 20 / 3, `element` 1 / 0 / 1 / 0. The relevance set is not
+  reproducible across processes.
+
+Fix (validated in simulation — all four hash seeds give `character 4, element 1, group 3, knowledge 20`):
+move the `for nbr in neighbors:` block inside `for entry in entries:`, always record the direct 1-hop path
+alongside combined paths, iterate types/names/neighbors in sorted order.
+
+**Convergence policy.** `_apply_convergence` (`retriever_relevance.py:565-602`) averages source relevance
+across every vouching source, so one weak co-vouch drags a direct seed edge under `final_threshold` (75).
+Under a fixed hash seed: default `knowledge 20, character 4` vs `convergence_enabled=False` `knowledge 37,
+character 6`. All 69 `knows` edges carry importance 75, and 16 of the 40 dropped knowledge entries are known
+by a scene character. Two edits: (a) at 566-569 `source_relevance` takes `max(rel, init_rel.get(id, 0.0))`
+(using the seed map built at 550-553) so a seed's own relevance is its seed relevance (75), not its best
+inbound path (50 from a group edge); (b) at 601 `relevance = max(base_rel, base_rel + (pull_target - base_rel)
+* pull_strength)` so convergence never demotes. Convergence stays a consensus boost.
+
+### 11.2 Branch-update deletion
+
+The templates already say `DELETE the entry (emit a change setting the key's value to null)`, but
+`_validate_branch_updates` Layer 5 (`agents/data_summarizer/updates.py:643-651`) rejects it
+(`null is not a valid value for an entry`) and `_apply_validated_updates` has no delete branch. s149
+(19 turns) logged 221 rejections: `current_state.conditions` 172, `goals` 30, `held_by` 16, `knows` 2,
+`setpieces` 1 — every prune attempt is an error plus a retry.
+
+- Layer 5 accepts `null` on an entry-targeted path (a key inside a `dict[str, Struct]` or a list index) and
+  converts it to a removal; `_apply_validated_updates` gains the delete branch (dict key pop, list index
+  drop), skips `_`-private keys, logs every removal. Guards: entry-targeted paths only (never a struct field,
+  never the container); per-turn removal cap.
+- **Dual-parse:** the response parser also accepts RFC 6902 ops (`{"op": "add|replace|remove", "path": "/a/b"}`)
+  and converts pointer paths to the internal `{path, value}`/`keyList` form; `remove` maps to the same delete
+  path as `null`. Templates stay on `path`/`value` for now.
+- A/B (`benchmarks/jsonpatch_ab.py`, local model, captured s149 prompts): 9 prompts across subjects — arm A
+  (`path`/`value`) 8/9 json-ok, arm B (RFC 6902) 8/9, same failures (one `\'` escape); 8 delete-warranted
+  prompts — arm A 23 `"value": null` vs arm B 20 `{"op": "remove"}`, both 8/8 shape-ok, 0 scope violations.
+  RFC 6902 buys a schema-valid delete representation, not better compliance.
+
+### 11.3 Knowledge selection by decayed relevance
+
+s149 `turn_018`: 60 knowledge entries; `relevant_entities["knowledge"]` at `final_threshold` 75 keeps 20
+(33%). The other 40 have no `knows` path from the scene cast (24) or only weak paths (16 — the convergence
+effect in 11.1). The graph half of 4.2 is closed (PR #12: knowledge in the graph, 69 `knows` edges at
+importance 75); what remains is consumption.
+
+- Knowledge is not a cast subject: it flows through the passthrough loop in `_assemble_subjects`
+  (`context_retriever.py:715-726`), which copies the whole subject and ignores `cap`/`importance_threshold`.
+  The passthrough must honour `importance_threshold`; no cap for knowledge (decided).
+- **Strict relationship filter:** a relationship target must be in the selected/rendered set for its subject —
+  `knows: foo` never renders unless `foo` is in the rendered knowledge block. One place: the graph field
+  enrichment requires the target to be in the selected set of the subject that owns its entity type (resolve
+  via `key_for_entity_type`).
+- Render the per-stance line 4.2 specifies (`knows: A, B | suspects: C | unaware: D`), computed in code.
+
+### 11.4 Identity merge
+
+`_execute_mint_reidentify` (`agents/data_summarizer/discovery.py:140-148`): when `new_name in data`, it calls
+`_apply_reidentify(canonical=old_key)`, which takes `_execute_merge`'s alias-only branch
+(`reidentify.py:212-223`) and returns without deleting the duplicate key. s149: three merges logged at
+23:50:57 (`Orrel Vance`, `the man beside it`, `the Annex caretaker (Orrel Vance)` → alias of
+`the Annex caretaker`), and turn_019-022 still carries all four keys.
+
+- When the merged name is itself an existing entry key, fold it in: union aliases, keep the higher
+  importance, keep non-empty fields, rewrite references (`_rewrite_entity_references`), delete the duplicate
+  key. Same for the `canonical in data` branch of `_execute_merge` (currently re-keys to `canonical (2)`).
+- No deterministic alias↔key merge: two individuals can share a persona alias.
+- `add_new` query template: a different individual who shares a title or alias answers `add_new`, not
+  `reidentify`.
+
+### 11.5 Context budget (last resort)
+
+Standing rule: under 40K tokens whenever possible; the rig tolerates >60K. s149 turn_018 renders 172 KB
+(~45K tokens) at the writer call; s142 turn_100 250 KB (~66K).
+
+- `trim_to_budget()` on `RetrievalContext` after `_assemble_subjects`, before render: drop the
+  lowest-relevance entry from the largest subject (relevance = decayed unified score, own importance as
+  tiebreak; never drop scene-cast anchors or `current_scene`), log every drop with its score. Config-gated
+  (`context_budget_chars`), default off until measured.
