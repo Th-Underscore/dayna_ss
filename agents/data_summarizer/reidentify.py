@@ -195,6 +195,49 @@ class Reidentify(TurnCollaborator):
             return canonical
         return None
 
+    def _rewrite_references(self, old_key: str, canonical: str, formatted_data=None) -> int:
+        """Point every reference to `old_key` at `canonical`; returns the count rewritten."""
+        rewritten = 0
+        for store_name, store in (self.all_subjects_data or {}).items():
+            if isinstance(store, dict):
+                rewritten += _rewrite_entity_references(store, old_key, canonical)
+        if getattr(formatted_data, "data", None) is not None:
+            rewritten += _rewrite_entity_references(formatted_data.data, old_key, canonical)
+        return rewritten
+
+    def _fold_entry_into(self, data: dict, target_key: str, loser_key: str, alias_field: str) -> bool:
+        """Merge the entry at `loser_key` into `target_key` and delete the loser key.
+
+        Union the aliases, keep the higher importance, keep non-empty fields from
+        either side, and drop the duplicate so both names resolve to one entry.
+        """
+        if loser_key == target_key or loser_key not in data:
+            return False
+        target = data.get(target_key)
+        loser = data.get(loser_key)
+        if not isinstance(target, dict):
+            return False
+        if isinstance(loser, dict):
+            for k, v in loser.items():
+                if k == alias_field:
+                    continue
+                if k not in target or target[k] in (None, "", [], {}):
+                    target[k] = v
+                elif k == "importance" and isinstance(target[k], dict) and isinstance(v, dict):
+                    if (v.get("score") or 0) > (target[k].get("score") or 0):
+                        target[k] = v
+                elif isinstance(target[k], dict) and isinstance(v, dict):
+                    for kk, vv in v.items():
+                        target[k].setdefault(kk, vv)
+            aliases = target.setdefault(alias_field, [])
+            if isinstance(aliases, list):
+                for name in [loser_key, *(loser.get(alias_field) or [])]:
+                    if isinstance(name, str) and name and name not in aliases:
+                        aliases.append(name)
+                aliases[:] = [a for a in aliases if a != target_key]
+        data.pop(loser_key, None)
+        return True
+
     def _apply_reidentify(
         self,
         branch_name: str,
@@ -212,6 +255,24 @@ class Reidentify(TurnCollaborator):
         if canonical == old_key:
             # The existing entry already carries the canonical name; the proposal
             # is just another name for it, so only the alias list grows.
+            if proposed in data and proposed != old_key:
+                # Both names are entries: fold the duplicate's content in and drop it.
+                self._fold_entry_into(data, old_key, proposed, alias_field)
+                rewritten = self._rewrite_references(proposed, old_key, formatted_data)
+                target = data.get(old_key)
+                if isinstance(target, dict):
+                    # Re-added after the rewrite: a loser's name is what the alias
+                    # list is for, and the rewrite cannot tell an alias from a pointer.
+                    aliases = target.setdefault(alias_field, [])
+                    if isinstance(aliases, list):
+                        if proposed not in aliases:
+                            aliases.append(proposed)
+                        aliases[:] = [a for a in aliases if a != old_key]
+                log.info(
+                    f"{_SUCCESS}reidentify: folded '{proposed}' into '{old_key}' in '{branch_name}' "
+                    f"({rewritten} reference(s) rewritten).{_RESET}"
+                )
+                return
             entry = data.get(old_key, {})
             if isinstance(entry, dict):
                 aliases = entry.setdefault(alias_field, [])
@@ -226,17 +287,24 @@ class Reidentify(TurnCollaborator):
         if not isinstance(entry, dict):
             return
 
-        # A taken canonical name would silently overwrite its owner, so follow the
-        # archive title guard's numeric disambiguation.
+        # A taken canonical name would silently overwrite its owner, so fold the
+        # entry into the existing canonical instead of minting a numeric variant.
         if canonical in data:
-            suffix = 2
-            while f"{canonical} ({suffix})" in data:
-                suffix += 1
+            self._fold_entry_into(data, canonical, old_key, alias_field)
+            rewritten = self._rewrite_references(old_key, canonical, formatted_data)
+            target = data.get(canonical)
+            if isinstance(target, dict):
+                aliases = target.setdefault(alias_field, [])
+                if isinstance(aliases, list):
+                    for name in (old_key, proposed):
+                        if name and name != canonical and name not in aliases:
+                            aliases.append(name)
+                    aliases[:] = [a for a in aliases if a != canonical]
             log.info(
-                f"{_WARNING}reidentify: '{canonical}' already exists in '{branch_name}'; using '{canonical} ({suffix})'."
-                f"{_RESET}"
+                f"{_SUCCESS}reidentify: folded '{old_key}' into existing '{canonical}' in '{branch_name}' "
+                f"({rewritten} reference(s) rewritten).{_RESET}"
             )
-            canonical = f"{canonical} ({suffix})"
+            return
 
         # Order-preserving rekey: the moved entry keeps its position, so the
         # per-branch "most recent entry" ordering used by archival is unaffected.
@@ -244,12 +312,7 @@ class Reidentify(TurnCollaborator):
         data.clear()
         data.update(items)
 
-        rewritten = 0
-        for store_name, store in (self.all_subjects_data or {}).items():
-            if isinstance(store, dict):
-                rewritten += _rewrite_entity_references(store, old_key, canonical)
-        if getattr(formatted_data, "data", None) is not None:
-            rewritten += _rewrite_entity_references(formatted_data.data, old_key, canonical)
+        rewritten = self._rewrite_references(old_key, canonical, formatted_data)
 
         log.info(
             f"{_SUCCESS}reidentify: re-keyed '{old_key}' to '{canonical}' in '{branch_name}' "

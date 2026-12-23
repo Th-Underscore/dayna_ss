@@ -8,6 +8,7 @@ chunk saving, and the shared support classes below.
 from typing import Any, Callable, TextIO
 from os import PathLike
 import copy
+import re
 import threading
 import traceback
 from pathlib import Path
@@ -629,14 +630,17 @@ class Summarizer:
     def _crystallize_scene_state(self, all_subjects_data: dict) -> None:
         """At a scene boundary, promote each Scene* cast entry's crystallize source
         field onto its entity's private target field. One-way copy: the source stays
-        in the (outgoing, about-to-be-archived) scene; the target is the entity."""
+        in the (outgoing, about-to-be-archived) scene; the target is the entity.
+        A cast name resolves to an existing entity entry (normalized) and never
+        mints a new one."""
         who = SUBJECTS.scene_who(all_subjects_data.get(SUBJECTS.scene_key()))
         parser = self.last.schema_parser if self.last else None
         if not parser:
             return
 
-        def _set_path(root: dict, path: str, value: Any) -> None:
-            import re
+        from ..data_summarizer.parsing import _normalize_entry_name
+
+        def _split_path(path: str) -> list[str]:
             parts: list[str] = []
             for seg in path.split("."):
                 m = re.match(r'^([^\[]*)((?:\[[^\]]*\])*)$', seg)
@@ -644,10 +648,23 @@ class Summarizer:
                 if base:
                     parts.append(base)
                 parts.extend(re.findall(r'\[([^\]]*)\]', brackets))
+            return parts
+
+        def _set_parts(root: dict, parts: list[str], value: Any) -> None:
             cur = root
             for part in parts[:-1]:
                 cur = cur.setdefault(part, {})
             cur[parts[-1]] = value
+
+        def _entry_key(container: Any, name: str) -> str | None:
+            if not isinstance(container, dict):
+                return None
+            if name in container:
+                return name
+            wanted = _normalize_entry_name(name)
+            if not wanted:
+                return None
+            return next((k for k in container if _normalize_entry_name(k) == wanted), None)
 
         for who_key, cast in who.items():
             if not isinstance(cast, list):
@@ -667,8 +684,22 @@ class Summarizer:
                     value, name = entry.get(src), entry.get("name", "")
                     if value is None or not name:
                         continue
+                    parts = _split_path(target_tmpl)
+                    name_at = next((i for i, p in enumerate(parts) if "{{" in p), -1)
+                    if name_at > 0:
+                        container: Any = all_subjects_data
+                        for seg in parts[:name_at]:
+                            container = container.get(seg) if isinstance(container, dict) else None
+                        resolved = _entry_key(container, name)
+                        if resolved is None:
+                            log.warning(
+                                f"{_WARNING}Crystallize skipped {who_key} '{name}': no matching entity entry.{_RESET}"
+                            )
+                            continue
+                        name = resolved
+                    parts = [p.replace("{{ name }}", name).replace("{{name}}", name) for p in parts]
+                    _set_parts(all_subjects_data, parts, value)
                     target = target_tmpl.replace("{{ name }}", name).replace("{{name}}", name)
-                    _set_path(all_subjects_data, target, value)
                     log.info(f"{_DEBUG}Crystallized {who_key} '{name}'.{src} -> {target}{_RESET}")
 
 

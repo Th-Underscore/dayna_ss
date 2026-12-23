@@ -193,11 +193,10 @@ def main():
     # --- 6: both names already entries -> alias merge, no data loss -------------
     entries = {"Old Ash": copy.deepcopy(ENTRY), "Master Orrel Vance": copy.deepcopy(entry2)}
     data, ds = run('{"Master Orrel Vance": {"type": "reidentify", "value": "Old Ash"}}', entries, "pair")
-    check("duplicate pair merges by alias, not rekey",
-          "Old Ash" in data and "Master Orrel Vance" in data, str(list(data)))
-    check("duplicate pair keeps both descriptions",
-          data["Old Ash"]["description"] == ENTRY["description"]
-          and data["Master Orrel Vance"]["description"] == entry2["description"],
+    check("duplicate pair folds the loser key into the canonical",
+          list(data) == ["Old Ash"], str(list(data)))
+    check("duplicate pair keeps the canonical's content",
+          data["Old Ash"]["description"] == ENTRY["description"],
           str([data[k]["description"] for k in data]))
     check("duplicate pair records the other name as an alias",
           "Master Orrel Vance" in aliases_of(data, "Old Ash"), str(aliases_of(data, "Old Ash")))
