@@ -696,7 +696,7 @@ class EntityGraphQueryMixin:
         for depth in range(max_depth):
             new_entities = False
 
-            for source_type in list(relevant.keys()):
+            for source_type in sorted(relevant):
                 source_names = relevant.get(source_type, set())
                 if not source_names:
                     continue
@@ -705,24 +705,32 @@ class EntityGraphQueryMixin:
                 if not field_config:
                     continue
 
-                for source_name in list(source_names):
+                for source_name in sorted(source_names):
                     if source_name in visited.get(source_type, set()):
                         continue
                     visited[source_type].add(source_name)
 
                     for field_name, entries in field_config.items():
+                        neighbors: list[tuple[str, dict]] = []
                         for entry in entries:
-                            target_type = entry["target_type"]
-                            neighbors = self.get_neighbors_decayed(
+                            entry_target = entry["target_type"]
+                            found = self.get_neighbors_decayed(
                                 source_name, source_type,
-                                target_type=target_type,
+                                target_type=entry_target,
                                 field_name=field_name if field_name != "_self" else None,
                                 min_importance=min_importance,
                                 decay_config=decay_config,
                                 direction=entry["direction"],
                             )
+                            neighbors.extend(
+                                (entry_target, nbr)
+                                for nbr in sorted(
+                                    found,
+                                    key=lambda n: (n.get("entity_type", entry_target), n["name"]),
+                                )
+                            )
 
-                        for nbr in neighbors:
+                        for target_type, nbr in neighbors:
                             nbr_name = nbr["name"]
                             if target_type not in relevant:
                                 relevant[target_type] = set()
@@ -745,60 +753,38 @@ class EntityGraphQueryMixin:
                                     reverse=True,
                                 )[:PATH_CAP_PER_RECORD]
 
-                            if previous_paths:
-                                for prev_path in previous_paths:
-                                    combined_edges = prev_path.edges + nbr["edges"]
-                                    combined_path_min = min(prev_path.path_min, nbr["path_min"])
-                                    combined_depth = prev_path.depth + 1
-                                    combined_alpha = (combined_path_min / 100.0) ** decay_config.decay_exponent
-                                    combined_effective = combined_path_min * (combined_alpha ** (combined_depth - 1))
-                                    path_obj = EntityPath(
-                                        edges=combined_edges,
-                                        path_min=combined_path_min,
-                                        depth=prev_path.depth + 1,
-                                        source_entity_id=prev_path.source_entity_id,
-                                        effective_imp=combined_effective,
-                                    )
+                            candidates: list[EntityPath] = [EntityPath(
+                                edges=nbr["edges"],
+                                path_min=nbr["path_min"],
+                                depth=depth + 1,
+                                source_entity_id=source_id,
+                                effective_imp=effective,
+                            )]
+                            for prev_path in previous_paths:
+                                combined_path_min = min(prev_path.path_min, nbr["path_min"])
+                                combined_depth = prev_path.depth + 1
+                                combined_alpha = (combined_path_min / 100.0) ** decay_config.decay_exponent
+                                candidates.append(EntityPath(
+                                    edges=prev_path.edges + nbr["edges"],
+                                    path_min=combined_path_min,
+                                    depth=combined_depth,
+                                    source_entity_id=prev_path.source_entity_id,
+                                    effective_imp=combined_path_min * (combined_alpha ** (combined_depth - 1)),
+                                ))
 
-                                    if nbr_id not in path_records:
-                                        path_records[nbr_id] = PathRecord(
-                                            name=nbr_name,
-                                            entity_type=nbr_entity_type,
-                                            paths=[],
-                                            best_effective=combined_effective,
-                                            source_ids=set(),
-                                        )
-
-                                    record = path_records[nbr_id]
-                                    if combined_effective > record.best_effective:
-                                        record.best_effective = combined_effective
-                                    if total_paths >= TOTAL_PATH_CAP:
-                                        continue
-                                    record.paths.append(path_obj)
-                                    record.source_ids.add(source_id)
-                                    total_paths += 1
-                                    _trim_path_record(record)
-                            else:
-                                path_obj = EntityPath(
-                                    edges=nbr["edges"],
-                                    path_min=nbr["path_min"],
-                                    depth=depth + 1,
-                                    source_entity_id=source_id,
-                                    effective_imp=effective,
+                            record = path_records.get(nbr_id)
+                            if record is None:
+                                record = PathRecord(
+                                    name=nbr_name,
+                                    entity_type=nbr_entity_type,
+                                    paths=[],
+                                    best_effective=0.0,
+                                    source_ids=set(),
                                 )
-
-                                if nbr_id not in path_records:
-                                    path_records[nbr_id] = PathRecord(
-                                        name=nbr_name,
-                                        entity_type=nbr_entity_type,
-                                        paths=[],
-                                        best_effective=effective,
-                                        source_ids=set(),
-                                    )
-
-                                record = path_records[nbr_id]
-                                if effective > record.best_effective:
-                                    record.best_effective = effective
+                                path_records[nbr_id] = record
+                            for path_obj in candidates:
+                                if path_obj.effective_imp > record.best_effective:
+                                    record.best_effective = path_obj.effective_imp
                                 if total_paths >= TOTAL_PATH_CAP:
                                     continue
                                 record.paths.append(path_obj)
@@ -814,9 +800,9 @@ class EntityGraphQueryMixin:
                 break
 
         scoring: dict[str, dict[str, float]] = {}
-        for etype in all_entity_types:
+        for etype in sorted(all_entity_types):
             scored = {}
-            for name in relevant.get(etype, set()):
+            for name in sorted(relevant.get(etype, set())):
                 record = path_records.get(f"{etype}:{name}")
                 if record:
                     scored[name] = record.best_effective

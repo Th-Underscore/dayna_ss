@@ -566,7 +566,9 @@ class RetrieverRelevanceMixin:
             source_relevance: dict[str, float] = {}
             for etype, entities in source_map.items():
                 for name, rel in entities.items():
-                    source_relevance[f"{etype}:{name}"] = rel
+                    # A seed's own relevance is its seed relevance, not its best
+                    # inbound path (a group edge can cap it below the threshold).
+                    source_relevance[f"{etype}:{name}"] = max(rel, init_rel.get(f"{etype}:{name}", 0.0))
 
             for etype, entities in source_map.items():
                 for name, base_rel in entities.items():
@@ -598,7 +600,9 @@ class RetrieverRelevanceMixin:
                     pull_target = weighted_sum / total_vouch
                     pull_strength = min(1.0, total_vouch * decay_config.pull_rate)
 
-                    relevance = base_rel + (pull_target - base_rel) * pull_strength
+                    # Convergence is a consensus boost; a weak co-vouch must not
+                    # pull a node below its best single path.
+                    relevance = max(base_rel, base_rel + (pull_target - base_rel) * pull_strength)
                     entity_relevance[etype][name] = relevance
 
         # ---- Pass 2: Convergence Scoring ----
