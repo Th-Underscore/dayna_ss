@@ -116,11 +116,8 @@ class RetrievalContext:
     events_full: dict[str, dict] = field(default_factory=dict)
 
 
-# Recency window (in message-index units) promoted ahead of pure-similarity RAG
-# ranking: messages within this of the newest message outrank older ones, which
-# stops the retriever re-serving STALE beats (measured: the pact-hall beat was
-# [1] at consecutive checkpoints) underneath the physically-recent beats.
-_RAG_RECENCY_MESSAGES = 15
+# Message ranking is by similarity (see `query_messages`): the live recent-dialogue
+# window is excluded from the candidate pool because it is already rendered verbatim.
 _RAG_ANCHOR_COUNT_DEFAULT = 5
 # R10: a query naming >=2 archival units triggers the retrospective scan
 _R10_MIN_UNITS = 2
@@ -472,133 +469,132 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
         n_results: int = 5,
         current_context: str = "",
         last_x_messages: list[str] | None = None,
+        exclude_idxs: set[int] | None = None,
     ) -> tuple[list[str], list[dict]]:
-        """Fan out over N short anchor queries, pool, dedup, and recency re-rank.
+        """Fan out over N short anchor queries, pool, dedup, and rank by similarity.
 
-        Replaces the single collapsed-blob embed. Each anchor is queried independently
-        (each a discriminative vector within the 384-token window); the pooled
-        candidates are deduped by message_idx (summary node preferred) and re-ranked
-        by the SAME recency banding as ``query_messages`` (recent band first, summary
-        preferred, similarity as tiebreak). If no anchors are available, falls back to
+        Each anchor is queried independently (each a discriminative vector within the
+        384-token window); the pooled candidates are deduped by message_idx (summary
+        node preferred) and ranked by similarity score, with messages already in the
+        recent-dialogue window dropped. If no anchors are available, falls back to
         the legacy single-blob path so we never do worse than before.
         """
         anchors = [a for a in (anchors or []) if a and a.strip()]
         if not anchors:
             # No deterministic anchors available — legacy single-blob fallback.
             if current_context is not None:
-                return self.query_messages(current_context, n_results=n_results)
+                docs, metas, _scores = self.query_messages(current_context, n_results=n_results, exclude_idxs=exclude_idxs)
+                return docs, metas
             return [], []
 
-        # Pool candidates across all anchors (per-anchor recency re-rank, then pool).
-        per_anchor: list[tuple[str, dict]] = []
+        # Pool candidates across all anchors.
+        pooled: list[tuple[str, dict, float]] = []
         for anchor in anchors:
             try:
-                docs, metas = self.query_messages(anchor, n_results=n_results)
+                docs, metas, scores = self.query_messages(anchor, n_results=n_results, exclude_idxs=exclude_idxs)
             except Exception:
                 continue
-            per_anchor.extend(zip(docs, metas))
+            pooled.extend(zip(docs, metas, scores))
 
-        if not per_anchor:
+        if not pooled:
             return [], []
 
-        # Global dedup by message_idx (summary node preferred) + recency re-rank.
+        messages, metadata, _scores = self._rank_message_candidates(pooled, n_results)
+        return messages, metadata
+
+    @staticmethod
+    def _rank_message_candidates(
+        pooled: list[tuple[str, dict, float]], n_results: int
+    ) -> tuple[list[str], list[dict], list[float]]:
+        """Dedupe by message_idx (summary node preferred) and rank by similarity.
+
+        The similarity score is the vector score (higher = closer). One entry per
+        message: a summary node beats a raw chunk of the same message.
+        """
         def _idx(meta: dict) -> int:
             v = (meta or {}).get("message_idx")
             return v if isinstance(v, int) and v >= 0 else -1
 
-        max_idx = max((_idx(m) for _d, m in per_anchor), default=-1)
-        # Preserve first-seen (similarity) order as the final tiebreak.
-        final: list[tuple[int, int, int, int, str, dict]] = []
-        for pos, (doc, meta) in enumerate(per_anchor):
+        best: dict[int, tuple[float, int, str, dict]] = {}
+        unindexed: list[tuple[float, str, dict]] = []
+        for doc, meta, score in pooled:
+            meta = meta or {}
+            try:
+                score = float(score)
+            except (TypeError, ValueError):
+                score = 0.0
             idx = _idx(meta)
             if idx < 0:
-                final.append((2, 0, 0, pos, str(doc), meta or {}))
-            elif max_idx - idx <= _RAG_RECENCY_MESSAGES:
-                final.append((0, -idx, -1 if (meta or {}).get("is_summary") else 0, pos, str(doc), meta or {}))
-            else:
-                final.append((1, -idx, -1 if (meta or {}).get("is_summary") else 0, pos, str(doc), meta or {}))
-        final.sort(key=lambda t: (t[0], t[1], t[2], t[3]))
-
-        chosen_messages: list[str] = []
-        chosen_metadata: list[dict] = []
-        seen_idx: set[int] = set()
-        for _b, _neg, _sp, _p, doc, meta in final:
-            idx = _idx(meta)
-            if idx >= 0 and idx in seen_idx:
+                unindexed.append((score, str(doc), meta))
                 continue
-            if idx >= 0:
-                seen_idx.add(idx)
-            chosen_messages.append(doc)
-            chosen_metadata.append(meta)
-            if len(chosen_messages) >= n_results:
-                break
-        return chosen_messages, chosen_metadata
+            is_summary = 1 if meta.get("is_summary") else 0
+            prev = best.get(idx)
+            if prev is None or (is_summary, score) > (prev[1], prev[0]):
+                best[idx] = (score, is_summary, str(doc), meta)
 
-    def query_messages(self, query: str, n_results: int = 5) -> tuple[list[str], list[dict]]:
-        """Query message chunks with semantic search, re-ranked for RECENCY.
+        ranked = sorted(best.values(), key=lambda t: (-t[0], -t[1], t[3].get("message_idx", 0)))
+        chosen = [(doc, meta, score) for score, _sum, doc, meta in ranked[:n_results]]
+        for score, doc, meta in sorted(unindexed, key=lambda t: -t[0])[: max(0, n_results - len(chosen))]:
+            chosen.append((doc, meta, score))
+        return [c[0] for c in chosen], [c[1] for c in chosen], [c[2] for c in chosen]
 
-        Raw similarity over a long history re-serves STALE beats (measured: the
-        pact-hall beat stayed a top hit at consecutive checkpoints because the
-        query re-describes the same subject matter). This fetches more candidates
-        and re-ranks by how fresh each message is: messages within
-        _RAG_RECENCY_MESSAGES of the newest outrank anything older; within a
-        recency band, the raw similarity order is kept; summary nodes are
-        preferred per message (they carry the compressed 'what happened').
+    def query_messages(
+        self, query: str, n_results: int = 5, exclude_idxs: set[int] | None = None
+    ) -> tuple[list[str], list[dict], list[float]]:
+        """Query message chunks with semantic search.
+
+        Drops messages in `exclude_idxs` (the live recent-dialogue window, already
+        rendered verbatim in the prompt) and returns the most similar remaining
+        messages, one per message_idx with the summary node preferred. Each message
+        owns ~10-20 chunk nodes, so the candidate pool is grown until enough distinct
+        out-of-window messages surface.
 
         Returns:
-            tuple of (messages, metadata)
+            tuple of (messages, metadata, scores)
         """
         if self.chunker is None:
-            return [], []
+            return [], [], []
+        exclude = exclude_idxs or set()
         try:
-            candidate_n = max(n_results * 6, 30)
-            results = self.chunker.query_similar(query, n_results=candidate_n)
-            docs = results.get("documents", []) or []
-            metas = results.get("metadatas", []) or []
-            if not docs:
-                return [], []
-
             def _idx(meta: dict) -> int:
-                v = meta.get("message_idx")
+                v = (meta or {}).get("message_idx")
                 return v if isinstance(v, int) and v >= 0 else -1
 
-            max_idx = max((_idx(m) for m in metas), default=-1)
-            # Similarity order preserved as a tiebreak (position-based, so no
-            # score-polarity assumption across retriever backends).
-            # Sort key: band (0 recent / 1 older / 2 unknown) -> newest idx
-            # first -> summary-node preference -> original similarity position.
-            final: list[tuple[int, int, int, int, str, dict]] = []
-            for pos, (doc, meta) in enumerate(zip(docs, metas)):
-                idx = _idx(meta)
-                if idx < 0:
-                    final.append((2, 0, 0, pos, str(doc), meta or {}))
-                elif max_idx - idx <= _RAG_RECENCY_MESSAGES:
-                    final.append((0, -idx, -1 if meta.get("is_summary") else 0, pos, str(doc), meta or {}))
-                else:
-                    final.append((1, -idx, -1 if meta.get("is_summary") else 0, pos, str(doc), meta or {}))
-            final.sort(key=lambda t: (t[0], t[1], t[2], t[3]))
-            # Dedupe by message_idx, preferring the summary node for each index.
-            chosen_messages: list[str] = []
-            chosen_metadata: list[dict] = []
-            seen_idx: set[int] = set()
-            for _b, _neg, _sp, _p, doc, meta in final:
-                idx = _idx(meta)
-                if idx >= 0 and idx in seen_idx:
-                    continue
-                if idx >= 0:
-                    seen_idx.add(idx)
-                chosen_messages.append(doc)
-                chosen_metadata.append(meta)
-                if len(chosen_messages) >= n_results:
+            pool_k = max(n_results * 6, 30) + len(exclude)
+            docs: list = []
+            metas: list = []
+            scores: list = []
+            for _attempt in range(4):
+                results = self.chunker.query_similar(query, n_results=pool_k)
+                docs = results.get("documents", []) or []
+                metas = results.get("metadatas", []) or []
+                scores = results.get("distances", []) or []
+                if not docs:
+                    return [], [], []
+                found = {_idx(m) for m in metas if _idx(m) >= 0 and _idx(m) not in exclude}
+                if len(found) >= n_results or len(docs) < pool_k:
                     break
-            return chosen_messages, chosen_metadata
+                pool_k *= 2
+
+            pooled: list[tuple[str, dict, float]] = []
+            for doc, meta, score in zip(docs, metas, scores):
+                if _idx(meta) in exclude:
+                    continue
+                pooled.append((str(doc), meta or {}, score))
+            if not pooled:
+                return [], [], []
+            return self._rank_message_candidates(pooled, n_results)
         except Exception as e:
             log.warning(f"{_WARNING}query_messages re-rank failed ({e}); falling back to raw similarity{_RESET}")
             try:
                 results = self.chunker.query_similar(query, n_results=n_results)
-                return (results.get("documents", []) or []), (results.get("metadatas", []) or [])
+                return (
+                    (results.get("documents", []) or []),
+                    (results.get("metadatas", []) or []),
+                    (results.get("distances", []) or []),
+                )
             except Exception:
-                return [], []
+                return [], [], []
 
 
     def _collect_scene_entities(self, result, current_scene: dict, context_to_search: str) -> dict[str, list[str]]:
@@ -761,6 +757,20 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
             log.error(f"{_ERROR}recent-state annotation failed: {_e}{_RESET}")
             traceback.print_exc()
 
+    @staticmethod
+    def _window_indices(last_x_messages: list[str] | None) -> set[int]:
+        """Absolute message indices already rendered in the recent-dialogue window.
+
+        `last_x_messages` lines are labelled `§N§ speaker: text` (absolute index), so
+        the window is readable from them without threading history through here.
+        """
+        out: set[int] = set()
+        for line in (last_x_messages or []):
+            m = re.match(r"\s*§(\d+)§", str(line))
+            if m:
+                out.add(int(m.group(1)))
+        return out
+
     def _collect_messages(
         self,
         context_to_search: str,
@@ -768,12 +778,18 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
         current_scene: dict,
         current_context: str,
     ) -> tuple[list, list]:
-        """Anchor-based semantic message retrieval, deduplicated in order."""
+        """Anchor-based semantic message retrieval, deduplicated in order.
+
+        Messages already in the recent-dialogue window are excluded: they are rendered
+        verbatim in the prompt, so serving them again from RAG only duplicates them and
+        leaves no room for earlier lines.
+        """
         _anchors = self._build_retrieval_anchors(
             context_to_search, last_x_messages, current_scene, self.rag_anchor_count
         )
         semantic_messages, semantic_metadata = self._fanout_query_messages(
-            _anchors, n_results=5, current_context=current_context, last_x_messages=last_x_messages
+            _anchors, n_results=5, current_context=current_context, last_x_messages=last_x_messages,
+            exclude_idxs=self._window_indices(last_x_messages),
         )  # Semantic search (fan-out)
 
         all_messages = []
