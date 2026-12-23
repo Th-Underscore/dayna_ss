@@ -458,6 +458,10 @@ class Prompts(TurnCollaborator):
 
         if path_to_value:
             current_value = recursive_get(formatted_data.data, path_to_value, default=None)
+        elif formatted_data is not None:
+            # A subject-root branch prompt passes no keys or field: the branch
+            # data is the whole formatted payload (value rendered null otherwise).
+            current_value = formatted_data.data
 
         # Filter branch entries by entity graph relevance (data structure unchanged,
         # only the set of entries shown to the LLM is narrowed). The filter only
