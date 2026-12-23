@@ -6,10 +6,10 @@ FT = os.path.join(os.path.dirname(__file__), "../user_data/example/format_templa
 with open(FT) as f:
     d = json.load(f)
 
-# The stripping regex from formatted_data.py:442
-STRIP_RE = re.compile(r" <<<<<<<<<<<< [^\n]*")
+# The stripping regex from formatted_data.py strip_markers
+STRIP_RE = re.compile(r"[ \t]*<{12} [^\n]*")
 # Count < in the regex
-regex_lt = len(STRIP_RE.pattern) - len(STRIP_RE.pattern.replace("<", ""))
+regex_lt = 12
 print(f"Stripping regex expects {regex_lt} < chars")
 
 # Check each template for the actual marker count

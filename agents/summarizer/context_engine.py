@@ -496,7 +496,11 @@ class ContextEngine:
                 data = getattr(retrieval_context, attr_name, None)
 
             if no_prompt:
-                formatted = FormattedData(data if data is not None else {}, data_type, parser=None, context_cache=self.last).st
+                if data is None:
+                    # No subject behind this entry: it is a static template (scales, ladders).
+                    formatted = FormattedData.render_static(data_type, context_cache=self.last)
+                else:
+                    formatted = FormattedData(data, data_type, parser=None, context_cache=self.last).st
                 if to_context and formatted:
                     custom_state["context"] += f"\n\n{formatted}"
                 continue
@@ -1225,7 +1229,7 @@ class ContextEngine:
                                   name1: str = "", name2: str = "") -> str:
         """Render the summaries block: one entry per message, oldest first.
 
-        Each summary is capped at ``rolling_summary_max_chars`` (default 280) at a
+        Each summary is capped at ``rolling_summary_max_chars`` (default 1280) at a
         word boundary: 32 near-full paragraphs of ping-pong restatement was ~19.6K
         chars (~4.9K tokens) riding on EVERY call; the grounding beats survive a
         per-entry cap because entity current-state lines already carry the detail.
@@ -1233,9 +1237,9 @@ class ContextEngine:
         if not summaries:
             return ""
         try:
-            max_chars = int(self.config.get("rolling_summary_max_chars") or 320)
+            max_chars = int(self.config.get("rolling_summary_max_chars") or 1280)
         except (TypeError, ValueError):
-            max_chars = 320
+            max_chars = 1280
 
         def _cap(text: str) -> str:
             text = " ".join(str(text).split())

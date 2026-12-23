@@ -131,5 +131,35 @@ try:
 except Exception as e:  # noqa: BLE001
     check(False, f"characters renders string-valued entries ({type(e).__name__}: {e})")
 
+# ---- path markers: every template marker must be the canonical 12-char long form,
+# and strip_markers must remove it wherever it sits (a marker rendered at the start
+# of a line, after a block tag, used to survive the leading-space-only regex).
+_templates = json.loads((EXAMPLE / "format_templates.json").read_text(encoding="utf-8"))
+_probe = FormattedData({}, "characters", parser=None, context_cache=None)
+_bad_widths = []
+for _key, _val in _templates.items():
+    if isinstance(_val, str):
+        for _run in re.findall(r"<{4,}", _val):
+            if len(_run) != 12:
+                _bad_widths.append((_key, len(_run)))
+check(not _bad_widths, f"every template marker is 12 '<' chars (offenders: {_bad_widths})")
+check(_probe.strip_markers("text <<<<<<<<<<<< .a.b") == "text",
+      "strip_markers removes an inline marker")
+check(_probe.strip_markers("line\n<<<<<<<<<<<< .a.b\nnext") == "line\n\nnext",
+      "strip_markers removes a line-start marker")
+for _key, _out in rendered.items():
+    check("<<<" not in _probe.strip_markers(_out), f"{_key}: stripped render carries no marker")
+
+# ---- static (data-less) templates reach context: no_prompt entries have no subject
+# behind them, so they must render through FormattedData.render_static rather than
+# the empty-data guard that returns "".
+for entry in _templates.get("_context_order", []):
+    if not entry.get("no_prompt"):
+        continue
+    dtype = entry.get("type")
+    check(bool(_templates.get(dtype)), f"no_prompt entry {dtype!r} has a template")
+    static_out = FormattedData.render_static(dtype, context_cache=None)
+    check(bool(static_out.strip()), f"no_prompt entry {dtype!r} renders non-empty")
+
 print("\nFAILED:" if failures else "\nALL PASSED", failures or "")
 sys.exit(1 if failures else 0)

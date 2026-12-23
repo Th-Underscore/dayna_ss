@@ -121,7 +121,9 @@ def _get_jinja_env():
     global _jinja_env
     if _jinja_env is None:
         _jinja_env = ImmutableSandboxedEnvironment(
-            trim_blocks=True,
+            # Templates put their newlines right after a block tag (`{% for ... %}\n  - item`),
+            # so trim_blocks would eat every list item separator and jam the render onto one line.
+            trim_blocks=False,
             lstrip_blocks=True,
             undefined=jinja2.Undefined,
         )

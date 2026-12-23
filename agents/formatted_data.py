@@ -335,6 +335,20 @@ class FormattedData:
             return ""
 
     @staticmethod
+    def render_static(data_type: str, context_cache: SummarizationContextCache | None = None) -> str:
+        """Render a data-less template (e.g. importance_scale, capability_ladders).
+
+        `format_retrieval_data` returns "" for empty data, so static templates need
+        this path: there is no subject behind them, only text to inject into context.
+        """
+        history_path = getattr(context_cache, "history_path", None) if context_cache else None
+        session_id = str(history_path) if history_path else ""
+        template_str = FormattedData._load_format_templates(session_id=session_id).get(data_type)
+        if not template_str:
+            return ""
+        return FormattedData._render_jinja_template(template_str, {}, data_type, "")
+
+    @staticmethod
     def format_retrieval_data(
         data: dict | list,
         data_type: str,
@@ -428,7 +442,7 @@ class FormattedData:
             else:
                 return ""  # Strip other markers
 
-        return re.sub(r" <<<<<<<<<<<< ([^\n]*)", replacer_logic, self._str)
+        return re.sub(r"[ \t]*<{12} ([^\n]*)", replacer_logic, self._str)
 
     def strip_markers(self, string: str | None = None):
         """Remove all <<<<<<<<<<<< markers from the formatted string.
@@ -438,5 +452,5 @@ class FormattedData:
         Returns:
             out (str): A new string with markers removed.
         """
-        cleaned_string = re.sub(r" <<<<<<<<<<<< [^\n]*", "", string or self._str)
+        cleaned_string = re.sub(r"[ \t]*<{12} [^\n]*", "", string or self._str)
         return cleaned_string
