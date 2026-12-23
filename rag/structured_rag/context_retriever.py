@@ -737,6 +737,26 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
             filtered = kept
         return filtered, dropped
 
+    @staticmethod
+    def _trim_recent(data, count: int):
+        """Keep only the freshest `count` records of an archive-shaped payload."""
+        if count <= 0:
+            return data
+        if isinstance(data, list):
+            return data[-count:] if len(data) > count else data
+        if isinstance(data, dict):
+            entries = data.get("entries")
+            if isinstance(entries, dict):
+                if len(entries) <= count:
+                    return data
+                trimmed = dict(data)
+                trimmed["entries"] = dict(list(entries.items())[-count:])
+                return trimmed
+            if len(data) <= count:
+                return data
+            return dict(list(data.items())[-count:])
+        return data
+
     def _relationship_target_types(self, desc, field: str) -> tuple[str, ...]:
         """Entity types a relationship field points at, from the schema's target_type."""
         classes = getattr(self, "schema_classes", None) or {}
@@ -897,20 +917,10 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
         events_dict = {k: v for bd in _dict_buckets.values() for k, v in bd.items()}
         events_selected = _safe_subject(
             SUBJECTS.archive_key(),
-            lambda: self._select_relevant_events(context_to_search, current_scene),
+            lambda: self._select_relevant_events(
+                context_to_search, current_scene, extra_events=unified_events
+            ),
         ) or {}
-        # Union with the graph-aggregation picks so edges never drop a
-        # relevant stored event, but the data-driven selection is primary.
-        if isinstance(events_selected, dict):
-            cat_of = {k: b for b, bd in _dict_buckets.items() for k in bd}
-            for e in unified_events:
-                if e in events_selected.get("entries", {}) or e not in events_dict or not isinstance(events_dict[e], dict):
-                    continue
-                _cat = cat_of.get(e)
-                if not _cat:
-                    continue
-                events_selected.setdefault(_cat, {})[e] = events_dict[e]
-                events_selected["entries"][e] = events_dict[e]
         result.subjects[SUBJECTS.archive_key()] = events_selected
         # Uncapped bucketed view for boundary/scene-key consumers (the capped
         # ``events`` block must not lose far-away archived scenes to them).
@@ -928,6 +938,8 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
             data = self.subject(desc.key)
             if not data:
                 continue
+            if not desc.cast and desc.archive_type and desc.recent:
+                data = self._trim_recent(data, desc.recent)
             if not desc.cast and isinstance(desc.retrieval.get("importance_threshold"), int):
                 data, _dropped = self._filter_entries_by_relevance(desc, data, unified_result)
             result.subjects[desc.key] = _safe_subject(desc.key, lambda: data) or {}
@@ -942,6 +954,12 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
             bucket_data = _buckets.get(bucket)
             if not bucket_data or bucket in result.subjects:
                 continue
+            selected_bucket = events_selected.get(bucket) if isinstance(events_selected, dict) else None
+            if selected_bucket:
+                bucket_data = selected_bucket
+            _recent_n = archive_desc.recent_for(bucket) if archive_desc else 0
+            if _recent_n:
+                bucket_data = self._trim_recent(bucket_data, _recent_n)
             result.subjects[bucket] = _safe_subject(bucket, lambda b=bucket_data: b) or {}
             _bcount = len(entries_of(bucket_data)) if isinstance(bucket_data, dict) else len(bucket_data) if isinstance(bucket_data, list) else 0
             log.info(f"{_DEBUG}{bucket} retrieved: type={type(result.subjects.get(bucket, {})).__name__}, count: {_bcount}{_RESET}")

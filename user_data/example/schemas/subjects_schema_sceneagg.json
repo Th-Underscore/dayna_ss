@@ -1660,7 +1660,11 @@
       "order": 4,
       "retrieval": {
         "cap": 8,
-        "scene_bucket": "scenes"
+        "scene_bucket": "scenes",
+        "recent": {
+          "scenes": 3,
+          "chapters": 2
+        }
       },
       "fields": {
         "key": "title",
@@ -1691,6 +1695,9 @@
       "phase": {
         "name": "Arcs",
         "weight": 2
+      },
+      "retrieval": {
+        "recent": 2
       }
     },
     "knowledge": {
