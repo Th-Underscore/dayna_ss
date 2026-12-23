@@ -1,6 +1,7 @@
 from __future__ import annotations
 from typing import TYPE_CHECKING
 
+import json
 import jsonc
 import re
 from dataclasses import dataclass, field
@@ -114,6 +115,67 @@ class RetrievalContext:
     # ``events`` render block, so scene-boundary/scene-key consumers never lose
     # far-away archived scenes to the selection cap.
     events_full: dict[str, dict] = field(default_factory=dict)
+
+    def trim_to_budget(self, budget_chars: int) -> int:
+        """Drop the lowest-relevance entry from the largest subject until the
+        serialized subjects fit `budget_chars`.
+
+        Last resort after the per-subject caps: scene-cast anchors, the current
+        scene and the world-info subject are never dropped. Returns the number of
+        entries dropped.
+        """
+        def _dump(obj) -> int:
+            return len(json.dumps(obj, default=str))
+
+        protected = {k: set(v) for k, v in (self.scene_entities or {}).items()}
+        dropped = 0
+        while _dump(self.subjects) > budget_chars:
+            best_key, best_size, best_names = None, -1, []
+            for key, data in self.subjects.items():
+                if key in (SUBJECTS.world_info_key(), SUBJECTS.scene_key()):
+                    continue
+                entries = entries_of(data)
+                if not isinstance(entries, dict):
+                    continue
+                names = [n for n in entries if n not in protected.get(key, ())]
+                if not names:
+                    continue
+                size = _dump(entries)
+                if size > best_size:
+                    best_key, best_size, best_names = key, size, names
+            if best_key is None:
+                break
+            desc = SUBJECTS.get(best_key)
+            scores = self.relevant_entities.get(desc.entity_type, {}) if desc else {}
+            importance_field = desc.field("importance", "importance") if desc else "importance"
+            subject_data = self.subjects[best_key]
+            entries = entries_of(subject_data)
+            if not isinstance(entries, dict):
+                break
+
+            def _own(name: str) -> float:
+                entry = entries.get(name)
+                if isinstance(entry, dict):
+                    imp = entry.get(importance_field)
+                    if isinstance(imp, dict) and isinstance(imp.get("score"), (int, float)):
+                        return float(imp["score"])
+                return 0.0
+
+            victim = min(best_names, key=lambda n: (scores.get(n, 0.0), _own(n)))
+            old = entries.pop(victim, None)
+            if isinstance(subject_data.get("entries"), dict):
+                copied = dict(subject_data)
+                copied["entries"] = dict(entries)
+                self.subjects[best_key] = copied
+            dropped += 1
+            log.info(
+                f"{_DEBUG}context budget: dropped '{victim}' from '{best_key}' "
+                f"(relevance {scores.get(victim, 0.0):.1f}, {_dump(old)} chars, "
+                f"total {_dump(self.subjects)} chars){_RESET}"
+            )
+        if dropped:
+            log.info(f"{_DEBUG}context budget: dropped {dropped} entry(ies) to fit {budget_chars} chars{_RESET}")
+        return dropped
 
 
 # Message ranking is by similarity (see `query_messages`): the live recent-dialogue
