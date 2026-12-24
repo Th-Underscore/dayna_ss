@@ -413,6 +413,7 @@ class Discovery(TurnCollaborator):
                 expanded_data: dict = recursive_get(formatted_data.data, keys, default=None)
                 expanded_data[entry_name] = new_entry_data
             self._new_entry_names.setdefault(branch_name, set()).add(entry_name)
+            self._turn_new_entries.setdefault(branch_name.split(".")[0], set()).add(entry_name)
             log.info(f"\r{_SUCCESS}Successfully added new entry '{entry_name}' to '{branch_name}'.{_RESET}")
 
             # Content gate: the description that just got generated is the only
@@ -614,6 +615,7 @@ class Discovery(TurnCollaborator):
             expanded_data[final_name] = refined
         recursive_set(formatted_data.data, keys, data)
         self._new_entry_names.setdefault(branch_name, set()).add(final_name)
+        self._turn_new_entries.setdefault(branch_name.split(".")[0], set()).add(final_name)
         log.info(f"{_SUCCESS}Archived {branch_key[:-1] if branch_key != 'scenes' else 'scene'} '{final_name}' to '{branch_name}'.{_RESET}")
         return data
 

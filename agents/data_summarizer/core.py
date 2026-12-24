@@ -102,6 +102,12 @@ class DataSummarizer:
         # (a fresh entry needs initial population even if the selection call
         # did not name it).
         self._new_entry_names: dict[str, set[str]] = {}
+        # Names minted so far THIS TURN, across subjects, keyed by subject root.
+        # Unlike _new_entry_names (cleared per subject), this survives the whole
+        # pass: a referent minted while processing an earlier subject is what an
+        # entry prompt built later needs in order to name it. Turn-scoped so a
+        # name minted two turns ago is not advertised as new.
+        self._turn_new_entries: dict[str, set[str]] = {}
         # Snapshot of _{unit}_number fields at turn start, used to detect
         # which units were archived this turn (for dynamic on_{unit}_archived triggers).
         self._turn_start_numbers: dict[str, int] = {}
@@ -116,6 +122,7 @@ class DataSummarizer:
             real_history=real_history,
             entry_whitelists=self._entry_whitelists,
             new_entry_names=self._new_entry_names,
+            turn_new_entries=self._turn_new_entries,
             turn_start_numbers=self._turn_start_numbers,
         )
         self._collabs = None
@@ -141,6 +148,7 @@ class DataSummarizer:
                 real_history=getattr(self, "real_history", None),
                 entry_whitelists=getattr(self, "_entry_whitelists", {}),
                 new_entry_names=getattr(self, "_new_entry_names", {}),
+                turn_new_entries=getattr(self, "_turn_new_entries", {}),
                 turn_start_numbers=getattr(self, "_turn_start_numbers", {}),
             )
             self._turn = turn
@@ -601,6 +609,8 @@ class DataSummarizer:
 
             self._entry_whitelists.clear()
             self._new_entry_names.clear()
+            # Deliberately NOT clearing _turn_new_entries: it spans the whole turn
+            # so a later subject's prompts can reference earlier subjects' mints.
 
             subject_type = self.schema_parser.subjects.get(data_type)
             log.info(f"{_HILITE}Subject type for '{data_type}':{_RESET} {subject_type}")

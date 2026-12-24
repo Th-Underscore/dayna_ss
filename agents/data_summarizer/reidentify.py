@@ -418,7 +418,10 @@ class Reidentify(TurnCollaborator):
         for store in (data, expanded):
             if isinstance(store, dict):
                 store.pop(entry_name, None)
-        self._new_entry_names.get(branch_name, set()).discard(entry_name)
+        dropped = self._new_entry_names.get(branch_name, set())
+        dropped.discard(entry_name)
+        # The mint was rejected, so it is not a legal referent for later prompts.
+        self._turn_new_entries.get(branch_name.split(".")[0], set()).discard(entry_name)
         log.info(
             f"{_SUCCESS}content gate: '{entry_name}' merged into '{candidate}' in '{branch_name}' "
             f"(score {content_scores[candidate]:.3f}); the mint was dropped.{_RESET}"

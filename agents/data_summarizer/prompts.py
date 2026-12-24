@@ -64,6 +64,69 @@ class Prompts(TurnCollaborator):
 
         return None
 
+    def _new_entries_line(self, branch_name: str) -> str:
+        """Names minted this turn that the prompt for `branch_name` can legally reference.
+
+        Two sources, rendered as one block: this subject's own add_new mints (add_new
+        runs before the per-entry update prompts inside a subject pass -- s153:
+        add_new 21:03:11.531, first Character prompt 21:03:14.672) and whatever earlier
+        subjects minted this turn. The second set is what makes cross-subject
+        referencing possible without a subject reorder: processing order is the
+        `subjects` map order, so subjects that run later already see earlier mints.
+
+        Marked tentative because these entries were minted by an LLM query earlier in
+        the same pass, not corroborated against the story yet.
+
+        Returns "" when nothing was minted, so the template's {% if %} collapses the
+        block and static prompts stay byte-identical.
+        """
+        own = self._turn_new_entry_names(branch_name)
+        ledger = self.turn.turn_new_entries or {}
+        root = branch_name.split(".")[0]
+        others: dict[str, set[str]] = {}
+        if isinstance(ledger, dict):
+            for key, names in ledger.items():
+                if key == root or not names:
+                    continue
+                cleaned = {n for n in names if isinstance(n, str)}
+                if cleaned:
+                    others[str(key)] = cleaned
+
+        parts: list[str] = []
+        if own:
+            parts.append(self._format_name_list("New entries added this turn", own))
+        for key in sorted(others):
+            parts.append(
+                self._format_name_list(f"New entries in {key} this turn (tentative)", others[key])
+            )
+        return "\n".join(parts)
+
+    @staticmethod
+    def _format_name_list(label: str, names: set[str], cap: int = 40) -> str:
+        shown = sorted(names)
+        truncated = len(shown) > cap
+        shown = shown[:cap]
+        suffix = f", ... ({len(names) - cap} more)" if truncated else ""
+        return f"{label}: {', '.join(shown)}{suffix}"
+
+    def _turn_new_entry_names(self, branch_name: str) -> set[str]:
+        """Entry names recorded by add_new for `branch_name`'s subject, at any key granularity.
+
+        `new_entry_names` is keyed by the branch the mint was attributed to, which varies
+        (`characters.entries`, or a nested `knowledge.entries`), while the caller may hold
+        `characters`, `characters.entries` or a full entry path. Matching on the subject
+        root makes the lookup independent of that granularity.
+        """
+        ledger = self.turn.new_entry_names or {}
+        if not isinstance(ledger, dict):
+            return set()
+        root = branch_name.split(".")[0]
+        names: set[str] = set()
+        for key, value in ledger.items():
+            if str(key).split(".")[0] == root and value:
+                names.update(n for n in value if isinstance(n, str))
+        return names
+
     def _other_subject_entries(self, exclude_root: str) -> str:
         """Entry names tracked in the OTHER DSS subjects, for cross-subject dedup at mint time.
 
@@ -546,6 +609,7 @@ class Prompts(TurnCollaborator):
             "enum_constraints": enum_constraints,
             "branch_list": branch_list_str,
             "other_branch_lists": lambda: self._other_subject_entries(item_name.split(".")[0]),
+            "new_entries": lambda: self._new_entries_line(item_name),
             "user_input": self.user_input,
             "output": self.output,
             "exchange": lambda: self.summarizer.format_dialogue(self.custom_state, [[self.user_input, self.output]], len(getattr(self, "real_history", None) or [])),

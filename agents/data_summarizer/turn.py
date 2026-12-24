@@ -28,6 +28,8 @@ class DataTurn:
     entry_whitelists: dict[str, set[str] | None] = field(default_factory=dict)
     # Names added by add_new this pass, per map branch_name.
     new_entry_names: dict[str, set[str]] = field(default_factory=dict)
+    # Names minted so far this turn, across subjects, keyed by subject root.
+    turn_new_entries: dict[str, set[str]] = field(default_factory=dict)
     # Snapshot of _{unit}_number fields at turn start, used to detect which
     # units were archived this turn.
     turn_start_numbers: dict[str, int] = field(default_factory=dict)
@@ -90,6 +92,10 @@ class TurnCollaborator:
     @property
     def _new_entry_names(self):
         return self.turn.new_entry_names
+
+    @property
+    def _turn_new_entries(self):
+        return self.turn.turn_new_entries
 
     @property
     def _turn_start_numbers(self):

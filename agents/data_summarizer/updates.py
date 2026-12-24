@@ -586,6 +586,30 @@ class Updates(TurnCollaborator):
             return True
         return kind == "container" and getattr(value_type, "_fields", None) is not None
 
+    def _is_relationship_container(self, keyList: list, schema_class) -> bool:
+        """True when `keyList` addresses a whole relationship container field.
+
+        `knows` and `relationships` hold referents to other entries, and every
+        referent is a key the model has to reproduce from memory. A container-level
+        write therefore re-emits the whole map -- measurably the source of the
+        fabricated referents and of the empty wipes (`knows == {}`) that dropped
+        real edges in s151/s153. Per-key writes (`knows.<slug>`) stay legal: they
+        can only add, restate, or remove one named entry.
+        """
+        if schema_class is None or len(keyList) != 1:
+            return False
+        field_name = keyList[0]
+        if not isinstance(field_name, str) or field_name.startswith("_"):
+            return False
+        try:
+            declared = schema_class.get_relationship_fields() or {}
+        except Exception:
+            return False
+        if field_name not in declared:
+            return False
+        kind, _ = self._resolve_path_kind(keyList, schema_class)
+        return kind == "container"
+
     def _is_entry_removal(self, keyList: list, schema_class) -> bool:
         """True when `keyList` names one entry inside a declared container field.
 
@@ -713,6 +737,17 @@ class Updates(TurnCollaborator):
 
             # Layer 4: coerce empty container type mismatch (LLM emits [] where dict expected)
             value = self._coerce_value_to_schema_type(value, schema_class, keyList)
+
+            # Layer 4b: a relationship container is written one referent at a time.
+            # Re-emitting the whole map forces the model to reproduce every key from
+            # memory, which is where the fabricated referents and the empty wipes
+            # (`knows == {}`) came from. Per-key writes are unaffected.
+            if self._is_relationship_container(keyList, schema_class):
+                errors.append(
+                    f"path '{path_str}': write relationship entries one at a time "
+                    f"('{keyList[0]}.<key>'); replacing the whole set is not allowed"
+                )
+                continue
 
             # Layer 5: a null (or a remove op) on a whole dataclass entry deletes that
             # entry. Null on a field stays legal (Goal.hiding is legitimately null for
