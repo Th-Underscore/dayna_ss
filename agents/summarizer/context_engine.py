@@ -209,7 +209,11 @@ def compute_last_seen(events: dict, current_scene: dict, tail: int = 3) -> dict:
             scene_number - ordinal
             if (scene_number is not None and ordinal is not None and ordinal <= scene_number) else None
         )
-        entry: dict = {"present_scenes": recent, "scenes_since": scenes_since}
+        entry: dict = {
+            "present_scenes": recent,
+            "present_scene_numbers": [scene_numbers.get(k) for k in recent],
+            "scenes_since": scenes_since,
+        }
         if name in known:
             entry["last_known"] = known[name][0]
             entry["last_known_is"] = known[name][1]
@@ -226,6 +230,7 @@ def compute_last_seen(events: dict, current_scene: dict, tail: int = 3) -> dict:
             continue
         result[name] = {
             "present_scenes": [],
+            "present_scene_numbers": [],
             "scenes_since": None,
             "last_known": key,
             "last_known_is": container_name,

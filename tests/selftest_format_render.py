@@ -177,5 +177,24 @@ for entry in _templates.get("_context_order", []):
     static_out = FormattedData.render_static(dtype, context_cache=None)
     check(bool(static_out.strip()), f"no_prompt entry {dtype!r} renders non-empty")
 
+# ---- numbering: entries display their own ordinal, never the loop position
+from extensions.dayna_ss.utils.formatting import _get_jinja_env  # noqa: E402
+
+_env = _get_jinja_env()
+_ch_out = _env.from_string(_templates["chapters"]).render(
+    data=[{"title": "Late Chapter", "summary": "s", "_number": 4}], path="chapters")
+check("(chapter 4)" in _ch_out, "chapters render the entry's own _number, not the loop index")
+_arc_out = _env.from_string(_templates["arcs"]).render(
+    data=[{"title": "Late Arc", "summary": "s", "_number": 9}], path="arcs")
+check("(arc 9)" in _arc_out, "arcs render the entry's own _number, not the loop index")
+_ev_out = _env.from_string(_templates["events"]).render(
+    data={"scenes": {"Late Scene": {"title": "Late Scene", "summary": "s",
+                                  "importance": {"score": 50}, "_number": 7}},
+          "beats": {}, "offscreen": {}}, path="events")
+check("**Late Scene** (scene 7, importance 50)" in _ev_out, "events scenes render the scene number")
+_cs_out = _env.from_string(_templates["current_scene"]).render(
+    data={"what": "w", "_scene_number": 12}, path="current_scene")
+check("Scene 12" in _cs_out, "current_scene renders the scene number")
+
 print("\nFAILED:" if failures else "\nALL PASSED", failures or "")
 sys.exit(1 if failures else 0)
