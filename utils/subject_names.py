@@ -81,6 +81,25 @@ class SubjectDescriptor:
         return str(bucket) if isinstance(bucket, str) and bucket else None
 
     @property
+    def recent(self) -> int:
+        """How many of the freshest entries are always retrieved (`retrieval.recent`, int form)."""
+        value = self.retrieval.get("recent")
+        return value if isinstance(value, int) and value > 0 else 0
+
+    def recent_for(self, bucket: str) -> int:
+        """How many of the freshest records of an archive bucket are always retrieved.
+
+        `retrieval.recent` is either a bucket -> count mapping (an archive subject)
+        or an int (an entries-shaped archive subject, or the scene bucket)."""
+        value = self.retrieval.get("recent")
+        if isinstance(value, Mapping):
+            count = value.get(bucket)
+            return count if isinstance(count, int) and count > 0 else 0
+        if isinstance(value, int) and value > 0 and bucket == self.scene_bucket:
+            return value
+        return 0
+
+    @property
     def enrich_fields(self) -> tuple[str, ...]:
         """Relationship fields to enrich from the graph: declared `enrich`, else
         every field the entry struct declares in its relationship_format."""

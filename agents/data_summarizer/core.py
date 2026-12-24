@@ -729,13 +729,19 @@ class DataSummarizer:
             if isinstance(parsed_json, list):
                 # Validate structure of each item
                 for item in parsed_json:
-                    if isinstance(item, dict) and "path" in item and "value" in item:
-                        updates.append(item)
+                    norm = self._normalize_update_item(item)
+                    if norm is not None:
+                        updates.append(norm)
                     else:
                         log.error(f"{_ERROR}[{branch_name_for_log}] Invalid item in JSON list: {item}. Skipping.{_RESET}")
-            elif isinstance(parsed_json, dict) and "path" in parsed_json and "value" in parsed_json:
-                updates = [parsed_json]  # Handle single update object
-                log.info(f"{_GRAY}[{branch_name_for_log}] Treated single JSON object as a list of one update.{_RESET}")
+            elif isinstance(parsed_json, dict) and ("op" in parsed_json or ("path" in parsed_json and "value" in parsed_json)):
+                norm = self._normalize_update_item(parsed_json)
+                if norm is not None:
+                    updates = [norm]  # Handle single update object
+                    log.info(f"{_GRAY}[{branch_name_for_log}] Treated single JSON object as a list of one update.{_RESET}")
+                else:
+                    log.error(f"{_ERROR}[{branch_name_for_log}] Invalid single JSON update object: {parsed_json}.{_RESET}")
+                    return []
             else:
                 log.error(
                     f"{_ERROR}[{branch_name_for_log}] LLM response parsed as JSON but is not a list of updates or a single update object: {type(parsed_json)}{_RESET}\nRaw response: {original_response_text}\n{_DEBUG}Parsed response: {response_text}{_RESET}"
@@ -801,6 +807,35 @@ class DataSummarizer:
             log.info(f"{_GRAY}[{branch_name_for_log}] No updates found in the parsed LLM response.{_RESET}")
 
         return valid_updates
+
+    @staticmethod
+    def _normalize_update_item(item) -> dict[str, Any] | None:
+        """Normalize one update item: the native {path, value} form or an RFC 6902 op.
+
+        A JSON Pointer path is kept as its decoded key list (`keys`) so keys
+        containing dots or slashes survive; `path` is the dotted form for logs.
+        """
+        if not isinstance(item, dict):
+            return None
+        op = item.get("op")
+        if op is not None:
+            if op not in ("add", "replace", "remove"):
+                return None
+            ptr = item.get("path")
+            if not isinstance(ptr, str):
+                return None
+            keys = [
+                seg.replace("~1", "/").replace("~0", "~")
+                for seg in ptr.lstrip("/").split("/")
+            ]
+            if op == "remove":
+                return {"path": ".".join(keys), "value": None, "op": "remove", "keys": keys}
+            if "value" not in item:
+                return None
+            return {"path": ".".join(keys), "value": item["value"], "op": op, "keys": keys}
+        if "path" in item and "value" in item:
+            return item
+        return None
 
     def _inherit_defaults_from_parent(
         self,

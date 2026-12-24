@@ -28,6 +28,8 @@ SPEC: dict[str, tuple[type | tuple[type, ...] | None, Any]] = {
     "checkpoint_interval": (int, 30),
     "demote_after_scenes": (int, 6),
     "rag_anchor_count": (int, 5),
+    # Last-resort ceiling on the serialized retrieved subjects; 0 disables it.
+    "context_budget_chars": (int, 0),
     "rolling_window": (int, 6),
     "rolling_summary_max_chars": (int, 320),
     "rolling_summaries": (int, 0),

@@ -39,6 +39,21 @@ if False:  # forward refs only
     pass
 
 
+def _canonical_population_key(entries: dict, requested: str, candidate: str | None = None) -> str:
+    """Key to store a populated entry under: an existing key with the same
+    normalized name, else the requested name when the LLM only re-spelled it."""
+    from ..data_summarizer.parsing import _normalize_entry_name
+
+    wanted = _normalize_entry_name(requested)
+    if wanted:
+        for key in entries:
+            if _normalize_entry_name(key) == wanted:
+                return key
+        if isinstance(candidate, str) and candidate and _normalize_entry_name(candidate) == wanted:
+            return requested
+    return candidate if isinstance(candidate, str) and candidate else requested
+
+
 class Population:
     """First-scene population: identification, detail extraction and entry minting."""
 
@@ -589,10 +604,19 @@ class Population:
                             traceback.print_exc()
 
                     if entity_data_validated:
+                        entries_target = entity_data[target_key]
                         if isinstance(entity_data_validated, dict) and wrapper_key in entity_data_validated:
-                            entity_data[target_key].update(entity_data_validated[wrapper_key])
+                            wrapped = entity_data_validated[wrapper_key]
+                            if isinstance(wrapped, dict):
+                                for key_name, payload in wrapped.items():
+                                    key = _canonical_population_key(entries_target, entity_name, key_name)
+                                    entries_target[key] = payload
+                            else:
+                                key = _canonical_population_key(entries_target, entity_name)
+                                entries_target[key] = wrapped
                         else:
-                            entity_data[target_key][entity_name] = entity_data_validated
+                            key = _canonical_population_key(entries_target, entity_name)
+                            entries_target[key] = entity_data_validated
                         log.info(f"{_SUCCESS}Successfully populated and stored details for {entity_type} '{entity_name}'.{_RESET}")
                         if phase_id and step_id:
                             pm.done_step(phase_id, step_id, f"Populated {entity_name}: {detail_response_text}")

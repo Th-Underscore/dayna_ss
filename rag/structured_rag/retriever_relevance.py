@@ -253,6 +253,7 @@ class RetrieverRelevanceMixin:
         context: str,
         current_scene: dict | None,
         max_events: int | None = None,
+        extra_events: list[str] | None = None,
     ) -> dict[str, dict | list]:
         """Data-driven events selection for the retrieval context.
 
@@ -260,11 +261,15 @@ class RetrieverRelevanceMixin:
         old path could only surface events that happened to exist as entity-graph
         milestone edges AND returned them in an ``{"entries": ...}`` shape the
         format template never reads — so the events block rendered ZERO sections
-        even when events.json was full. Selection is: (1) name/alias match
-        against the query context, (2) events of the CURRENT scene (start at/after
-        the scene's opening message node), (3) recency fill (freshest remaining)
-        up to max_events. Returns the FULL category shape the events format
-        template renders (``{offscreen, scenes, events, chapters, beats, entries}``).
+        every existing element — so the events block rendered ZERO sections
+        even when events.json was full. Selection pools these channels, highest
+        priority first: (1) the freshest declared number of records of each archive
+        bucket (retrieval.recent), (2) events of the CURRENT scene (start at/after
+        the scene's opening node), (3) name/alias match against the query context,
+        (4) entity-graph picks, then fills remaining slots with the freshest
+        leftovers. The pooled result is capped at max_events. Returns the FULL
+        category shape the events format template renders
+        (``{offscreen, scenes, events, chapters, beats, entries}``).
         """
         desc = SUBJECTS.get(SUBJECTS.archive_key())
         if max_events is None:
@@ -296,46 +301,81 @@ class RetrieverRelevanceMixin:
             flat.extend((n, cat, d) for n, d in bucket.items())
 
         ctx_n = context.casefold()
+        order_index = {name: i for i, (name, _c, _d) in enumerate(flat)}
+        by_name = {name: (cat, data) for name, cat, data in flat}
+
+        def _channel_name_match() -> list[tuple[str, str, dict]]:
+            matched: list[tuple[str, str, dict]] = []
+            for name, cat, data in flat:
+                aliases = data.get(SUBJECTS.archive_field("aliases", "aliases"))
+                if not isinstance(aliases, (list, tuple)):
+                    aliases = []
+                hay = " ".join(
+                    str(x).casefold()
+                    for x in [name, data.get("formal_name"), *aliases]
+                    if x
+                )
+                if hay and (hay in ctx_n or name.casefold() in ctx_n):
+                    matched.append((name, cat, data))
+            return matched
+
+        def _channel_current_scene() -> list[tuple[str, str, dict]]:
+            cs_start = -1
+            if isinstance(current_scene, dict):
+                node = SUBJECTS.scene_node(current_scene, "start")
+                if node:
+                    try:
+                        cs_start = int(str(node).split("_")[0])
+                    except (TypeError, ValueError, IndexError):
+                        cs_start = -1
+            if cs_start < 0:
+                return []
+            return [(n, c, d) for n, c, d in flat if _node_idx(d) >= cs_start]
+
+        def _channel_recent() -> list[tuple[str, str, dict]]:
+            if desc is None:
+                return []
+            recent: list[tuple[str, str, dict]] = []
+            for bucket in buckets:
+                count = desc.recent_for(bucket)
+                bucket_map = by_cat.get(bucket) or {}
+                if count <= 0 or not bucket_map:
+                    continue
+                entries = [(n, bucket, d) for n, d in bucket_map.items()]
+                if any(_node_idx(d) >= 0 for _n, _c, d in entries):
+                    entries.sort(key=lambda t: (_node_idx(t[2]), order_index.get(t[0], 0)), reverse=True)
+                else:
+                    entries.sort(key=lambda t: order_index.get(t[0], 0), reverse=True)
+                recent.extend(entries[:count])
+            return recent
+
+        graph_picks = [(n, *by_name[n]) for n in (extra_events or ()) if n in by_name]
+
         picked: list[tuple[str, str, dict]] = []
         picked_keys: set[str] = set()
-        # 1) name/alias match against the query context
-        for name, cat, data in flat:
-            if name in picked_keys:
-                continue
-            aliases = data.get(SUBJECTS.archive_field("aliases", "aliases"))
-            if not isinstance(aliases, (list, tuple)):
-                aliases = []
-            hay = " ".join(
-                str(x).casefold()
-                for x in [name, data.get("formal_name"), *aliases]
-                if x
-            )
-            if hay and (hay in ctx_n or name.casefold() in ctx_n):
+        for channel in (
+            _channel_recent(),
+            _channel_current_scene(),
+            _channel_name_match(),
+            graph_picks,
+        ):
+            for name, cat, data in channel:
+                if len(picked) >= max_events:
+                    break
+                if name in picked_keys:
+                    continue
                 picked.append((name, cat, data))
                 picked_keys.add(name)
-        # 2) current scene's own events (started at/after its opening)
-        cs_start = -1
-        if isinstance(current_scene, dict):
-            node = SUBJECTS.scene_node(current_scene, "start")
-            if node:
-                try:
-                    cs_start = int(str(node).split("_")[0])
-                except (TypeError, ValueError, IndexError):
-                    cs_start = -1
-        if cs_start >= 0:
-            for name, cat, data in flat:
-                if name not in picked_keys and _node_idx(data) >= cs_start:
-                    picked.append((name, cat, data))
-                    picked_keys.add(name)
-        # 3) recency fill (freshest first)
+        # Fill any remaining slots with the freshest leftovers.
         if len(picked) < max_events:
             rest = [(n, c, d) for n, c, d in flat if n not in picked_keys]
-            rest.sort(key=lambda t: _node_idx(t[2]), reverse=True)
+            rest.sort(key=lambda t: (_node_idx(t[2]), order_index.get(t[0], 0)), reverse=True)
             for name, cat, data in rest:
                 if len(picked) >= max_events:
                     break
                 picked.append((name, cat, data))
                 picked_keys.add(name)
+        picked.sort(key=lambda t: order_index.get(t[0], 0))
 
         result: dict[str, dict | list] = {}
         for bucket in by_cat:
@@ -566,7 +606,9 @@ class RetrieverRelevanceMixin:
             source_relevance: dict[str, float] = {}
             for etype, entities in source_map.items():
                 for name, rel in entities.items():
-                    source_relevance[f"{etype}:{name}"] = rel
+                    # A seed's own relevance is its seed relevance, not its best
+                    # inbound path (a group edge can cap it below the threshold).
+                    source_relevance[f"{etype}:{name}"] = max(rel, init_rel.get(f"{etype}:{name}", 0.0))
 
             for etype, entities in source_map.items():
                 for name, base_rel in entities.items():
@@ -598,7 +640,9 @@ class RetrieverRelevanceMixin:
                     pull_target = weighted_sum / total_vouch
                     pull_strength = min(1.0, total_vouch * decay_config.pull_rate)
 
-                    relevance = base_rel + (pull_target - base_rel) * pull_strength
+                    # Convergence is a consensus boost; a weak co-vouch must not
+                    # pull a node below its best single path.
+                    relevance = max(base_rel, base_rel + (pull_target - base_rel) * pull_strength)
                     entity_relevance[etype][name] = relevance
 
         # ---- Pass 2: Convergence Scoring ----

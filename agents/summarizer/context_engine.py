@@ -1074,6 +1074,9 @@ class ContextEngine:
             last_x_messages = self.format_dialogue(state, history[-last_x:], max(0, len(history) - last_x))
 
             retrieval_context = context_retriever.retrieve_context(current_context, last_x_messages)
+            _budget = int(self.config.get("context_budget_chars", 0) or 0)
+            if _budget > 0:
+                retrieval_context.trim_to_budget(_budget)
 
             # Randomize seed before passing to text-generation-webui
             original_seed = state["seed"]

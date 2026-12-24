@@ -55,6 +55,31 @@ Summarizer._crystallize_scene_state(fake, data)
 got = data["characters"]["entries"]["Kira"].get("_last_state")
 check(got == {"location": "Hall"}, f"crystallize promoted state onto entity (got {got})")
 
+# (4) a cast name that only re-spells an existing key promotes onto that key
+data2 = {
+    "current_scene": {"now": {"who": {"characters": [
+        {"name": "Soren Hakari", "state": {"location": "Yard"}},
+        {"name": "Kira", "state": {"location": "Hall"}},
+    ]}}},
+    "characters": {"entries": {"Soren_Hakari": {}, "Kira": {}}},
+}
+Summarizer._crystallize_scene_state(fake, data2)
+check(list(data2["characters"]["entries"]) == ["Soren_Hakari", "Kira"],
+      f"a re-spelled cast name does not mint a new entity key: {list(data2['characters']['entries'])}")
+check(data2["characters"]["entries"]["Soren_Hakari"].get("_last_state") == {"location": "Yard"},
+      "the re-spelled name promotes onto the existing entry")
+check(data2["characters"]["entries"]["Kira"].get("_last_state") == {"location": "Hall"},
+      "the exact-match entry still promotes")
+
+# (5) a cast name with no entity entry is skipped, never minted
+data3 = {
+    "current_scene": {"now": {"who": {"characters": [{"name": "Ghost", "state": {"location": "Nowhere"}}]}}},
+    "characters": {"entries": {"Kira": {}}},
+}
+Summarizer._crystallize_scene_state(fake, data3)
+check(list(data3["characters"]["entries"]) == ["Kira"],
+      f"an unmatched cast name is skipped, not minted: {list(data3['characters']['entries'])}")
+
 failed = [m for ok, m in checks if not ok]
 for ok, m in checks:
     print(("PASS" if ok else "FAIL"), m)

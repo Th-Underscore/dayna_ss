@@ -1,6 +1,7 @@
 from __future__ import annotations
 from typing import TYPE_CHECKING
 
+import json
 import jsonc
 import re
 from dataclasses import dataclass, field
@@ -114,6 +115,67 @@ class RetrievalContext:
     # ``events`` render block, so scene-boundary/scene-key consumers never lose
     # far-away archived scenes to the selection cap.
     events_full: dict[str, dict] = field(default_factory=dict)
+
+    def trim_to_budget(self, budget_chars: int) -> int:
+        """Drop the lowest-relevance entry from the largest subject until the
+        serialized subjects fit `budget_chars`.
+
+        Last resort after the per-subject caps: scene-cast anchors, the current
+        scene and the world-info subject are never dropped. Returns the number of
+        entries dropped.
+        """
+        def _dump(obj) -> int:
+            return len(json.dumps(obj, default=str))
+
+        protected = {k: set(v) for k, v in (self.scene_entities or {}).items()}
+        dropped = 0
+        while _dump(self.subjects) > budget_chars:
+            best_key, best_size, best_names = None, -1, []
+            for key, data in self.subjects.items():
+                if key in (SUBJECTS.world_info_key(), SUBJECTS.scene_key()):
+                    continue
+                entries = entries_of(data)
+                if not isinstance(entries, dict):
+                    continue
+                names = [n for n in entries if n not in protected.get(key, ())]
+                if not names:
+                    continue
+                size = _dump(entries)
+                if size > best_size:
+                    best_key, best_size, best_names = key, size, names
+            if best_key is None:
+                break
+            desc = SUBJECTS.get(best_key)
+            scores = self.relevant_entities.get(desc.entity_type, {}) if desc else {}
+            importance_field = desc.field("importance", "importance") if desc else "importance"
+            subject_data = self.subjects[best_key]
+            entries = entries_of(subject_data)
+            if not isinstance(entries, dict):
+                break
+
+            def _own(name: str) -> float:
+                entry = entries.get(name)
+                if isinstance(entry, dict):
+                    imp = entry.get(importance_field)
+                    if isinstance(imp, dict) and isinstance(imp.get("score"), (int, float)):
+                        return float(imp["score"])
+                return 0.0
+
+            victim = min(best_names, key=lambda n: (scores.get(n, 0.0), _own(n)))
+            old = entries.pop(victim, None)
+            if isinstance(subject_data.get("entries"), dict):
+                copied = dict(subject_data)
+                copied["entries"] = dict(entries)
+                self.subjects[best_key] = copied
+            dropped += 1
+            log.info(
+                f"{_DEBUG}context budget: dropped '{victim}' from '{best_key}' "
+                f"(relevance {scores.get(victim, 0.0):.1f}, {_dump(old)} chars, "
+                f"total {_dump(self.subjects)} chars){_RESET}"
+            )
+        if dropped:
+            log.info(f"{_DEBUG}context budget: dropped {dropped} entry(ies) to fit {budget_chars} chars{_RESET}")
+        return dropped
 
 
 # Message ranking is by similarity (see `query_messages`): the live recent-dialogue
@@ -653,6 +715,169 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
 
         return entities
 
+    def _filter_entries_by_relevance(self, desc, data, unified_result):
+        """Keep only entries whose decayed relevance clears the declared threshold."""
+        threshold = desc.retrieval.get("importance_threshold")
+        entries = entries_of(data)
+        if not isinstance(threshold, int) or not isinstance(entries, dict):
+            return data, set()
+        scores = unified_result.get(desc.entity_type, {})
+        if not scores:
+            # No relevance signal for this subject (e.g. no `knows` edges yet):
+            # filtering on an absent signal would hide the whole subject.
+            return data, set()
+        kept = {name: entry for name, entry in entries.items() if scores.get(name, 0.0) >= threshold}
+        dropped = set(entries) - set(kept)
+        if not dropped:
+            return data, set()
+        if isinstance(data.get("entries"), dict):
+            filtered = dict(data)
+            filtered["entries"] = kept
+        else:
+            filtered = kept
+        return filtered, dropped
+
+    @staticmethod
+    def _trim_recent(data, count: int):
+        """Keep only the freshest `count` records of an archive-shaped payload."""
+        if count <= 0:
+            return data
+        if isinstance(data, list):
+            return data[-count:] if len(data) > count else data
+        if isinstance(data, dict):
+            entries = data.get("entries")
+            if isinstance(entries, dict):
+                if len(entries) <= count:
+                    return data
+                trimmed = dict(data)
+                trimmed["entries"] = dict(list(entries.items())[-count:])
+                return trimmed
+            if len(data) <= count:
+                return data
+            return dict(list(data.items())[-count:])
+        return data
+
+    def _relationship_target_types(self, desc, field: str) -> tuple[str, ...]:
+        """Entity types a relationship field points at, from the schema's target_type."""
+        classes = getattr(self, "schema_classes", None) or {}
+        cls = classes.get(desc.entry) if desc.entry else None
+        specs = cls.get_relationship_fields() if cls is not None and hasattr(cls, "get_relationship_fields") else {}
+        target = (specs.get(field) or {}).get("target_type")
+        return (target,) if isinstance(target, str) else tuple(target or ())
+
+    def _prune_dangling_targets(self, result) -> None:
+        """Drop relationship targets that do not resolve to a rendered entry of the
+        subject their field points at — no `knows: <slug>` naming an unrendered or
+        removed entry."""
+        rendered: dict[str, set[str]] = {}
+        for key, subject in result.subjects.items():
+            desc = SUBJECTS.get(key)
+            if desc is None or desc.shape != "entries":
+                continue
+            entries = entries_of(subject)
+            if isinstance(entries, dict):
+                rendered[key] = set(entries)
+        removed = 0
+        for desc in SUBJECTS.cast_subjects():
+            entries = entries_of(result.subjects.get(desc.key, {}))
+            if not isinstance(entries, dict):
+                continue
+            allowed_by_field: dict[str, set[str]] = {}
+            for field in desc.relationship_fields:
+                # Only fields whose every declared target type is a rendered entries
+                # subject can be judged; archive buckets and untyped targets stay.
+                target_keys = [SUBJECTS.key_for_entity_type(t) for t in self._relationship_target_types(desc, field)]
+                if not target_keys or any(k not in rendered for k in target_keys):
+                    continue
+                allowed_by_field[field] = set().union(*(rendered[k] for k in target_keys))
+            for entry in entries.values():
+                if not isinstance(entry, dict):
+                    continue
+                for field, allowed in allowed_by_field.items():
+                    rels = entry.get(field)
+                    if not isinstance(rels, dict):
+                        continue
+                    for target in list(rels):
+                        if target not in allowed:
+                            rels.pop(target, None)
+                            removed += 1
+        if removed:
+            log.info(f"{_DEBUG}relationship filter: dropped {removed} unrendered target(s){_RESET}")
+
+    def _annotate_entry_stances(self, result, scene_entities: dict) -> None:
+        """Attach `_stance` to entries other subjects point at through a relationship
+        field: who in the scene holds which stance, and who is unaware of the entry."""
+        cast = list(SUBJECTS.cast_subjects())
+        index: dict[str, dict] = {}
+        for desc in SUBJECTS.all():
+            entries = entries_of(result.subjects.get(desc.key, {}))
+            if isinstance(entries, dict) and entries and desc.shape == "entries":
+                index[desc.key] = entries
+        stances: dict[str, dict[str, dict[str, set[str]]]] = {}
+        holders: dict[str, set[str]] = {}
+        for desc in cast:
+            entries = entries_of(result.subjects.get(desc.key, {}))
+            if not isinstance(entries, dict):
+                continue
+            for field in desc.relationship_fields:
+                for holder, entry in entries.items():
+                    rels = entry.get(field) if isinstance(entry, dict) else None
+                    if not isinstance(rels, dict):
+                        continue
+                    for target, payload in rels.items():
+                        if isinstance(payload, str):
+                            stance = payload
+                        elif isinstance(payload, list) and payload and isinstance(payload[0], dict):
+                            stance = str(payload[0].get("relation") or "")
+                        else:
+                            stance = ""
+                        if not stance:
+                            continue
+                        for key, target_entries in index.items():
+                            if target in target_entries:
+                                stances.setdefault(key, {}).setdefault(target, {}).setdefault(stance, set()).add(holder)
+                                holders.setdefault(key, set()).add(desc.key)
+                                break
+        if not stances:
+            return
+        # Comparison keys for cast names: a mention spelled differently from the
+        # entry key ('Examiner' vs 'the Examiner') collapses onto the entry key.
+        canonical: dict[str, dict[str, str]] = {
+            key: {_alias_key(name): name for name in entries if _alias_key(name)}
+            for key, entries in index.items()
+        }
+        for key, per_entry in stances.items():
+            # Only the subjects that can hold a stance on this one count as aware/unaware.
+            cast_names: dict[str, str] = {}
+            for cast_key in holders.get(key, ()):
+                lookup = canonical.get(cast_key, {})
+                for name in scene_entities.get(cast_key, []):
+                    norm = _alias_key(name)
+                    if norm:
+                        cast_names.setdefault(norm, lookup.get(norm, name))
+            entries = index[key]
+            new_entries = {}
+            for target, entry in entries.items():
+                by_stance = per_entry.get(target)
+                if by_stance and isinstance(entry, dict):
+                    parts = [f"{st}: {', '.join(sorted(names))}" for st, names in sorted(by_stance.items())]
+                    known = {_alias_key(h) for names in by_stance.values() for h in names}
+                    unaware = sorted(display for norm, display in cast_names.items() if norm not in known)
+                    if unaware:
+                        parts.append(f"unaware: {', '.join(unaware)}")
+                    copied = dict(entry)
+                    copied["_stance"] = " | ".join(parts)
+                    new_entries[target] = copied
+                else:
+                    new_entries[target] = entry
+            subject = dict(result.subjects[key])
+            if isinstance(subject.get("entries"), dict):
+                subject["entries"] = new_entries
+            else:
+                subject = new_entries
+            result.subjects[key] = subject
+        log.info(f"{_DEBUG}stance annotation: {sum(len(v) for v in stances.values())} entries{_RESET}")
+
     def _assemble_subjects(
         self,
         result,
@@ -692,27 +917,19 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
         events_dict = {k: v for bd in _dict_buckets.values() for k, v in bd.items()}
         events_selected = _safe_subject(
             SUBJECTS.archive_key(),
-            lambda: self._select_relevant_events(context_to_search, current_scene),
+            lambda: self._select_relevant_events(
+                context_to_search, current_scene, extra_events=unified_events
+            ),
         ) or {}
-        # Union with the graph-aggregation picks so edges never drop a
-        # relevant stored event, but the data-driven selection is primary.
-        if isinstance(events_selected, dict):
-            cat_of = {k: b for b, bd in _dict_buckets.items() for k in bd}
-            for e in unified_events:
-                if e in events_selected.get("entries", {}) or e not in events_dict or not isinstance(events_dict[e], dict):
-                    continue
-                _cat = cat_of.get(e)
-                if not _cat:
-                    continue
-                events_selected.setdefault(_cat, {})[e] = events_dict[e]
-                events_selected["entries"][e] = events_dict[e]
         result.subjects[SUBJECTS.archive_key()] = events_selected
         # Uncapped bucketed view for boundary/scene-key consumers (the capped
         # ``events`` block must not lose far-away archived scenes to them).
         result.events_full = {b: (v if isinstance(v, (dict, list)) else {}) for b, v in _buckets.items()}
         log.info(f"{_DEBUG}events retrieved: selected={len(events_selected.get('entries', {}))}/{len(events_dict)} ({list(events_selected.get('entries', {}))[:3]}...){_RESET}")
 
-        # Any remaining entries-shaped subject passes through whole.
+        # Any remaining entries-shaped subject passes through, filtered by decayed
+        # relevance when it declares a threshold (knowledge is selected by who in
+        # the scene holds an edge to it).
         for desc in SUBJECTS.all():
             if desc.key in result.subjects or desc.key == SUBJECTS.archive_key():
                 continue
@@ -721,15 +938,28 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
             data = self.subject(desc.key)
             if not data:
                 continue
+            if not desc.cast and desc.archive_type and desc.recent:
+                data = self._trim_recent(data, desc.recent)
+            if not desc.cast and isinstance(desc.retrieval.get("importance_threshold"), int):
+                data, _dropped = self._filter_entries_by_relevance(desc, data, unified_result)
             result.subjects[desc.key] = _safe_subject(desc.key, lambda: data) or {}
             _count = len(entries_of(result.subjects.get(desc.key, {})))
             log.info(f"{_DEBUG}{desc.key} retrieved: {_count} entries{_RESET}")
+
+        self._prune_dangling_targets(result)
+        self._annotate_entry_stances(result, scene_entities)
 
         archive_desc = SUBJECTS.archive()
         for bucket in (archive_desc.archive_buckets if archive_desc else ()):
             bucket_data = _buckets.get(bucket)
             if not bucket_data or bucket in result.subjects:
                 continue
+            selected_bucket = events_selected.get(bucket) if isinstance(events_selected, dict) else None
+            if selected_bucket:
+                bucket_data = selected_bucket
+            _recent_n = archive_desc.recent_for(bucket) if archive_desc else 0
+            if _recent_n:
+                bucket_data = self._trim_recent(bucket_data, _recent_n)
             result.subjects[bucket] = _safe_subject(bucket, lambda b=bucket_data: b) or {}
             _bcount = len(entries_of(bucket_data)) if isinstance(bucket_data, dict) else len(bucket_data) if isinstance(bucket_data, list) else 0
             log.info(f"{_DEBUG}{bucket} retrieved: type={type(result.subjects.get(bucket, {})).__name__}, count: {_bcount}{_RESET}")

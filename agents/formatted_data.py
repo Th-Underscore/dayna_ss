@@ -59,9 +59,15 @@ class MessageSummarizer:
 
         for i, message_content in enumerate(exchange):
             current_message_idx = message_idxs[i]
-            prompt = f'''Analyze the provided message and generate a concise summary of the key events, interactions, and developments.
+            prompt = f'''Summarize the provided message in ONE line of plain prose.
 
-REMEMBER: Do not add anything else to the response, including any variation of a "**Summary**" or "## Summary" marker. Only respond with the raw summary text.
+RULES:
+- A single line of raw prose: no line breaks, no headings, no bullets, no markdown, and no labels such as "Event:", "Key developments:", or "Unresolved:".
+- Keep it under 300 characters. Record only what significantly changed: actions, discoveries, revelations, movements, agreements, injuries.
+- Never replace a character, group, or element with a pronoun: name it with the exact name the story uses for it (its name or an alias already in use); if two characters share a name, use the full name.
+- Name only the characters, groups, and elements the message actually involves.
+
+Respond with nothing but the summary text.
 
 Here is the message: """\n{message_content.strip()}\n"""'''
             try:
