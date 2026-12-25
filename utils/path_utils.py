@@ -144,8 +144,8 @@ def merge_underscore_preserve(new_data: Any, old_data: Any) -> Any:
         return result
     elif isinstance(new_data, list):
         old_list = old_data if isinstance(old_data, list) else []
-        return [merge_underscore_preserve(n, o) if i < len(old_list) else strip_underscore_keys(n)
-                for i, (n, o) in enumerate(zip(new_data, old_list))]
+        return [merge_underscore_preserve(n, old_list[i]) if i < len(old_list) else strip_underscore_keys(n)
+                for i, n in enumerate(new_data)]
     return new_data
 
 

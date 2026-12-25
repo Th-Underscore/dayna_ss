@@ -488,6 +488,11 @@ class ContextEngine:
         tail_parts: list[str] = []
         late_parts: list[str] = []
         gi_template_rendered = False
+        _cast_provisional = {
+            name
+            for _names in (getattr(retrieval_context, "cast_provisional", None) or {}).values()
+            for name in _names
+        }
 
         for item in context_order:
             data_type = item.get("type")
@@ -535,7 +540,7 @@ class ContextEngine:
                 formatted = FormattedData(lines_data, data_type, parser=None, context_cache=self.last, extra_context=extra_context).st
             else:
                 extra_context = {"metadata": messages_metadata, "_stale_entities": stale_entities,
-                                 "_last_seen": last_seen}
+                                 "_last_seen": last_seen, "_cast_provisional": _cast_provisional}
                 formatted = FormattedData(data, data_type, self.last.schema_parser, context_cache=self.last, extra_context=extra_context, schema_type=attr_name, schema_class=item.get("schema")).st
 
             # Empty subjects render as a bare "<EMPTY>" placeholder — sending that

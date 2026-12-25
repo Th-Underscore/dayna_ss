@@ -26,6 +26,7 @@ from ...utils.data_expansion import _make_comments_inline
 
 from ..formatted_data import FormattedData
 from ...utils.log import log
+from .parsing import _normalize_entry_name
 from .turn import TurnCollaborator
 
 if False:  # forward refs only
@@ -198,6 +199,39 @@ class Prompts(TurnCollaborator):
             if key in scene:
                 return set(scene[key])
         return set()
+
+    def _cast_roster(self) -> str:
+        """Retrieval-filtered entry roster for the cast subjects, with the authored
+        `now.who` cast marked.
+
+        Prompt templates get the same filtered roster the format templates render
+        (`scene_entities`). The mark comes from `now.who` because scene_entities
+        after assembly is the retrieved roster, not the authored cast.
+        """
+        try:
+            ctx = self.summarizer.last.context[0]
+        except (AttributeError, IndexError, KeyError):
+            return ""
+        who = SUBJECTS.scene_who(getattr(ctx, "current_scene", None) or {})
+        scene_entities = getattr(ctx, "scene_entities", None) or {}
+        lines: list[str] = []
+        for desc in SUBJECTS.cast_subjects():
+            names = sorted(str(n) for n in (scene_entities.get(desc.key) or []))
+            if not names:
+                continue
+            cast = {
+                _normalize_entry_name(item.get("name") if isinstance(item, dict) else item)
+                for item in (who.get(desc.key, []) or [])
+            }
+            cast.discard("")
+            rendered = [
+                f"{n} (in current scene)" if _normalize_entry_name(n) in cast else n
+                for n in names[:40]
+            ]
+            if len(names) > 40:
+                rendered.append(f"... ({len(names) - 40} more)")
+            lines.append(f"- {desc.key}: " + ", ".join(rendered))
+        return "\n".join(lines)
 
     def _build_subject_routing_guide(self, subject_name: str) -> str:
         """Compose a dynamic routing block listing every subject and what belongs in each.
@@ -610,6 +644,7 @@ class Prompts(TurnCollaborator):
             "branch_list": branch_list_str,
             "other_branch_lists": lambda: self._other_subject_entries(item_name.split(".")[0]),
             "new_entries": lambda: self._new_entries_line(item_name),
+            "cast_roster": lambda: self._cast_roster(),
             "user_input": self.user_input,
             "output": self.output,
             "exchange": lambda: self.summarizer.format_dialogue(self.custom_state, [[self.user_input, self.output]], len(getattr(self, "real_history", None) or [])),

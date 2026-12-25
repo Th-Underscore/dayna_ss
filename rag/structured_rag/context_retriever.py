@@ -115,6 +115,10 @@ class RetrievalContext:
     # ``events`` render block, so scene-boundary/scene-key consumers never lose
     # far-away archived scenes to the selection cap.
     events_full: dict[str, dict] = field(default_factory=dict)
+    # Cast names from current_scene `who` that resolve to no entry key, keyed by
+    # subject name. The writer's current-scene block marks them so a provisional
+    # referent is visible as such instead of reading like a stored entry.
+    cast_provisional: dict[str, list[str]] = field(default_factory=dict)
 
     def trim_to_budget(self, budget_chars: int) -> int:
         """Drop the lowest-relevance entry from the largest subject until the
@@ -671,6 +675,8 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
                 name = item.get("name") if isinstance(item, dict) else item if isinstance(item, str) else None
                 if name and name not in names:
                     names.append(name)
+            entry_keys = {_alias_key(k) for k in self.subject_entries(desc.key)}
+            result.cast_provisional[desc.key] = [n for n in names if _alias_key(n) not in entry_keys]
             mentioned = self._extract_entity_names(
                 self._entity_patterns.get(desc.entry, {}),
                 self._entity_alias_maps.get(desc.entry, {}),

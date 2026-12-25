@@ -35,7 +35,8 @@ from .parsing import (
     _normalize_entry_name,
     _resolve_dict_key,
     _tolerant_json_loads,
-    _filter_new_entry_names,
+    _classify_new_entry_names,
+    _new_entry_validation_feedback,
     _extract_entry_records,
 )
 from ...utils.log import log
@@ -46,6 +47,7 @@ if False:  # forward refs only
 
 
 ADD_NEW_MAX_TOTAL_ENTRIES = 1000
+ADD_NEW_QUERY_ATTEMPTS = 2
 
 
 class Discovery(TurnCollaborator):
@@ -221,38 +223,71 @@ class Discovery(TurnCollaborator):
             query_prompt = f"{routing_guide}\n\n{query_prompt}"
 
         query_stopping_strings = ["NO", "[]", "{}"]
-        llm_query_response, stop_reason = self.summarizer.generate_using_tgwui(
-            prompt=query_prompt,
-            state=self.custom_state or {},
-            history_path=self.history_path,
-            stopping_strings=query_stopping_strings,
-            match_prefix_only=True,
-            phase_id=str(branch_name).lower().replace(" ", "_"),
-            step_id="add_new_query",
-        )
+        if is_list_branch:
+            # _classify_new_entry_names reads dict keys/aliases; list branches
+            # dedupe against each entry's title-ish field instead.
+            data_for_dedupe = {}
+            for entry in data:
+                if isinstance(entry, dict):
+                    for name_key in ("title", "name", "formal_name", "id"):
+                        val = entry.get(name_key)
+                        if isinstance(val, str) and val.strip():
+                            data_for_dedupe[val.strip()] = entry
+                            break
+        else:
+            data_for_dedupe = data
 
-        try:
-            check_stop()
-        except StopRequested:
-            return
-        stripped_response = strip_response(llm_query_response).strip()
-        if (stop_reason and stop_reason in query_stopping_strings) or stripped_response in query_stopping_strings:
-            log.info(f"{_GRAY}LLM indicates no new entries for '{branch_name}'.{_RESET}")
-            return
+        feedback = ""
+        reidentify_map: dict = {}
+        new_entry_names: list = []
+        for attempt in range(ADD_NEW_QUERY_ATTEMPTS):
+            attempt_prompt = f"{query_prompt}\n\n{feedback}" if feedback else query_prompt
+            llm_query_response, stop_reason = self.summarizer.generate_using_tgwui(
+                prompt=attempt_prompt,
+                state=self.custom_state or {},
+                history_path=self.history_path,
+                stopping_strings=query_stopping_strings,
+                match_prefix_only=True,
+                phase_id=str(branch_name).lower().replace(" ", "_"),
+                step_id="add_new_query",
+            )
 
-        # Entity maps answer with one typed record per name (identity revealed /
-        # merge vs genuinely new); every other branch still answers with a flat
-        # array, and one parser covers both shapes.
-        reidentify_map, new_entry_names, structured = _extract_entry_records(llm_query_response)
-        if not new_entry_names and not reidentify_map:
-            if structured:
+            try:
+                check_stop()
+            except StopRequested:
+                return
+            stripped_response = strip_response(llm_query_response).strip()
+            if (stop_reason and stop_reason in query_stopping_strings) or stripped_response in query_stopping_strings:
                 log.info(f"{_GRAY}LLM indicates no new entries for '{branch_name}'.{_RESET}")
-            else:
+                return
+
+            # Entity maps answer with one typed record per name (identity revealed /
+            # merge vs genuinely new); every other branch still answers with a flat
+            # array, and one parser covers both shapes.
+            reidentify_map, new_entry_names, structured = _extract_entry_records(llm_query_response)
+            if not new_entry_names and not reidentify_map:
+                if structured:
+                    log.info(f"{_GRAY}LLM indicates no new entries for '{branch_name}'.{_RESET}")
+                else:
+                    log.info(
+                        f"{_ERROR}Failed to extract new entry names for '{branch_name}' from LLM response "
+                        f"(expected a JSON array of names): {llm_query_response}{_RESET}"
+                    )
+                return
+
+            # A proposal that names an existing key or alias is a validation error the
+            # model can fix: it must answer a reidentify record for that entity, never
+            # re-mint it. One retry carries the feedback; the deterministic filter stays
+            # the backstop for whatever it still repeats.
+            _kept, _rejected = _classify_new_entry_names(new_entry_names, data_for_dedupe)
+            if _rejected and attempt + 1 < ADD_NEW_QUERY_ATTEMPTS:
+                feedback = _new_entry_validation_feedback(_rejected)
                 log.info(
-                    f"{_ERROR}Failed to extract new entry names for '{branch_name}' from LLM response "
-                    f"(expected a JSON array of names): {llm_query_response}{_RESET}"
+                    f"{_WARNING}add_new: {len(_rejected)} proposed name(s) for '{branch_name}' "
+                    f"already exist; re-querying with validation feedback.{_RESET}"
                 )
-            return
+                continue
+            break
 
         if reidentify_map:
             merged = {}
@@ -283,7 +318,7 @@ class Discovery(TurnCollaborator):
             )
             return
         if is_list_branch:
-            # _filter_new_entry_names reads dict keys/aliases; list branches
+            # _classify_new_entry_names reads dict keys/aliases; list branches
             # dedupe against each entry's title-ish field instead.
             data_for_dedupe = {}
             for entry in data:
@@ -295,7 +330,12 @@ class Discovery(TurnCollaborator):
                             break
         else:
             data_for_dedupe = data
-        filtered_names = _filter_new_entry_names(new_entry_names, data_for_dedupe)
+        filtered_names, rejected_names = _classify_new_entry_names(new_entry_names, data_for_dedupe)
+        for _rej in rejected_names:
+            if _rej["reason"] == "existing_alias":
+                log.info(f"{_GRAY}add_new: skipping '{_rej['name']}' (known alias of an existing entry).{_RESET}")
+            else:
+                log.info(f"{_GRAY}add_new: skipping '{_rej['name']}' (near-duplicate of existing entry).{_RESET}")
         if not filtered_names:
             log.info(f"{_GRAY}add_new: all {len(new_entry_names)} proposed entries for '{branch_name}' were duplicates; skipping.{_RESET}")
             return
@@ -408,6 +448,12 @@ class Discovery(TurnCollaborator):
                 if isinstance(expanded_data, list) and expanded_data is not data:
                     expanded_data.append(new_entry_data)
             else:
+                _existing_norm = {_normalize_entry_name(k) for k in data.keys()}
+                if _normalize_entry_name(entry_name) in _existing_norm:
+                    log.info(
+                        f"{_ERROR}add_new: '{entry_name}' already exists in '{branch_name}'; refusing to overwrite.{_RESET}"
+                    )
+                    continue
                 log.info(f"{_DEBUG}[add_new] SET data['{entry_name}'] branch={branch_name} existing_keys={list(data.keys())}{_RESET}")
                 data[entry_name] = new_entry_data
                 expanded_data: dict = recursive_get(formatted_data.data, keys, default=None)

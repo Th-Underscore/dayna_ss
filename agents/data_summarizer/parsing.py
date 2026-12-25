@@ -315,53 +315,94 @@ def _is_schema_echo(data: dict) -> bool:
     return any(isinstance(v, dict) and "$ref" in v for v in data.values())
 
 
-def _filter_new_entry_names(new_entry_names: list, data: dict) -> list:
+def _classify_new_entry_names(new_entry_names: list, data: dict) -> tuple[list, list[dict]]:
     """Deterministically filter proposed new-entry names against existing state.
 
-    Rejects: exact/near-duplicate of an existing key, exact/near-duplicate of
-    another proposed name, and any proposal beyond ADD_NEW_MAX_PER_CALL.
-    Keeps mid-scene discovery intact — only obvious duplication is removed.
+    Rejects: exact/near-duplicate of an existing key, an existing entry's alias,
+    a duplicate of another proposed name, and any proposal beyond
+    ADD_NEW_MAX_PER_CALL. Returns (kept, rejected) where each rejected record is
+    {'name', 'reason', 'matched'} — the caller turns that into retry feedback so
+    the model learns the key already exists instead of silently losing a proposal.
     """
-    existing = [_normalize_entry_name(k) for k in data.keys() if _normalize_entry_name(k)]
-    existing_aliases = {
-        _normalize_entry_name(a)
-        for k, v in data.items()
-        for a in _collect_entry_aliases(v)
-        if _normalize_entry_name(a)
-    }
+    existing = {}
+    for k in data.keys():
+        norm_k = _normalize_entry_name(k)
+        if norm_k:
+            existing.setdefault(norm_k, k)
+    existing_aliases = {}
+    for k, v in data.items():
+        for a in _collect_entry_aliases(v):
+            norm_a = _normalize_entry_name(a)
+            if norm_a:
+                existing_aliases.setdefault(norm_a, k)
     kept = []
-    seen = set()
+    rejected = []
+    seen = {}
     for name in new_entry_names:
         norm = _normalize_entry_name(name)
         if not norm:
             continue
         if norm in seen:
+            rejected.append({"name": name, "reason": "duplicate_proposal", "matched": seen[norm]})
             continue
         # Near-duplicate of an existing entry: exact match, containment where
         # the shorter name is meaningful (>= MIN_CONTAINED_NAME_LEN chars), or
         # an existing entry's known alias (nickname/title of a live entity).
-        duplicate = False
-        for ex in existing:
+        match = None
+        for ex, orig in existing.items():
             if norm == ex:
-                duplicate = True
+                match = (orig, "existing_key")
                 break
             if len(ex) >= ADD_NEW_MIN_CONTAINED_NAME_LEN and norm in ex:
-                duplicate = True
+                match = (orig, "similar")
                 break
             if len(norm) >= ADD_NEW_MIN_CONTAINED_NAME_LEN and ex in norm:
-                duplicate = True
+                match = (orig, "similar")
                 break
-        if not duplicate and norm in existing_aliases:
-            log.info(f"{_GRAY}add_new: skipping '{name}' (known alias of an existing entry).{_RESET}")
-            duplicate = True
-        if duplicate:
-            log.info(f"{_GRAY}add_new: skipping '{name}' (near-duplicate of existing entry).{_RESET}")
+        if match is None and norm in existing_aliases:
+            match = (existing_aliases[norm], "existing_alias")
+        if match is not None:
+            rejected.append({"name": name, "reason": match[1], "matched": match[0]})
             continue
-        seen.add(norm)
+        seen[norm] = name
         kept.append(name)
         if len(kept) >= ADD_NEW_MAX_PER_CALL:
             break
+    return kept, rejected
+
+
+def _filter_new_entry_names(new_entry_names: list, data: dict) -> list:
+    """Kept names only — see _classify_new_entry_names for the rejection detail."""
+    kept, rejected = _classify_new_entry_names(new_entry_names, data)
+    for r in rejected:
+        if r["reason"] == "existing_alias":
+            log.info(f"{_GRAY}add_new: skipping '{r['name']}' (known alias of an existing entry).{_RESET}")
+        else:
+            log.info(f"{_GRAY}add_new: skipping '{r['name']}' (near-duplicate of existing entry).{_RESET}")
     return kept
+
+
+def _new_entry_validation_feedback(rejected: list[dict]) -> str:
+    """Retry feedback for names that already exist in the branch."""
+    parts = []
+    for r in rejected:
+        if r["reason"] == "existing_key":
+            parts.append(f"'{r['name']}' (matches the existing key '{r['matched']}')")
+        elif r["reason"] == "existing_alias":
+            parts.append(f"'{r['name']}' (an alias of the existing key '{r['matched']}')")
+        elif r["reason"] == "similar":
+            parts.append(f"'{r['name']}' (near-duplicate of the existing key '{r['matched']}')")
+        else:
+            parts.append(f"'{r['name']}' (proposed twice)")
+    return (
+        "VALIDATION ERROR — these proposed names already exist in this list: "
+        + ", ".join(parts) + ".\n"
+        "An existing entry must NEVER be minted again. If the name refers to the entity that "
+        "already exists, answer a reidentify record for it instead: "
+        '{"<the new wording>": {"type": "reidentify", "value": "<the existing key>"}}. '
+        "Only answer add_new for a name that is genuinely not in the list above — use a "
+        "different name, or answer {} if nothing new is present."
+    )
 
 
 def _name_tokens(name: Any) -> set[str]:

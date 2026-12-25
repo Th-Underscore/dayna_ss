@@ -241,6 +241,38 @@ def section_standing(run: Path, log_path: Path | None, registry) -> None:
         print(f"  roster ({speakers.key}): {len(names)} entries | determiner-led: {determiner_led}")
         print("  subset-name pairs:", subset_pairs[:5])
 
+    def _norm_name(s):
+        s = str(s or "").lower().strip()
+        for art in ("a ", "an ", "the "):
+            if s.startswith(art):
+                s = s[len(art):]
+                break
+        return re.sub(r"[^a-z0-9]", "", s)
+
+    provisional = []
+    for td in turns:
+        tsnap = td / "state_snapshot"
+        try:
+            scene = json.loads((tsnap / "current_scene.json").read_text())
+        except (OSError, ValueError):
+            continue
+        who = ((scene or {}).get("now") or {}).get("who") or {}
+        for subj, items in who.items():
+            if not isinstance(items, list):
+                continue
+            try:
+                data = json.loads((tsnap / f"{subj}.json").read_text())
+            except (OSError, ValueError):
+                data = {}
+            entries = data.get("entries") if isinstance(data, dict) else None
+            keys = {_norm_name(k) for k in entries} if isinstance(entries, dict) else set()
+            for item in items:
+                name = item.get("name") if isinstance(item, dict) else item
+                if isinstance(name, str) and name and _norm_name(name) not in keys:
+                    provisional.append((td.name, subj, name))
+    last_prov = [(s, n) for t, s, n in provisional if t == turns[-1].name]
+    print(f"  provisional cast referents (all turns): {len(provisional)} | last turn: {last_prov[:5]}")
+
     anomalies = []
     for desc in registry.all():
         if desc.shape != "entries":

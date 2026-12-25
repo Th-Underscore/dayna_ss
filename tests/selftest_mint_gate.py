@@ -44,7 +44,10 @@ for k in ("MINT ONLY", "NEVER mint a crowd, group, aggregate, or collective",
           "This rule comes first", "ONE stable designation", "same designation",
           "under ANY wording", "Match the presence, not the string",
           "descriptive clause or prose paraphrase", "Never mint a mere sensory impression",
-          "the trace or evidence", "crowd or aggregate", "an object (those belong in elements)"):
+          "the trace or evidence", "crowd or aggregate", "an object (those belong in elements)",
+          "NEVER a bare generic noun alone", "must single the person out",
+          "A designation that works as a stable identifier is fine",
+          "reidentify record renaming the entry"):
     if k not in t:
         failures.append(f"prompt rule missing: {k!r}")
 

@@ -78,12 +78,21 @@ for label, new, led in (
 ctx = {"schema_class": "Character", "path": "", "options": [], "example_json": "{}",
        "value": {}, "name1": "user", "name2": "Kira", "branch_name": "characters.entries.S",
        "keys": [], "branch_list": "", "enum_constraints": {}}
-for d in ("Character", "Group", "Element", "Knowledge"):
+for d in ("Character", "Group", "Element", "Knowledge", "SceneState", "StoryEvents",
+          "OffscreenEvents", "Scenes", "Arc", "Chapter", "Objective", "GeneralInfo"):
     tmpl = sp.definitions[d].defaults["branch_update_prompt_template"]
     on = format_str_or_jinja(tmpl, **{**ctx, "schema_class": d, "new_entries": "New entries added this turn: x"})
     off = format_str_or_jinja(tmpl, **{**ctx, "schema_class": d, "new_entries": ""})
     chk(f"{d}: renders the block when mints exist", "New entries added this turn: x" in on)
     chk(f"{d}: emits nothing when there are none", "New entries" not in off)
+
+# --- every branch-update template renders the ledger --------------------------------------
+update_templates = [
+    name for name, cls in sp.definitions.items()
+    if (cls.defaults or {}).get("branch_update_prompt_template")
+]
+missing = [name for name in update_templates if "new_entries" not in sp.definitions[name].defaults["branch_update_prompt_template"]]
+chk("every branch-update template references new_entries", not missing, str(missing))
 
 # --- truncation cap ------------------------------------------------------------------------
 line = prompts({"characters.entries": {f"n{i:02d}" for i in range(55)}})._new_entries_line("characters")

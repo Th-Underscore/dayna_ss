@@ -692,7 +692,8 @@ class Updates(TurnCollaborator):
             if len(keyList) > 1:
                 _ancestor = data
                 _blocked_at = None
-                for _k in keyList[:-1]:
+                _bad_index = None
+                for _pos, _k in enumerate(keyList[:-1]):
                     if isinstance(_ancestor, dict):
                         if _k not in _ancestor:
                             break
@@ -702,8 +703,14 @@ class Updates(TurnCollaborator):
                         if not isinstance(_k, str) or not _k.lstrip('-').isdigit():
                             _blocked_at = _k
                             break
+                        if _k.startswith('-'):
+                            _bad_index = (_k, len(_ancestor), '.'.join(str(k) for k in keyList[:_pos]), True)
+                            break
                         _idx = int(_k)
-                        if not (-len(_ancestor) <= _idx < len(_ancestor)):
+                        if _idx == len(_ancestor):
+                            break  # append: the terminal default materialises the new item
+                        if _idx > len(_ancestor):
+                            _bad_index = (_k, len(_ancestor), '.'.join(str(k) for k in keyList[:_pos]), False)
                             break
                         _ancestor = _ancestor[_idx]
                     elif _ancestor is None or isinstance(_ancestor, (str, int, float, bool)):
@@ -714,6 +721,15 @@ class Updates(TurnCollaborator):
                 if _blocked_at is not None:
                     _traversed = '.'.join(str(k) for k in keyList[:keyList.index(_blocked_at)])
                     errors.append(f"path '{path_str}': cannot traverse into scalar at '{_traversed}'")
+                    continue
+                if _bad_index is not None:
+                    _idx, _n, _prefix, _negative = _bad_index
+                    _range = f"0-{_n - 1}" if _n else "none"
+                    _what = f"negative index {_idx} is not supported" if _negative else f"index {_idx} is out of range"
+                    errors.append(
+                        f"path '{path_str}': {_what} — '{_prefix}' has {_n} "
+                        f"entrie(s) (valid indices {_range}; use {_n} to append one or replace the whole list)"
+                    )
                     continue
                 _parent = recursive_get(data, keyList[:-1])
                 if _parent is None:
@@ -1001,6 +1017,29 @@ class Updates(TurnCollaborator):
         pm.warn_step(phase_id, step_id, f"All {max_retries + 1} attempts failed: {last_error}")
         return None, last_error
 
+    def _container_item_schema(self, expected_type):
+        """Return the schema class a container type declares (`list[X]` / `dict[str, X]`)."""
+        for arg in getattr(expected_type, "__args__", None) or ():
+            if isinstance(arg, ParsedSchemaClass):
+                return arg
+        return None
+
+    def _container_item_errors(self, container, item_schema) -> list[str]:
+        """Validate every item/value of `container` against `item_schema`."""
+        errors: list[str] = []
+        items = container.items() if isinstance(container, dict) else enumerate(container)
+        for key, item in items:
+            for err in self.summarizer.last.schema_parser.validate_data(item, item_schema.name):
+                errors.append(f"[{key}] {err}")
+        return errors
+
+    def _warn_validation(self, errors: list[str], context_path: str, field_phase_id: str, pm) -> str:
+        """Log a schema-validation failure and return the retry feedback string."""
+        error_msg = "; ".join(errors[:3])
+        log.error(f"{_ERROR}Validation errors for {context_path}: {errors}{_RESET}")
+        pm.warn_step(field_phase_id, "perform_update", f"Validation error: {error_msg}")
+        return f"Validation failed: {error_msg}"
+
     def _generate_field_update(
         self,
         item_name_prefix: str,
@@ -1129,6 +1168,19 @@ class Updates(TurnCollaborator):
                         try:
                             parsed_list = _tolerant_json_loads(stripped_text)
                             if isinstance(parsed_list, list):
+                                item_schema = (
+                                    None if isinstance(target_schema_or_type, ParsedSchemaClass)
+                                    else self._container_item_schema(expected_type)
+                                )
+                                if item_schema is not None:
+                                    item_errors = self._container_item_errors(parsed_list, item_schema)
+                                    if item_errors:
+                                        last_error = self._warn_validation(item_errors, context_path_for_marker, field_phase_id, pm)
+                                        if attempt < max_retries:
+                                            continue
+                                        log.error(f"{_ERROR}Max retries reached, keeping the previous value.{_RESET}")
+                                        _done_field_phase()
+                                        return current_value
                                 _done_field_phase()
                                 return parsed_list
                             elif isinstance(parsed_list, dict):
@@ -1157,14 +1209,18 @@ class Updates(TurnCollaborator):
                             if isinstance(parsed_dict, dict):
                                 if isinstance(target_schema_or_type, ParsedSchemaClass):
                                     validation_errors = self.summarizer.last.schema_parser.validate_data(parsed_dict, target_schema_or_type.name)
-                                    if validation_errors:
-                                        error_msg = "; ".join(validation_errors[:3])
-                                        last_error = f"Validation failed: {error_msg}"
-                                        log.error(f"{_ERROR}Validation errors for {context_path_for_marker}: {validation_errors}{_RESET}")
-                                        pm.warn_step(field_phase_id, "perform_update", f"Validation error: {error_msg}")
-                                        if attempt < max_retries:
-                                            continue
-                                        log.error(f"{_ERROR}Max retries reached, accepting dict with warnings.{_RESET}")
+                                else:
+                                    item_schema = self._container_item_schema(expected_type)
+                                    validation_errors = (
+                                        self._container_item_errors(parsed_dict, item_schema) if item_schema is not None else []
+                                    )
+                                if validation_errors:
+                                    last_error = self._warn_validation(validation_errors, context_path_for_marker, field_phase_id, pm)
+                                    if attempt < max_retries:
+                                        continue
+                                    log.error(f"{_ERROR}Max retries reached, keeping the previous value.{_RESET}")
+                                    _done_field_phase()
+                                    return current_value
                                 _done_field_phase()
                                 return parsed_dict
                             else:
@@ -1186,16 +1242,12 @@ class Updates(TurnCollaborator):
                         if isinstance(target_schema_or_type, ParsedSchemaClass):
                             validation_errors = self.summarizer.last.schema_parser.validate_data(parsed_value, target_schema_or_type.name)
                             if validation_errors:
-                                error_msg = "; ".join(validation_errors[:3])
-                                last_error = f"Validation failed: {error_msg}"
-                                log.error(f"{_ERROR}Validation errors for {context_path_for_marker}: {validation_errors}{_RESET}")
-                                pm.warn_step(field_phase_id, "perform_update", f"Validation error: {error_msg}")
+                                last_error = self._warn_validation(validation_errors, context_path_for_marker, field_phase_id, pm)
                                 if attempt < max_retries:
                                     continue
-                                else:
-                                    log.error(f"{_ERROR}Max retries reached, accepting value with warnings.{_RESET}")
-                                    _done_field_phase()
-                                    return parsed_value
+                                log.error(f"{_ERROR}Max retries reached, keeping the previous value.{_RESET}")
+                                _done_field_phase()
+                                return current_value
                         _done_field_phase()
                         return parsed_value
                     except json.JSONDecodeError:
