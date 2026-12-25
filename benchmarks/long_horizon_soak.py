@@ -50,7 +50,7 @@ if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 from utils.helpers import strip_output_wrappers, strip_thinking
-from utils.history_delta import materialize
+from utils.history_delta import load_state, materialize
 
 from types import SimpleNamespace
 from typing import Any
@@ -914,14 +914,7 @@ def probe_needles(notes: list[dict], state_dir: Path) -> dict:
     result = {}
     if not state_dir.exists():
         return result
-    subjects = {}
-    for f in sorted(state_dir.glob("*.json")):
-        if f.name in ("subjects_schema.json", "format_templates.json", "entity_graph.json"):
-            continue
-        try:
-            subjects[f.stem] = json.loads(f.read_text(encoding="utf-8"))
-        except Exception:
-            continue
+    subjects = _read_state_dir(state_dir)
     for note in notes:
         nid = note["id"]
         needle = note.get("needle", "")
@@ -1070,6 +1063,33 @@ import math as _math
 
 _NON_SUBJECT_JSON = ("subjects_schema.json", "format_templates.json", "entity_graph.json")
 MEMORY_GRACE_DEFAULT = 3  # exchanges a detail gets before a missing save counts against DSS
+
+
+def _read_state_dir(state_dir: Path | None) -> dict[str, Any]:
+    """``{subject: data}`` for a state dir, replaying a delta-only turn dir.
+
+    The delta store deletes a turn's full subject copies once the next turn is
+    committed, leaving only ``delta.json``; ``load_state`` replays the chain so
+    later readers (judge/audit/overview workers) still see that turn's state.
+    """
+    if not state_dir or not Path(state_dir).exists():
+        return {}
+    state: dict[str, Any] = {}
+    for p in sorted(Path(state_dir).glob("*.json")):
+        if p.name in _NON_SUBJECT_JSON:
+            continue
+        try:
+            state[p.stem] = json.loads(p.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+    if "delta" in state and not any(stem != "delta" for stem in state):
+        try:
+            replayed = load_state(Path(state_dir))
+        except Exception:
+            return state
+        if replayed:
+            return replayed
+    return state
 
 _NOTE_CREDIT = {"retained": 1.0, "partial": 0.5, "missing": 0.0, "contradicted": 0.0}
 _BEAT_CREDIT = {"saved": 1.0, "partial": 0.5, "wrong": 0.0, "missing": 0.0}
@@ -1608,6 +1628,7 @@ def render_memory_summary(state_dir: Path | None) -> str:
     """
     if not state_dir or not state_dir.exists():
         return "(no structured memory yet)"
+    state = _read_state_dir(state_dir)
     parts = []
 
     def compact_entries(data: dict, per_entry: int = 50000, max_total: int = 200000) -> str:
@@ -1626,56 +1647,32 @@ def render_memory_summary(state_dir: Path | None) -> str:
             total = "\n".join(f"- {n}" for n in entries.keys())
         return total[:max_total]
 
-    for fname in ("characters.json", "groups.json", "elements.json"):
-        p = state_dir / fname
-        if p.exists():
-            try:
-                data = _strip_history_keys(json.loads(p.read_text(encoding="utf-8")))
-                summary = compact_entries(data)
-                if summary:
-                    parts.append(f"== {fname.removesuffix('.json')} ==\n" + summary)
-                else:
-                    parts.append(f"== {fname.removesuffix('.json')} == (EMPTY — no entries saved)")
-            except Exception:
-                continue
+    for stem in ("characters", "groups", "elements"):
+        data = state.get(stem)
+        summary = compact_entries(_strip_history_keys(data)) if isinstance(data, dict) else ""
+        if summary:
+            parts.append(f"== {stem} ==\n" + summary)
         else:
-            parts.append(f"== {fname.removesuffix('.json')} == (EMPTY — no entries saved)")
+            parts.append(f"== {stem} == (EMPTY — no entries saved)")
 
-    for fname in ("events.json", "arcs.json"):
-        p = state_dir / fname
-        if p.exists():
-            try:
-                data = _strip_history_keys(json.loads(p.read_text(encoding="utf-8")))
-                if not data:
-                    parts.append(f"== {fname.removesuffix('.json')} == (EMPTY — nothing saved)")
-                else:
-                    parts.append(f"== {fname.removesuffix('.json')} ==\n" + _render_containers(data))
-            except Exception:
-                continue
+    for stem in ("events", "arcs"):
+        data = state.get(stem)
+        if not data:
+            parts.append(f"== {stem} == (EMPTY — nothing saved)")
         else:
-            parts.append(f"== {fname.removesuffix('.json')} == (EMPTY — nothing saved)")
+            parts.append(f"== {stem} ==\n" + _render_containers(_strip_history_keys(data)))
 
-    for fname in ("general_info.json", "current_scene.json"):
-        p = state_dir / fname
-        if p.exists():
-            try:
-                data = _strip_history_keys(json.loads(p.read_text(encoding="utf-8")))
-                parts.append(f"== {fname} ==\n" + json.dumps(data, indent=1)[:50000])
-            except Exception:
-                continue
+    for stem in ("general_info", "current_scene"):
+        if stem not in state:
+            parts.append(f"== {stem}.json == (EMPTY — no data saved)")
         else:
-            parts.append(f"== {fname} == (EMPTY — no data saved)")
+            parts.append(f"== {stem}.json ==\n" + json.dumps(_strip_history_keys(state[stem]), indent=1)[:50000])
 
-    rendered = {"characters.json", "groups.json", "elements.json", "events.json", "arcs.json",
-                "general_info.json", "current_scene.json", *_NON_SUBJECT_JSON}
-    for p in sorted(state_dir.glob("*.json")):
-        if p.name in rendered:
+    rendered = {"characters", "groups", "elements", "events", "arcs", "general_info", "current_scene"}
+    for stem in sorted(state):
+        if stem in rendered:
             continue
-        try:
-            data = _strip_history_keys(json.loads(p.read_text(encoding="utf-8")))
-        except Exception:
-            continue
-        stem = p.name.removesuffix(".json")
+        data = _strip_history_keys(state[stem])
         if not data:
             parts.append(f"== {stem} == (EMPTY — nothing saved)")
             continue
@@ -1742,14 +1739,11 @@ def build_entity_index(state_dir: Path | None) -> dict:
     index: dict[tuple[str, str], dict] = {}
     if not state_dir or not Path(state_dir).exists():
         return index
+    states = _read_state_dir(state_dir)
     for subject in _ENTITY_SUBJECTS:
-        p = Path(state_dir) / f"{subject}.json"
-        if not p.exists():
+        if subject not in states:
             continue
-        try:
-            data = _strip_history_keys(json.loads(p.read_text(encoding="utf-8")))
-        except Exception:
-            continue
+        data = _strip_history_keys(states[subject])
         entries = data.get("entries", data) if isinstance(data, dict) else {}
         if not isinstance(entries, dict):
             continue
@@ -2061,18 +2055,13 @@ def section_types_from_templates(path: Path | None) -> dict:
 
 def _state_entries(state_dir: Path | None) -> dict[str, dict]:
     out: dict[str, dict] = {}
-    if not state_dir or not Path(state_dir).exists():
-        return out
-    for p in sorted(Path(state_dir).glob("*.json")):
-        if p.name in _NON_SUBJECT_JSON:
+    for stem, data in _read_state_dir(state_dir).items():
+        if stem == "delta":
             continue
-        try:
-            data = _strip_history_keys(json.loads(p.read_text(encoding="utf-8")))
-        except Exception:
-            continue
+        data = _strip_history_keys(data)
         entries = data.get("entries", data) if isinstance(data, dict) else {}
         if isinstance(entries, dict):
-            out[p.name.removesuffix(".json")] = entries
+            out[stem] = entries
     return out
 
 
@@ -3431,6 +3420,8 @@ class SoakRun:
         full_history = list(self.history)
         planted = set(self._planted_note_ids())
         judge = self.judge
+        # render the state now: the worker runs after later turns may have pruned it
+        state_summary = self._memory_summary(state_dir)
 
         # cards are built here, after the turn's ledger write, so presence is
         # decided for exactly the turn being judged -- never a stale re-read
@@ -3451,7 +3442,7 @@ class SoakRun:
                 verdict = self._run_judge(turn, active_notes, reply, state_dir,
                                           window=window, planted=planted, full_history=full_history,
                                           unused_detail_names=_unused,
-                                          cards=_cards)
+                                          cards=_cards, state_summary=state_summary)
             except Exception as e:
                 soak_log(f"  judge: task failed at turn {turn}: {e}")
                 traceback.print_exc()
@@ -3502,13 +3493,14 @@ class SoakRun:
         auditor = self.auditor
         if auditor is None:
             return None
+        state_summary = self._memory_summary(state_dir)
 
         def task() -> None:
             t0 = time.time()
             soak_log(f"  auditor: auditing DSS saves for turn {turn} ({auditor.model}) ...")
             base = auditor.stats()
             try:
-                verdicts = self._run_audit(turn, state_dir) or []
+                verdicts = self._run_audit(turn, state_dir, state_summary=state_summary) or []
             except Exception as e:
                 soak_log(f"  auditor: task failed at turn {turn}: {e}")
                 traceback.print_exc()
@@ -3531,6 +3523,7 @@ class SoakRun:
         state_dir = self._current_state_dir()
         history_snap = list(self.history)
         planted_snap = set(self._planted_note_ids())
+        state_summary = self._memory_summary(state_dir)
         judge = self.judge
 
         def task() -> None:
@@ -3542,7 +3535,7 @@ class SoakRun:
             try:
                 rover = self._run_overview(state_dir, scope="rolling",
                                            history=history_snap, planted=planted_snap,
-                                           judge_records=records_snap)
+                                           judge_records=records_snap, state_summary=state_summary)
             except Exception as e:
                 soak_log(f"  rolling overview skipped at turn {turn}: {e}")
                 traceback.print_exc()
@@ -3798,7 +3791,8 @@ class SoakRun:
         )
         return guide
 
-    def _run_audit(self, turn: int, state_dir: Path | None) -> list[dict] | None:
+    def _run_audit(self, turn: int, state_dir: Path | None,
+                   state_summary: str | None = None) -> list[dict] | None:
         """Audit DSS's saves against spreadsheet dss_beats.
 
         Runs on beats scheduled at this turn (or every audit_every turns when
@@ -3822,7 +3816,8 @@ class SoakRun:
             due += [b for b in self._unresolved_beats(turn) if b["id"] not in have]
         if not due:
             return None
-        state_summary = self._memory_summary(state_dir) if state_dir else "(no state)"
+        if state_summary is None:
+            state_summary = self._memory_summary(state_dir) if state_dir else "(no state)"
         results = []
         for beat in due:
             capability = self._audit_capability_context(beat, turn)
@@ -4484,7 +4479,8 @@ class SoakRun:
                    unused_detail_names: list[str] | None = None,
                    window: list[list[str]] | None = None, planted: set[str] | None = None,
                    full_history: list[list[str]] | None = None,
-                   cards: list[dict] | None = None) -> dict | None:
+                   cards: list[dict] | None = None,
+                   state_summary: str | None = None) -> dict | None:
         spread = self.spreadsheet
         if window is None:
             window = self.history[-self.args.judge_window:]
@@ -4493,7 +4489,8 @@ class SoakRun:
             planted = self._planted_note_ids()
         notes_in_scope = [n for n in all_notes if n["id"] in planted]
         unplanted_ids = [n["id"] for n in all_notes if n["id"] not in planted]
-        state_summary = self._memory_summary(state_dir)
+        if state_summary is None:
+            state_summary = self._memory_summary(state_dir)
         instr_text = ""
         instr_path = self.run_dir / f"turn_{turn:03d}" / "instr_prompt.txt"
         if instr_path.exists():
@@ -4563,15 +4560,17 @@ class SoakRun:
     def _run_overview(self, state_dir: Path | None, scope: str = "final",
                       history: list[list[str]] | None = None,
                       planted: set[str] | None = None,
-                      judge_records: list[dict] | None = None) -> dict | None:
+                      judge_records: list[dict] | None = None,
+                      state_summary: str | None = None) -> dict | None:
         """Shared judge pass: final or rolling overview of {name2}'s performance.
 
-        ``history``/``planted``/``judge_records`` snapshot the run data as of the
+        ``history``/``planted``/``judge_records``/``state_summary`` snapshot the run data as of the
         dispatch turn when called from a background worker (the live lists keep
         growing on the main thread); final-overview calls omit them to read the
         full post-run state.
         """
-        state_summary = self._memory_summary(state_dir)
+        if state_summary is None:
+            state_summary = self._memory_summary(state_dir)
         if history is None:
             history = self.history
         if planted is None:

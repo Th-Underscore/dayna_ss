@@ -146,5 +146,36 @@ check(not m.note_in_story(broad, hist_broad), "planting gate ignores a generic s
 check(m.note_in_story(broad, hist_broad, use_syns=True), "recall probe still accepts a synonym match")
 check(m.note_in_story(broad, hist_broad + [["u-y", "the soot-stained ledger changes hands."]]), "planting gate accepts the primary needle")
 
+# ---- a delta-only turn dir (full copies pruned by the delta store) still renders its state
+from utils import history_delta
+hist_root = Path(tempfile.mkdtemp())
+anchor = hist_root / "aaaa0000"
+child = hist_root / "bbbb0000"
+anchor.mkdir(); child.mkdir()
+(anchor / "characters.json").write_text(json.dumps(
+    {"entries": {"Mara": {"role": "baker", "secret": notes[0]["needle"]}}}))
+(anchor / "delta.json").write_text(json.dumps(
+    {"parent": None, "depth": 0, "checkpoint": True, "subjects": ["characters"],
+     "digest": "", "patch": [], "order": {}}))
+(child / "characters.json").write_text(json.dumps(
+    {"entries": {"Mara": {"role": "baker", "secret": notes[0]["needle"]},
+                 "Ivo": {"role": "clerk", "secret": "brass token"}}}))
+history_delta.commit(child, anchor, checkpoint_interval=30)
+(child / "characters.json").unlink()   # what prune() does to a non-checkpoint turn
+pruned = m.render_memory_summary(child)
+check("== characters ==\n" in pruned and "Mara" in pruned and "Ivo" in pruned,
+      "a pruned delta-only turn dir replays its state instead of rendering EMPTY")
+check("Mara" in m.render_memory_names(child), "memory names render from a pruned delta-only dir")
+check("characters" in m._state_entries(child) and "delta" not in m._state_entries(child),
+      "entry lookup replays a pruned dir and skips the delta record")
+check(m.probe_needles([notes[0]], child)[notes[0]["id"]]["present"],
+      "needle probe replays a pruned delta-only dir")
+check(("characters", "Ivo") in m.build_entity_index(child), "entity index replays a pruned delta-only dir")
+orphan = hist_root / "cccc0000"; orphan.mkdir()
+(orphan / "delta.json").write_text(json.dumps(
+    {"parent": "missing", "depth": 5, "checkpoint": False, "subjects": ["characters"],
+     "digest": "", "patch": [], "order": {}}))
+check("(EMPTY" in m.render_memory_summary(orphan), "an un-replayable delta dir renders EMPTY without raising")
+
 print("\nFAILED:" if failures else "\nALL PASSED", failures or "")
 sys.exit(1 if failures else 0)
