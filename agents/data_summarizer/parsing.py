@@ -129,6 +129,28 @@ def _resolve_dict_key(data_dict: dict, key: str) -> str | None:
     return None
 
 
+def resolve_live_referent(referent: str, live) -> tuple[str | None, list[str]]:
+    """Resolve a written relationship key against another subject's live entry keys.
+
+    Exact hit first, then keys equal under `_normalize_entry_name` (case, leading
+    articles, punctuation): the model does not reproduce apostrophes, so a key it
+    spelled `The Examiners chalk slate` names the live `The Examiner's chalk slate`.
+    Returns (canonical key, normalized matches). A canonical key is None when the
+    referent names nothing (matches empty) or several live keys (ambiguous).
+    """
+    if not isinstance(referent, str) or not referent:
+        return None, []
+    if referent in live:
+        return referent, [referent]
+    want = _normalize_entry_name(referent)
+    if not want:
+        return None, []
+    hits = [k for k in live if _normalize_entry_name(k) == want]
+    if len(hits) == 1:
+        return hits[0], hits
+    return None, hits
+
+
 def _retarget_dict_key(d: dict, key: Any, data: dict) -> None:
     """Retarget a single dangling dict key onto its canonical form, in place.
 

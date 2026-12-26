@@ -18,6 +18,7 @@ subject is in the cast when a ``who`` field name matches its subject key.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any, Mapping
 
@@ -157,11 +158,13 @@ class SubjectRegistry:
 
     def __init__(self) -> None:
         self._descriptors: dict[str, SubjectDescriptor] = {}
+        self._archive_bucket_types: dict[str, dict[str, str]] = {}
 
     # ── binding ────────────────────────────────────────────────────────────
     def configure(self, parser=None, subjects: Mapping[str, Any] | None = None) -> "SubjectRegistry":
         """Bind from a SchemaParser (derives shapes) or a raw subjects map."""
         self._descriptors = {}
+        self._archive_bucket_types = {}
         if parser is not None:
             self._bind_from_parser(parser)
         elif subjects:
@@ -194,6 +197,28 @@ class SubjectRegistry:
                         relationship_fields=descriptor.relationship_fields,
                         fields=descriptor.fields,
                     )
+        self._archive_bucket_types = {
+            key: types
+            for key, descriptor in self._descriptors.items()
+            if descriptor.shape == "archive"
+            for types in (self._bucket_entity_types(descriptor, definitions),)
+            if types
+        }
+
+    @classmethod
+    def _bucket_entity_types(cls, descriptor: SubjectDescriptor, definitions) -> dict[str, str]:
+        """Entity type each archive bucket declares (the bucket class's `defaults.entity_type`)."""
+        container = (definitions or {}).get(descriptor.struct)
+        if container is None or not hasattr(container, "get_fields"):
+            return {}
+        out: dict[str, str] = {}
+        for f in container.get_fields():
+            if f.name not in descriptor.archive_buckets:
+                continue
+            declared = (getattr(f.type, "defaults", None) or {}).get("entity_type")
+            if isinstance(declared, str) and declared:
+                out[f.name] = declared
+        return out
 
     def _make_descriptor(self, key: str, desc: Mapping[str, Any], definitions) -> SubjectDescriptor:
         reserved = {"struct", "entry", "routing", "fields"}
@@ -435,10 +460,27 @@ class SubjectRegistry:
 
     def key_for_entity_type(self, entity_type: str) -> str | None:
         """Subject key for a lowercase entity type (the relationship_format target_type vocabulary)."""
+        resolved = self.target_for_entity_type(entity_type)
+        return resolved[0] if resolved else None
+
+    def bucket_entity_types(self, key: str) -> dict[str, str]:
+        """Bucket -> entity type declared by an archive subject's buckets."""
+        return dict(self._archive_bucket_types.get(key) or {})
+
+    def target_for_entity_type(self, entity_type: str) -> tuple[str, str | None] | None:
+        """(subject key, archive bucket) for a lowercase entity type.
+
+        The bucket is None for an entries-shaped subject, and the bucket name for an
+        archive bucket (`scene`, `chapter`, `beat`, `offscreen` on the Events subject).
+        """
         wanted = str(entity_type or "").lower()
         for descriptor in self._descriptors.values():
             if descriptor.entity_type == wanted:
-                return descriptor.key
+                return (descriptor.key, None)
+        for key, types in (self._archive_bucket_types or {}).items():
+            for bucket, declared in types.items():
+                if declared == wanted:
+                    return (key, bucket)
         return None
 
     def key_for_entry(self, entry_struct: str) -> str | None:
@@ -580,3 +622,101 @@ def struct_for(name: str) -> str:
 
 def entry_struct_for(subject_key: str) -> str:
     return SUBJECTS.entry_struct_for(subject_key)
+
+
+# ── relationship referents (11.6.1 / 11.6.6 share this resolver) ─────────────
+
+
+def dynamic_option_fields(schema_class) -> dict[str, Mapping]:
+    """Relationship fields whose keys must name a live entry of the target subject.
+
+    Declared per relationship spec (`relationship_format.<field>.dynamic_options: true`);
+    the target subject comes from the same spec's `target_type`, so the policy is static
+    and the values stay runtime state.
+    """
+    if schema_class is None:
+        return {}
+    try:
+        declared = schema_class.get_relationship_fields() or {}
+    except Exception:
+        return {}
+    return {
+        name: spec
+        for name, spec in declared.items()
+        if isinstance(spec, Mapping) and spec.get("dynamic_options") and _is_map_field(schema_class, name)
+    }
+
+
+def _is_map_field(schema_class, name: str) -> bool:
+    """True when the field is a mapping (its keys are referents, not list indices)."""
+    fields = getattr(schema_class, "_fields", None)
+    f = fields.get(name) if isinstance(fields, Mapping) else None
+    if f is None:
+        return True
+    ftype = f.type
+    for _ in range(8):
+        if getattr(ftype, "definition_type", None) != "alias":
+            break
+        inner = getattr(ftype, "_field", None)
+        if inner is None:
+            break
+        ftype = inner.type
+    return getattr(ftype, "__origin__", None) is dict
+
+
+def referent_targets(spec: Mapping) -> list[tuple[str, str | None]]:
+    """(subject key, archive bucket) pairs a relationship spec's `target_type` resolves to."""
+    target = spec.get("target_type")
+    targets = target if isinstance(target, list) else [target]
+    out: list[tuple[str, str | None]] = []
+    for entity_type in targets:
+        if not entity_type:
+            continue
+        resolved = SUBJECTS.target_for_entity_type(entity_type)
+        if resolved and resolved not in out:
+            out.append(resolved)
+    return out
+
+
+def referent_subject_keys(spec: Mapping) -> list[str]:
+    """Subject keys a relationship spec's `target_type` resolves to (may be empty)."""
+    keys: list[str] = []
+    for key, _bucket in referent_targets(spec):
+        if key not in keys:
+            keys.append(key)
+    return keys
+
+
+def live_referent_keys(all_subjects_data, turn_new_entries, targets) -> set[str]:
+    """Entry keys of the target subjects or archive buckets, plus anything minted earlier this turn."""
+    live: set[str] = set()
+    subjects = all_subjects_data or {}
+    for target in targets:
+        key, bucket = target if isinstance(target, tuple) else (target, None)
+        data = subjects.get(key)
+        if bucket:
+            bucket_data = data.get(bucket) if isinstance(data, Mapping) else None
+            live |= set(bucket_data.keys()) if isinstance(bucket_data, Mapping) else set()
+        else:
+            live |= set(entries_of(data).keys())
+        live |= set((turn_new_entries or {}).get(key, set()) or ())
+    return {k for k in live if isinstance(k, str) and not k.startswith("_")}
+
+
+def nearest_referents(referent: str, live, limit: int = 3) -> list[str]:
+    """Rank live keys by token overlap with a written referent (for retry feedback)."""
+    want = {t for t in _referent_tokens(referent) if t}
+    scored = []
+    for key in live:
+        have = {t for t in _referent_tokens(key) if t}
+        shared = len(want & have)
+        if not shared:
+            continue
+        scored.append((shared / max(1, len(want | have)), shared, key))
+    scored.sort(key=lambda item: (-item[0], -item[1], item[2]))
+    return [key for _, _, key in scored[:limit]]
+
+
+def _referent_tokens(value) -> list[str]:
+    """Word tokens of a key: snake_case, spaced names and punctuation all split alike."""
+    return [t for t in re.split(r"[^a-z0-9]+", str(value).lower()) if t]

@@ -20,7 +20,14 @@ from ...utils.helpers import (
 from ...utils.schema_parser import (
     ParsedSchemaClass,
 )
-from ...utils.subject_names import SUBJECTS, entries_of
+from ...utils.subject_names import (
+    SUBJECTS,
+    dynamic_option_fields,
+    entries_of,
+    live_referent_keys,
+    referent_subject_keys,
+    referent_targets,
+)
 
 from ...utils.data_expansion import _make_comments_inline
 
@@ -34,6 +41,10 @@ if False:  # forward refs only
 
 
 RESTATE_MAP_THRESHOLD_CHARS = 10000
+
+
+# Referent-key list rendered in the branch-update prompt before it is relevance-gated.
+_DYNAMIC_OPTIONS_CAP = 60
 
 
 class Prompts(TurnCollaborator):
@@ -232,6 +243,42 @@ class Prompts(TurnCollaborator):
                 rendered.append(f"... ({len(names) - 40} more)")
             lines.append(f"- {desc.key}: " + ", ".join(rendered))
         return "\n".join(lines)
+
+    def _dynamic_options_block(self, schema_class) -> str:
+        """Legal referent keys for every dynamic-options relationship field (11.6.6).
+
+        The prompt side of the referent contract: the validator (Layer 4c) checks
+        existence against ALL live keys; this only shows the keys the model is most
+        likely to need. Full list while it is cheap; past the cap, graph-relevant keys
+        first (entry order as tiebreak).
+        """
+        fields = dynamic_option_fields(schema_class)
+        if not fields:
+            return ""
+        lines: list[str] = []
+        for field_name, spec in fields.items():
+            targets = referent_targets(spec)
+            if not targets:
+                continue
+            live = live_referent_keys(self.all_subjects_data, self._turn_new_entries, targets)
+            if not live:
+                continue
+            keys = sorted(live)
+            total = len(keys)
+            if total > _DYNAMIC_OPTIONS_CAP:
+                relevant = set()
+                for key in referent_subject_keys(spec):
+                    relevant |= self._get_relevance_names(key) or set()
+                keys = sorted(k for k in keys if k in relevant) + sorted(k for k in keys if k not in relevant)
+                keys = keys[:_DYNAMIC_OPTIONS_CAP]
+            more = f" ... ({total - len(keys)} more)" if total > len(keys) else ""
+            lines.append(f"  {field_name}: {', '.join(keys)}{more}")
+        if not lines:
+            return ""
+        return (
+            "REFERENT KEYS — a relationship key MUST be one of these live entries "
+            "(copy the key exactly; any other key is rejected):\n" + "\n".join(lines)
+        )
 
     def _build_subject_routing_guide(self, subject_name: str) -> str:
         """Compose a dynamic routing block listing every subject and what belongs in each.
@@ -641,6 +688,7 @@ class Prompts(TurnCollaborator):
             "schema_snippet": schema_snippet_str,
             "example_json": example_json_str,
             "enum_constraints": enum_constraints,
+            "dynamic_options": lambda: self._dynamic_options_block(target_schema_or_type),
             "branch_list": branch_list_str,
             "other_branch_lists": lambda: self._other_subject_entries(item_name.split(".")[0]),
             "new_entries": lambda: self._new_entries_line(item_name),

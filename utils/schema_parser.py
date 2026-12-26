@@ -384,6 +384,12 @@ class ParsedSchemaClass:
                                 example_obj[field_name] = [f"<example_for_{str(item_type)}>"]
                         elif origin is dict and len(args) == 2:
                             key_example = f"{field_name}_key_example"
+                            rel_spec = (self.relationship_format or {}).get(field_name)
+                            if isinstance(rel_spec, dict) and rel_spec.get("dynamic_options"):
+                                target = rel_spec.get("target_type")
+                                targets = target if isinstance(target, list) else [target]
+                                targets = [str(t) for t in targets if t]
+                                key_example = f"<existing_{'|'.join(targets)}_key>"
 
                             value_type = args[1]
                             if isinstance(value_type, ParsedSchemaClass):

@@ -34,14 +34,25 @@ from ...utils.schema_parser import (
 from ..formatted_data import FormattedData
 
 from .parsing import (
+    _normalize_entry_name,
     _resolve_path_keys,
     _retarget_value,
     _is_negative_verdict,
     _tolerant_json_loads,
     _is_schema_echo,
+    resolve_live_referent,
 )
 from ...utils.log import log
+from ...utils.subject_names import (
+    SUBJECTS,
+    dynamic_option_fields,
+    live_referent_keys,
+    nearest_referents,
+    referent_subject_keys,
+    referent_targets,
+)
 from .turn import TurnCollaborator
+
 
 if False:  # forward refs only
     pass
@@ -625,6 +636,119 @@ class Updates(TurnCollaborator):
         kind, _ = self._resolve_path_kind(keyList, schema_class)
         return kind == "entry"
 
+    def _is_top_level_entry_removal(self, keyList: list, schema_class) -> bool:
+        """True when `keyList` deletes an entry of the subject's own entry store.
+
+        `entries.<slug>` on a subject-root branch (or `scenes.<name>` from the Events
+        root) names a top-level entry, not a record inside one entry. Entries persist:
+        a superseded fact stays and retrieval decides what renders. The removal is
+        ignored without an error, so the retry loop is not engaged.
+        """
+        if schema_class is None or len(keyList) != 2:
+            return False
+        kind, value_type = self._resolve_path_kind(keyList, schema_class)
+        if kind != "entry" or getattr(value_type, "_fields", None) is None:
+            return False
+        root_name = getattr(schema_class, "name", None)
+        return any(getattr(d, "struct", None) == root_name for d in SUBJECTS.all())
+
+    def _validate_relationship_referent(self, keyList: list, schema_class) -> tuple[str | None, str | None]:
+        """Layer 4c: a relationship key must name a live entry of the declared target subject.
+
+        The model reproduces referent slugs from memory and paraphrases them instead of
+        copying (s153: 5 of 5 fabricated slugs were token-overlap near-misses of real keys;
+        s158: 34 of 44 stored `knows` targets absent from `knowledge.json`). An unresolvable
+        key is rejected with the nearest live keys so the retry can pick the right one. A key
+        that names exactly one live entry under the engine's identity rule (case, leading
+        articles, punctuation) is canonicalized onto that entry instead of rejected: the
+        model cannot reproduce apostrophes, and the written key is rewritten in place so the
+        update addresses the live entry rather than minting a dangling twin.
+
+        Returns (error message, canonical key) — the canonical key is returned only when the
+        written referent was rewritten (`keyList[1]` already carries it).
+        """
+        if schema_class is None or len(keyList) < 2:
+            return None, None
+        field_name = keyList[0]
+        if not isinstance(field_name, str) or field_name.startswith("_"):
+            return None, None
+        spec = dynamic_option_fields(schema_class).get(field_name)
+        if not spec:
+            return None, None
+        referent = keyList[1]
+        if not isinstance(referent, str) or referent.startswith("_"):
+            return None, None
+        subject_keys = referent_subject_keys(spec)
+        targets = referent_targets(spec)
+        if not targets:
+            return None, None
+        live = live_referent_keys(self.all_subjects_data, self._turn_new_entries, targets)
+        if not live:
+            return None, None
+        canonical, hits = resolve_live_referent(referent, live)
+        if canonical == referent:
+            return None, None
+        if canonical is not None:
+            keyList[1] = canonical
+            return None, canonical
+        where = "/".join(subject_keys)
+        if hits:
+            return (
+                f"path '{field_name}.{referent}': '{referent}' matches several live {where} entries "
+                f"({', '.join(sorted(hits))}); copy one of them exactly"
+            ), None
+        owners = self._referent_other_owners(targets, referent)
+        if owners:
+            other = " or ".join(owners)
+            return (
+                f"path '{field_name}.{referent}': '{referent}' is a {other} entry, not a {where} entry"
+                f" (this field only accepts {where} keys)"
+            ), None
+        nearest = nearest_referents(referent, live)
+        hint = f"; nearest keys: {', '.join(nearest)}" if nearest else ""
+        return (
+            f"path '{field_name}.{referent}': '{referent}' is not a live {where} entry"
+            f"{hint} (keys must be copied exactly from the existing entries)"
+        ), None
+
+    @staticmethod
+    def _canonical_path_str(path_str: str, field_name: str, written: str | None, canonical: str) -> str:
+        """Rewrite the referent segment of a display path to the canonical key."""
+        if not isinstance(written, str) or not isinstance(canonical, str) or not path_str:
+            return path_str
+        head, sep, tail = path_str.rpartition(f"{field_name}.")
+        if not sep:
+            return path_str
+        if tail == written or tail.startswith(written + "."):
+            return head + sep + canonical + tail[len(written):]
+        return path_str
+
+    def _referent_other_owners(self, targets, referent: str) -> list[str]:
+        """Entity types of the subjects outside `targets` that hold an entry named `referent`."""
+        allowed = {(t[0] if isinstance(t, tuple) else t) for t in (targets or [])}
+        wanted = _normalize_entry_name(referent)
+        if not wanted:
+            return []
+        exact: list[str] = []
+        near: list[str] = []
+        for desc in SUBJECTS.all():
+            buckets = SUBJECTS.bucket_entity_types(desc.key)
+            candidates = (
+                [(desc.key, bucket, etype) for bucket, etype in buckets.items()]
+                if buckets else [(desc.key, None, desc.entity_type)]
+            )
+            if desc.key in allowed and not buckets:
+                continue
+            for key, bucket, etype in candidates:
+                if key in allowed:
+                    continue
+                live = live_referent_keys(self.all_subjects_data, self._turn_new_entries, [(key, bucket)])
+                if referent in live:
+                    exact.append(etype)
+                elif any(_normalize_entry_name(k) == wanted for k in live):
+                    near.append(etype)
+        return sorted(set(exact or near))
+
     @staticmethod
     def _remove_entry(data: dict, keyList: list) -> tuple[bool, Any]:
         """Delete the entry named by `keyList`. Returns (removed, old_value)."""
@@ -645,6 +769,27 @@ class Updates(TurnCollaborator):
                 return False, None
             return True, parent.pop(idx)
         return False, None
+
+    @staticmethod
+    def _alias_write_owner(keyList: list, branch_name: str, alias_field: str) -> str | None:
+        """Name of the entry whose alias list this path writes, or None."""
+        if not keyList or alias_field not in keyList:
+            return None
+        idx = keyList.index(alias_field)
+        tail = keyList[idx + 1:]
+        if any(not (isinstance(k, int) or (isinstance(k, str) and k.lstrip("-").isdigit())) for k in tail):
+            return None
+        if idx == 0:
+            return branch_name.rsplit(".", 1)[-1] if branch_name else None
+        owner = keyList[idx - 1]
+        return owner if isinstance(owner, str) else None
+
+    @staticmethod
+    def _writes_self_alias(value, owner: str) -> bool:
+        """True when the value stores the owning entry's own name as an alias."""
+        want = _normalize_entry_name(owner)
+        values = value if isinstance(value, list) else [value]
+        return any(isinstance(v, str) and _normalize_entry_name(v) == want for v in values)
 
     def _validate_branch_updates(
         self,
@@ -669,6 +814,7 @@ class Updates(TurnCollaborator):
         valid_updates = []
         errors = []
         removals = 0
+        alias_field = self._get_effective_setting(data, schema_class, "alias_field") or "aliases" if schema_class else "aliases"
         for update_item in parsed_updates:
             path_str = update_item["path"]
             value = update_item["value"]
@@ -754,6 +900,13 @@ class Updates(TurnCollaborator):
             # Layer 4: coerce empty container type mismatch (LLM emits [] where dict expected)
             value = self._coerce_value_to_schema_type(value, schema_class, keyList)
 
+            # Alias guard: an alias equal to the entry's own name resolves to nothing,
+            # and writing it replaces the alias the reidentify pass just recorded.
+            _owner = self._alias_write_owner(keyList, branch_name, alias_field)
+            if _owner is not None and self._writes_self_alias(value, _owner):
+                log.info(f"{_GRAY}[{branch_name}] Ignoring self-alias write: {path_str}{_RESET}")
+                continue
+
             # Layer 4b: a relationship container is written one referent at a time.
             # Re-emitting the whole map forces the model to reproduce every key from
             # memory, which is where the fabricated referents and the empty wipes
@@ -770,6 +923,9 @@ class Updates(TurnCollaborator):
             # "not applicable"); a removal only ever addresses an entry inside a
             # declared container, never a struct field and never the container itself.
             if update_item.get("op") == "remove" or (value is None and self._path_targets_entry(keyList, schema_class)):
+                if self._is_top_level_entry_removal(keyList, schema_class):
+                    log.info(f"{_GRAY}[{branch_name}] Ignoring removal of a top-level entry: {path_str}{_RESET}")
+                    continue
                 if not self._is_entry_removal(keyList, schema_class):
                     errors.append(
                         f"path '{path_str}': only an entry inside a container can be removed"
@@ -783,6 +939,23 @@ class Updates(TurnCollaborator):
                 removals += 1
                 valid_updates.append({"path": path_str, "value": None, "keyList": keyList, "remove": True})
                 continue
+
+            # Layer 4c: a relationship key must name a live entry of the declared target
+            # subject (plus this turn's mints). Removals were handled in Layer 5 and are
+            # free to name a dangling key -- cleaning one up is the point. A punctuation-only
+            # variant of one live key is canonicalized onto it (the model cannot reproduce
+            # apostrophes); the rewrite lands on keyList, so the update targets the live key.
+            _written_referent = keyList[1] if len(keyList) > 1 else None
+            referent_error, canonical_referent = self._validate_relationship_referent(keyList, schema_class)
+            if referent_error:
+                errors.append(referent_error)
+                continue
+            if canonical_referent is not None:
+                log.info(
+                    f"{_GRAY}[{branch_name}] Canonicalizing relationship key: {path_str} -> "
+                    f"'{canonical_referent}'{_RESET}"
+                )
+                path_str = self._canonical_path_str(path_str, keyList[0], _written_referent, canonical_referent)
 
             # A struct entry must be written as an object — a scalar would replace
             # the whole entry instead of updating a field inside it.
@@ -891,6 +1064,7 @@ class Updates(TurnCollaborator):
         llm_response_text = ""
         valid_updates: list[dict] = []
         errors: list[str] = []
+        merged_updates: dict[tuple, dict] = {}
 
         for attempt in range(max_retries + 1):
             if attempt > 0:
@@ -898,7 +1072,11 @@ class Updates(TurnCollaborator):
                 feedback = "\n\nYour previous response had the following problems:\n"
                 for err in errors:
                     feedback += f"- {err}\n"
-                feedback += "\nPlease respond again with corrected paths only. Use NO_UPDATES_REQUIRED if there are no valid updates."
+                feedback += (
+                    "\nRespond again with the complete list of updates for this branch: repeat the valid "
+                    "updates unchanged, fix or drop only the rejected paths, and omit nothing that was "
+                    "accepted. Use NO_UPDATES_REQUIRED if there are no valid updates."
+                )
                 effective_prompt = full_prompt + feedback
                 pm.warn_step(phase_id, "apply_updates", f"Retry {attempt}/{max_retries}: {len(errors)} validation error(s)")
             else:
@@ -925,6 +1103,12 @@ class Updates(TurnCollaborator):
                 branch_name, data, llm_response_text, schema_class
             )
 
+            # A retry returns a fresh list and tends to drop the paths that already passed;
+            # union the valid ones by canonical path key so a later attempt only overrides
+            # the keys it actually re-sends.
+            for update in valid_updates:
+                merged_updates[tuple(str(k) for k in update.get("keyList") or ())] = update
+
             if not errors:
                 break  # All paths valid, no retry needed
 
@@ -933,8 +1117,8 @@ class Updates(TurnCollaborator):
                 log.warning(f"{_WARNING}  {err}{_RESET}")
 
         # Apply whatever valid updates we have (fail-safe: partial is better than none)
-        if valid_updates:
-            return self._apply_validated_updates(branch_name, data, valid_updates, phase_id, pm)
+        if merged_updates:
+            return self._apply_validated_updates(branch_name, data, list(merged_updates.values()), phase_id, pm)
         else:
             pm.done_step(phase_id, "apply_updates", "No valid updates after all attempts")
             log.info(f"{_GRAY}No valid updates to apply for '{branch_name}'.{_RESET}")
