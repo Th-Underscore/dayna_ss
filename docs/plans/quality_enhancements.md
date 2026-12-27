@@ -1237,6 +1237,27 @@ Scope decisions that need data first:
 
 ## 11. Unbounded fields, pruning and relevance
 
+**Status: BUILT (branch `feat/unbounded-fields`, awaiting soak validation).** 11.1–11.5 landed as six
+commits: decay traversal fixes + convergence no-demote, entry removal with dual-format parsing (null delete
+and RFC 6902 `remove`), knowledge selection by decayed relevance (schema threshold 75, strict relationship
+filter, `_stance` line), reidentify folding a duplicate entry key, and the config-gated context budget
+(`context_budget_chars`, default 0 = off). Hermetic checks: `selftest_graph_traversal.py`,
+`selftest_branch_removal.py`, `selftest_knowledge_selection.py`, `selftest_reidentify_merge.py`,
+`selftest_context_budget.py`.
+
+Follow-ups from the s150/s151 smoke loop, same branch: the PRUNING clause no longer names `knows` (framing
+it as delete-only stopped the model writing `knows` edges — s150 lost all of them) and the relevance filter
+fails open when a subject has no signal; message summaries are one pronoun-free line (s151's 45 KB rolling
+summaries came from the model inventing `**Event:**`/`**Key developments:**` layouts); `retrieval.recent` is
+per archive bucket (scenes 3, chapters 2) and the `arcs` archive subject declares `recent: 2`, with the
+chapters bucket rendered only by its own section; populated/crystallized entries share one canonical key;
+entry-path validation resolves alias-declared containers (Knowledge `entries`), rejects a scalar written to
+a struct entry, and no longer pops a nested container on null. Tests: `selftest_recent_events.py`,
+`selftest_message_summary_prompt.py`, `selftest_population_keys.py`, `selftest_branch_removal.py`.
+
+Then, from the s153 soak: 11.6.1's write-side guard (`e6ab003d` — a relationship map is written one referent at
+a time, never wholesale) and 11.6.2 + 11.6.3 (`36afa808` — minted names reach the following prompts).
+
 Fields that grow without bound (knowledge, conditions, goals, `held_by`) are managed by the LLM through the
 branch-update prompts, not by a programmatic lifecycle: the prompt tells the model to delete what resolved,
 and the write path has to accept that. Three pieces: LLM-driven deletion (11.2), decayed-relevance selection
@@ -1338,3 +1359,366 @@ Standing rule: under 40K tokens whenever possible; the rig tolerates >60K. s149 
   lowest-relevance entry from the largest subject (relevance = decayed unified score, own importance as
   tiebreak; never drop scene-cast anchors or `current_scene`), log every drop with its score. Config-gated
   (`context_budget_chars`), default off until measured.
+
+### 11.6 Referent supply: keeping relationship targets resolvable
+
+Background: `knows` on a Character is `dict[str, EpistemicStance]` keyed by a knowledge entry slug, and the
+model has to reproduce that slug from memory. s153 measurement (run `shounen_adventure__be24c64b`, turn 16,
+38 real knowledge keys, only 2 rendered into the Character prompt):
+
+| category | count |
+| --- | --- |
+| `knows` target minted in an **earlier** turn | 0 |
+| `knows` target minted in the **same** turn | 0 |
+| `knows` target **never minted** (fabricated) | 9 |
+
+Resolvable `knows` edge rate across seeds: s151 7/28 (25%), s152 12/24 (50%), s153 3/8 (38%). Wipe rate for
+whole-map writes: s151 6/10, s152 1/1, s153 2/5.
+
+The fabricated slugs are **near-misses of real keys**, which is the signature of paraphrasing a half-remembered
+key rather than inventing one:
+
+```
+maze_smoke_signs              -> smoke_in_maze, someone_ahead_in_maze
+bran_gale_lit_applicant       -> bran_gale_lit_ember
+bran_gale_hiding_in_maze      -> bran_gale_long_term_occupant_of_maze
+hakari_twins_share_perception -> twins_keep_shared_perception_secret_from_outsiders
+sweeper_holds_no_ember        -> sweeper_stopped_at_door
+```
+
+Conversely, when the keys *were* in view the model wrote correct ones: at 21:22:21 the fire-maker's whole-map
+write (rejected by the 20-removal cap) carried `hakari_twins_unlit` and `hakari_twins_from_sedge_isle`, both
+real. So the binding constraint is **key access**, not fabrication propensity.
+
+**What the model can already see (measured, not assumed).** The `knows` field is *not* invisible: the entry-level
+`Character.branch_update_prompt_template` renders, for every call,
+
+| channel | carries `knows` | content |
+| --- | --- | --- |
+| `{{ example_json }}` (3,110 chars) | yes | `"knows": {"knows_key_example": "suspects"}` |
+| `ENUM CONSTRAINTS` | yes | `knows.*: knows \| believes \| suspects \| spreading \| sees_through` |
+| `Relevant Schema` | pointer | `#!/definitions/{{ schema_class }}` into the full schema in `context.txt` (26,631 chars for `Characters`, carrying the full `knows` block and its description) |
+
+So the field, its shape, and the stance enum are all present. What is missing is only the **set of legal target
+keys** — and the example's placeholder key teaches the opposite lesson, that an arbitrary key name is acceptable.
+That is the entire defect, and it is narrower than "`knows` is unreachable".
+
+Cost note on where these blocks live: `example_json` / `schema_snippet` / `enum_constraints` are **prompt**
+template content (per-entity-type, ephemeral per subject pass), not **format** template content. Only format
+templates are prefix-cached, and only those entries declaring `"placement": "inline"` + `"stability": "turn"`
+opt out (today: `current_scene_now` and the three `entity_current_state` entries). A target-key list injected
+beside `enum_constraints` therefore costs nothing in the cached head; it repeats across the per-entry prompts of
+one subject pass, where it is stable and cacheable for that burst.
+
+The format side supplies no vocabulary to fall back on either: at turn 16 the `### Knowledge` block renders a
+single entry (263 chars) because the 11.3 relevance filter kept 1 of 38 (`knowledge retrieved: 1 entries` for
+turns 10-20). The full key list at that size is 746 chars ≈ 186 tok — noise against a 65K context, and the
+cheapest possible fix for the near-miss pattern.
+
+Ordering is a **cycle**, not a chain — so no single reorder solves it:
+
+- `Character.knows` → `knowledge` (characters need knowledge first)
+- `StoryEvent.participants` → `character`; `Element.held_by` → `character`, `group`, `element` (events/elements
+  need characters first)
+
+Current processing order is the `subjects` map insertion order, which matches the log exactly
+(`characters groups elements current_scene events general_info arcs knowledge`). The schema `order` trait does
+**not** drive processing — `SUBJECTS.ordered()` has one consumer, `context_engine.py:1067` (retrieval). A
+reorder is therefore a map reorder, not an engine change, but it also changes retrieval order (`ordered()` is
+positional) and needs a snapshot parity check.
+
+Stages, cheapest first. Each has a measurable outcome in the next soak (phantom `knows` rate, empty-wipe count,
+`relevant_entities['knowledge']` resolvability).
+
+**11.6.1 Enforce referents (validation) — `knows_dynamic_options`.** BUILT (`4935b0d0`, with 11.6.6). The check
+side, not the supply side. Declared as `relationship_format.<field>.dynamic_options: true` (Character/Group
+`knows`); the resolver lives in `utils/subject_names.py` (`dynamic_option_fields`, `referent_subject_keys`,
+`live_referent_keys`, `nearest_referents`) and is shared with 11.6.6. Layer 4c in
+`_validate_branch_updates`; `tests/selftest_referent_validation.py` (29 checks). Schema-defined, mirroring
+`field_options`:
+
+- A relationship field declares `"<field>_dynamic_options": true` (e.g. `Character.defaults.knows_dynamic_options`)
+  or, more generally, a `"dynamic_options"` block naming the target subject. The engine resolves the target
+  subject from `relationship_format.<field>.target_type` (already declared: `knows` → `knowledge`,
+  `relationships` → `character`, `group_status` → `group`, `milestones` → `[offscreen, beat, scene, chapter,
+  arc]`, `held_by` → `[character, group, element]`, `participants` → `character`).
+- The declaration is **static policy only** — it names the rule, not the values. Schema itself stays identical
+  turn to turn (the resolution is a `$data`-style pointer: "the keys of subject X", expressed as the trait). The
+  resolved list is injected at the **prompt** slot, exactly like `enum_constraints`, so the declaration never
+  grows and never enters a cached block.
+- At validate time, a relationship **key** (not a value) must fuzzy-match a live entry key in the target
+  subject; the retry feedback names the nearest candidates (the same shape as Layer 5's messages). This is the
+  structural twin of `_prune_dangling_targets`, which already resolves `target_type` → subject key at render
+  time — the validation layer gets the inverted lookup.
+- Must account for keys added **this turn**: consult the turn ledger (11.6.3) for the target subject in addition
+  to the on-disk entries, so a referent minted 3 s earlier is legal.
+- Open question: fuzzy threshold. Near-miss rate above suggests a token-overlap or edit-distance floor rather
+  than exact match; the retry message can carry the 3 nearest keys, which doubles as a bounded vocabulary drip.
+- s160 measurement (23 turns, broaden to every relationship field): 43 of 55 referent rejection lines were
+  **normalized-equal** to a live key (`The Examiners chalk slate` → `The Examiner's chalk slate`, `The Twins
+  Arrival at the Ashen Gate` → `The Twins' Arrival at the Ashen Gate`, `Examiner` → `the Examiner`) — the
+  model does not reproduce apostrophes even when the error prints the correct key, and the retry repeats the
+  same rejection 3× → the update is dropped (`No valid updates` ×15, e.g. `elements.entries.The copper
+  wrist-cords`). Fix direction: accept a referent whose `_normalize_entry_name` form matches exactly one live
+  key and **canonicalize the path key to that live key**; keep the nearest-keys rejection for the rest
+  (9/55 phantom, 3/55 wrong subject type). **IMPLEMENTED (4935b0d0):**
+  `parsing.resolve_live_referent` (exact → unique normalized match → ambiguous list); Layer 4c canonicalizes
+  `keyList[1]` + the display path and logs `Canonicalizing relationship key:`; 2+ matches stay a rejection
+  naming the candidates; a key owned by another subject is named by its entity type
+  (`is a group entry, not a characters entry`) via `SubjectRegistry.bucket_entity_types` +
+  `_referent_other_owners` (schema-derived, no subject names). `selftest_referent_validation.py` 53 → 68 checks.
+- s160 measurement (retry semantics): the retry loop (`updates.py:995-1036`) regenerates the whole list and
+  discards the previous attempt's `valid_updates`. Kira Hakari 21:49:40 wrote 6 `knows.*` (5 valid + 1
+  phantom); validation rejected only the phantom, the retry returned a smaller list with **none** of the 5
+  valid knows — the run ends with 2 knows total (s159: 41). Fix direction: keep the valid subset from every
+  attempt (merge across attempts by path, last attempt wins) or apply attempt 1's valid subset and re-ask
+  only for the rejected paths. **IMPLEMENTED (4935b0d0):** valid updates are unioned by
+  canonical `keyList` across attempts (a later attempt overrides only the paths it re-sends; a removal on a
+  path overrides an earlier write on the same path), and the retry feedback asks for the **complete** list
+  instead of "corrected paths only". New `tests/selftest_branch_update_retry.py` (12 checks, red vs pre-fix).
+
+**Validator set ≠ prompt set — deliberately.** These must not share one accessor verbatim. The validator checks
+**existence against all live keys** (plus this turn's mints); the prompt shows a **useful subset** (11.6.6).
+Collapsing them breaks either way: validating against the prompt's own relevance-filtered subset would reject a
+reference to a real-but-unRendered fact — and at turn 16 that subset is 1 of 38, so 37 real facts would become
+illegal targets. Validating against truth and showing a subset accepts the correct-but-unprompted reference and
+still conveys the vocabulary that prevents near-misses.
+
+**11.6.2 Intra-subject aggregation (no reorder, no plumbing).** BUILT (`36afa808`). `add_new` already runs ~3 s
+before the first per-entry prompt inside the same subject pass (s153: `add_new` 21:03:11.531 → `Character` prompt
+21:03:14.672), and `_new_entry_names` is already populated and passed into every `DataTurn`. It is currently
+consumed only by the traversal whitelist (`traversal.py:219`). Exposed as `new_entries` in `format_kwargs`,
+rendered as one line (`New entries added this turn: name_a, name_b`) in the four entry-level
+`branch_update_prompt_template`s (Character/Group/Element/Knowledge), placed before `Entry to review` and
+collapsed to nothing when the set is empty. Each subject renders its **own** role of the ledger, so a
+cross-subject section is marked tentative.
+
+**11.6.3 Cross-subject provisional ledger.** BUILT (`36afa808`). After each subject's `add_new`, the minted names
+are recorded in a **turn-level** ledger (`DataTurn.turn_new_entries`) keyed by subject; every later prompt
+renders `New entries in knowledge this turn (tentative): ...`. Order-dependent (only earlier subjects appear) but
+costs zero extra LLM calls. The turn scope matters: `_new_entry_names.clear()` fires per subject
+(`generate()`, core.py), so the ledger deliberately survives it and clears only at the turn boundary. Capped at
+40 names with `... (N more)`. Fed at both mint sites in `discovery.py` and drained at the rejected-mint discard
+in `reidentify.py`. `tests/selftest_new_entry_ledger.py`.
+
+**11.6.4 Aggregate minting first pass.** Run only the `add_new` triggers for all subjects, ledger the names,
+then run the normal per-subject pass with the full ledger. Removes the order dependence entirely; costs a second
+trigger pass and needs a definition of a "provisional/tentative" entry (today `add_new` is what writes the
+entry, so a mint pass would have to stop short of population).
+
+**11.6.5 Reorder.** `knowledge` → position 1 in the `subjects` map, matching Knowledge → Events → Characters →
+Groups. Only worth doing after 11.6.3/11.6.4 measurement, and it cannot be the whole answer because of the
+cycle. Also flips retrieval order.
+
+**11.6.6 Bounded target-key list (supply).** BUILT (`4935b0d0`, with 11.6.1). `{{ dynamic_options }}` in the
+Character/Group branch-update template renders `REFERENT KEYS — a relationship key MUST be one of these live
+entries ...` from the shared resolver (live + this turn's mints, capped at 60 with `... (N more)`, relevant keys
+first past the cap); the example key is now `<existing_knowledge_key>` instead of `knows_key_example`. Render
+the declared target keys per relationship field, filtered
+and capped — graph-relevance first, recency as tiebreak, same shape as the element cap. Full list while it is
+cheap, relevance-gated only when it binds:
+
+| subject | keys (s149/s153) | full list cost |
+| --- | --- | --- |
+| characters | ≤ 8 | negligible |
+| groups | ~5 | negligible |
+| arcs | ~1 | negligible |
+| knowledge | 24 @ turn 11, 38 @ turn 16 | 746 chars ≈ 186 tok |
+
+So the break-even is far out: at ~800 knowledge keys (turn ~300 extrapolation) the full list is ~6K tok and the
+11.3 relevance gate has to take over. This is the only stage that attacks the near-miss pattern directly and
+does not depend on ordering.
+
+Because the rendered list is only a hint, it must never be the ceiling: a reference to a real entry outside the
+rendered subset is legal (see the validator/prompt split in 11.6.1). Supplying the subset reduces near-misses;
+the validator enforces existence. Those are two different jobs and both are needed.
+
+Also fix the placeholder while here: `"knows_key_example"` in the `example_json` for Character/Group teaches
+that an arbitrary key name is acceptable — the one line in the prompt that actively contradicts 11.6.6.
+
+Implementation note: 11.6.1 and 11.6.6 share a **resolver** (target subject from `target_type`, live keys
+including this turn's mints), not a **set**: the validator takes the whole live key set, the prompt takes the
+filtered/capped subset. Sharing the set would either hide legal targets from the validator or dump 6K tok into
+an 8-prompt-per-turn burst.
+
+**Broadened to every map-typed relationship field (`4935b0d0`).** s159 measured dangling edges across every
+declared relationship field on the final snapshot — `knows` (the only field carrying the trait) was the one with
+zero: events.learned 45/86, elements.relationships 24, elements.events 20, events.participants 13,
+groups.characters 6, elements.held_by/owned_by 3, characters.relationships 1. The trait now sits on Character
+`relationships`/`group_status`/`knows`, Group `relationships`/`characters`/`knows`, Element
+`relationships`/`owned_by`/`held_by`/`events`, StoryEvent `participants`/`setpieces`/`learned`. A list-typed
+field (`Character.milestones`) is excluded by construction: `dynamic_option_fields` returns mapping fields only
+(their keys are referents; list indices are not). The resolver resolves archive-bucket targets (`scene` →
+`(events, scenes)`, `chapter`, `beat`, `offscreen`) so event names and `elements.events` validate against the
+real buckets, and the example placeholder names every target (`<existing_character|group|element_key>`).
+`{{ dynamic_options }}` landed in the Element and the three events bucket templates as well. Block sizes on the
+s159 final snapshot (86 knowledge keys, 60 shown): Character 3.9K chars, Group 2.3K, Element 2.9K, StoryEvent
+2.4K — prompt-side and ephemeral. `tests/selftest_referent_validation.py` 29 → 53 checks.
+
+**Self-alias guard (`4935b0d0`).** An alias equal to the entry's own key resolves to nothing, and the model's
+alias rewrite after a re-key overwrote the alias reidentify had just recorded (`Cald.aliases == ['Cald']`, the
+old key lost — s159 17:44–17:45). A branch-update alias write whose value normalizes to the owning entry's
+key is ignored at validation (silent, no retry); the hygiene pass strips stored self-aliases (`self_aliases_removed`
+in the stats) as the durable cleanup. `tests/selftest_self_alias.py` (11 checks).
+
+**Container shape: the `-` append token only applies to a list (`6d6a6da0`, plus the generated
+`FIELD PATHS` block).** s164: 20 of 41 referent rejections were `-` used as a map key (`events.-` 11,
+`learned.-` 4, `setpieces.-` 3, `relationships.-` 2), 5 branches dropped after the retry gave up, and one
+`traits.-` write was **accepted**, storing a literal `-` key on `elements.entries.The Ninefold Trial` that
+persisted turns 10→19. Three causes, three fixes:
+
+- The static prose taught `traits.0` / `traits.-` as the list form, but `traits` is `dict[str, str]` in both
+  classes that declare it — the prompt's only worked example of `-` was a map field, and KEYED FIELDS names
+  `traits` and `events` together, which is how the example transferred. Examples are now generic
+  (`list_field`, `map_field.<key>`); PATH TYPES states that a map key is a name and never `-` or an index;
+  the per-class expected-output blocks were corrected (`tests/selftest_prompt_example_paths.py` resolves every
+  example path against its own class schema).
+- `SchemaParser.get_field_path_forms` walks the class (the same JSON-schema walk as `get_enum_constraints`) and
+  `{{ field_types }}` renders a compact `FIELD PATHS` block in every branch-update prompt — one line per
+  container/object field of *that* class (`traits: map -> traits.<key>`, `aliases: list -> aliases.0 …
+  aliases.- (append)`, `relationships.<key>: list -> …`, `relationships.<key>.<index>: object -> .relation, …`).
+  This is the durable form: the static prose can only give generic examples, and a generic example is wrong for
+  some class. Measured size: Character 33 lines / 2.3 KB, Element 19 / 1.2 KB, GeneralInfo 6 / 0.3 KB,
+  Knowledge 3 / 0.4 KB (against `example_json` 21 KB for Character). It is not a replacement for
+  `example_json` — the block carries no descriptions.
+- Layer 2 resolves the parent container from the schema (`_declared_type_at`) and rejects `-` on a map or an
+  object before it can become a literal key, naming the shape and the form to use
+  (`'-' appends to a list, but 'events' is a map keyed by name (write 'events.<existing key>' (the keys are
+  listed under REFERENT KEYS))`). `relationships.<name>.-` on a map-of-lists still appends.
+
+
+### 11.7 Belief as answers: Questions / `thinks` (design note, unscheduled)
+
+A schema refactor proposed after the s158 analysis. **Not in scope for
+`fix/branch-update-hardening`**; its own branch, and 11.6.1/11.6.6 should be built on
+the new shape if it lands first (the 11.6.6 supply half is name-independent).
+
+The idea: refactor **Knowledge → Questions** and **`knows` → `thinks`**.
+
+- A knowledge entry becomes a genuine **question** a character or group could ask
+  (`KnowledgeItem.fact` → the question text; `type` / `status` / `source` / `importance`
+  keep their meaning — a plan is a question, "what will we do about X?").
+- A character's / group's belief is its own **answer**, stored on the entry:
+  `thinks: dict[str, str | list[str]]` — free-form, keyed by the question slug. No enum:
+  negatives ("doesn't know", "wrongly believes the Ember is cold") are just content.
+- **`asked_in` / `answered_in`** on scenes/events, replacing `StoryEvent.learned`
+  (`relationship_format.learned.target_type: knowledge` today) — the question's link to
+  the narrative. Whether this is one field or two is undecided; a single field name
+  covering both "asked" and "answered" is still open.
+
+Why it is better than the current shape:
+
+1. **Per-agent belief content, including negatives.** `knows` is an enum
+   (`knows | believes | suspects | spreading | sees_through`) — it says *how* a character
+   holds a fact, never *what* they think. "Unaware" does not exist as data: it is
+   computed every render in code (`_annotate_entry_stances` / `_stance`). `thinks`
+   makes belief content storable and removes the computed stance annotation.
+2. **Question = shared axis, answer = per-agent.** The shared object is the question;
+   each agent's answer is its own field — the truth-vs-belief split at the smallest
+   scale (the same split the tiered-overseer north-star needs).
+3. **The narrative anchor is the real gain.** Knowledge today has no link to a scene:
+   decay/relevance only sees character→knowledge edges all at
+   `default_importance: 75`, so fresh and stale knowledge score identically (s158:
+   knowledge retrieved 3→11, scores flat; the judge claims channel is dominated by
+   stale knowledge). `asked_in`/`answered_in` are two more `relationship_format` fields
+   on `StoryEvent` (alongside `participants`, `setpieces`, `learned`), giving the graph
+   question↔scene edges so a question answered last scene can outrank one answered 20
+   scenes ago.
+4. The `knows.*: knows | believes | …` ENUM CONSTRAINTS block drops out of the prompt.
+
+Decided: `thinks` lives on **Character and Group only**; `asked_in`/`answered_in`
+**replaces** `learned`; single-vs-two-field naming open.
+
+Open points / costs:
+
+- The answer stays in the character's entry payload: the entity graph edge record is a
+  fixed-column union (`importance`, `relation`, `status`, `aliases`, `events`, `scenes`,
+  `title`), so a free-form answer string is not an edge column — the edge only carries
+  "has a belief about question X" + importance, as `knows` does today.
+- Phantom keys get *worse* before better: a character can legitimately coin a new
+  question, so `thinks` needs an explicit minting path (questions `add_new`, or an
+  upsert `thinks.<new_question>: "…"`), and the 11.6.1 validator must consult the turn
+  ledger and accept questions minted this turn. The `subjects` map cycle (11.6.5) gets
+  sharper: questions must be processed before characters.
+- Blast radius: schema (Knowledge → Question struct, `thinks`, `relationship_format.thinks`,
+  two `StoryEvent` fields, drop `learned`), Knowledge + Character templates
+  (`fact_placeholder` → question text, ENUM CONSTRAINTS, `example_json`), `context_retriever`
+  (11.3 threshold, `_annotate_entry_stances`), graph (`graph_schema_classes`,
+  `default_importance`), `format_templates.json` (Knowledge block, Characters `knows:` line,
+  `rel_text`), `scripts/soak_health.py` + `scripts/analyze_run.py` probes, and the
+  selftests encoding knowledge shapes (`selftest_knowledge_selection`,
+  `selftest_branch_removal`, `selftest_null_entry`, `selftest_new_entry_ledger`,
+  `selftest_recent_events`). ~10 files + both schema files + noschema regen.
+- Comparability: breaks the judge mf claims channel against s154–s158 (knowledge-shaped
+  claims) — one clean cut, then the numbers restart.
+
+### 11.8 Knowledge relevance cliff, recency floors and entry numbering (deferred)
+
+Measured in s164 (and s160): `knowledge retrieved` collapsed `32 → 1` mid-run and stayed
+there. The cliff is in `_filter_entries_by_relevance`
+(`rag/structured_rag/context_retriever.py`): `kept = {name: entry for name, entry in
+entries.items() if scores.get(name, 0.0) >= threshold}`, fail-open only when `scores` is
+**empty**. One edge makes it non-empty, and every unscored entry then scores `0.0` and is
+dropped.
+
+What feeds `scores["knowledge"]` (measured, not assumed):
+
+- Inbound relationship fields targeting knowledge: `Character.knows` (`default_importance:
+  75`), `Group.knows` (75), `StoryEvent.learned` (**`default_importance: None`** →
+  `entity_graph_build.py:292` `importance=default_importance or 0` → weight 0 → contributes
+  nothing).
+- The traversal only seeds `SUBJECTS.cast_subjects()` (`initial_entities` is built from
+  cast subjects only), so the `events`/`knowledge`/`arcs` subject `seed: true` flags never
+  populate. **A `knows` edge is the only thing that can lift a knowledge entry to 75.**
+- Knowledge `importance.score` is a different scale: s164 turn_019 is 12–55 (13@25, 13@20,
+  13@30, 11@35, max 55). "Floor unscored entries at their own importance" is therefore
+  dead on arrival — nothing clears 75.
+
+Why the edge set is empty — the prompt tells the model not to write it:
+`Character.defaults.knows_placeholder`, rendered as the `knows` comment in every Character
+example JSON: *"Only include items where the character has a SPECIFIC stance that differs
+from the default. A character who simply knows a confirmed fact does NOT need an entry
+here — that's the default."* No engine code implements that default (grep across `rag/`,
+`agents/summarizer/`, `utils/`: absent key = no edge = 0.0 = dropped). Group's placeholder
+carries the same "differs from the default" framing. s164 wrote **1** `knows.` update in 20
+turns (s163: 119 in 36; s159: 42); `learned.` writes stayed healthy (s164: 32) but weigh 0.
+
+Landed on `fix/branch-update-hardening`:
+
+- the placeholder string — asks for a stance on every fact the character learned;
+- a thin-signal stopgap in `_filter_entries_by_relevance` — a `scores` map covering a small
+  minority of entries is "no usable signal", not "the rest is irrelevant", so it fails open
+  (s163: 59/87 scored = 68% vs s164: 1/69 = 1.4%).
+
+Deferred (own branch, paired with 11.7 — the relevance signal it replaces is the one 11.7
+reworks):
+
+- **`_number` on every entry** (Character, Group, Element, KnowledgeItem), not just archive
+  units. The archive formula `len(non-underscore keys) + 1` (`discovery.py:635-637`, driven
+  by the schema default `unit_number_field: "_number"` on scenes/chapters/arcs) is only safe
+  because archives are append-only; entries are not — `_apply_reidentify` folds by deleting
+  the loser key, so `len+1` would reuse a number. Derive from `max(existing _number) + 1` (or
+  a root counter), stamp at both creation sites (`add_new` in `discovery.py`, first-scene
+  `population.py`), and carry the number with the entry on re-key. `_number` is
+  underscore-prefixed → `strip_underscore_keys` keeps it out of the schema/example JSON while
+  format templates still read it (that is how `(chapter 4)` renders).
+- **Recency floors as a minimum, not an addition** (`kept = relevant ∪ floors`, per type):
+  5 latest by `_number`, 5 most relevant by score *regardless of threshold*, and — for cast
+  subjects — "latest mentioned", which **already promotes entities in the graph**:
+  `context_to_search = current_context + "\n" + last_x_messages` →
+  `_collect_scene_entities` regex mentions → `initial_entities` → `init_rel =
+  decay_config.final_threshold` seeds → score ≥ threshold. So a separate mentioned floor is
+  likely a no-op for characters/groups/elements (worth measuring before building) and is
+  inapplicable to knowledge (not a cast subject; facts have no name to mention) — for
+  knowledge the recency proxy is `_number` alone.
+- **Where the floor lives** — the open design call. Wiring recency into the decay mechanism
+  (so the newest N score above threshold by construction) avoids unconditional additions,
+  but `unified_result` is consumed beyond the filter (`_select_relevant_events`, graph
+  convergence, stance/render), so a recency term would leak into event selection and make
+  scores a blend of two units. Recommendation: keep decay graph-pure and apply the floors as
+  an explicit union at the filter/selection boundary, with a log line naming the channel that
+  kept each entry — the floors then compose explicitly with `retrieval.cap` (elements 25,
+  events 8): union first, floors exempt from the cap, the remainder trimmed by score.
+- The knob already exists: `retrieval.recent` is declared per subject in the subjects map
+  (`events {scenes: 3, chapters: 2}`, `arcs: 2`) and read via `SubjectDescriptor.recent_for`
+  — extending it to entry subjects reuses the declared trait instead of adding a concept.
