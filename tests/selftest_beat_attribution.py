@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "benchmarks"))
 
 import beat_attribution as B  # noqa: E402
+from example_fixtures import example_sheet  # noqa: E402
 
 CHECKS = []
 
@@ -17,7 +18,7 @@ def check(name, ok, detail=""):
     CHECKS.append((name, ok, detail))
 
 
-SHEET = ROOT / "benchmarks/spreadsheets/shounen_twins.json"
+SHEET = example_sheet()
 NOTES = {"n01", "n02", "n07"}
 BEATS = {"b01", "b02", "b03"}
 

@@ -1,0 +1,121 @@
+{
+  "what": "The twins fight to contain the surging black sludge using a ceramic shard wedge in the basalt maze",
+  "start": {
+    "who": {
+      "characters": [
+        {
+          "name": "Kira Hakari",
+          "location": "A dark bend in the basalt maze"
+        },
+        {
+          "name": "Soren Hakari",
+          "location": "A dark bend in the basalt maze"
+        }
+      ],
+      "groups": [
+        {
+          "name": "glowing applicants",
+          "location": "Ashen Gate"
+        }
+      ],
+      "elements": [
+        {
+          "name": "Ashen Gate",
+          "location": "The Cinder Reach"
+        },
+        {
+          "name": "chalk slate",
+          "location": "Ashen Gate"
+        }
+      ]
+    },
+    "when": {
+      "date": "N/A",
+      "time": "Early morning",
+      "specific_time": "06:36",
+      "_message_node": "62_1_1"
+    },
+    "where": "A dark bend in the basalt maze, choked with sulfurous fog.",
+    "why": [
+      {
+        "name": "Combat Engagement",
+        "details": "The twins are intercepting and attempting to contain the spreading black sludge mass after it was cornered."
+      }
+    ]
+  },
+  "now": {
+    "who": {
+      "characters": [
+        {
+          "name": "Kira Hakari",
+          "location": "A dark bend in the basalt maze"
+        },
+        {
+          "name": "Soren Hakari",
+          "location": "A dark bend in the basalt maze"
+        }
+      ],
+      "groups": [
+        {
+          "name": "glowing applicants",
+          "location": "Ashen Gate"
+        }
+      ],
+      "elements": [
+        {
+          "name": "Ashen Gate",
+          "location": "The Cinder Reach"
+        },
+        {
+          "name": "chalk slate",
+          "location": "Ashen Gate"
+        }
+      ]
+    },
+    "when": {
+      "date": "N/A",
+      "time": "Early morning",
+      "specific_time": "06:42",
+      "_message_node": "62_1_1"
+    },
+    "where": "A narrow gap in the basalt maze floor, choked with sulfurous fog",
+    "why": [
+      {
+        "name": "Combat Engagement",
+        "details": "The twins are intercepting and attempting to contain the spreading black sludge mass after it was cornered."
+      }
+    ]
+  },
+  "_scene_start_message": 60,
+  "_scene_number": 12,
+  "current_scene": {
+    "start": {
+      "when": {
+        "date": "N/A",
+        "time": "Early morning",
+        "specific_time": "06:40",
+        "_message_node": "56_1_1"
+      },
+      "who": {
+        "characters": []
+      },
+      "where": "A dark, fog-choked archway within the Basalt Maze, where the air is thick with the smell of sulfur and rotten fruit.",
+      "why": []
+    },
+    "now": {
+      "who": {
+        "characters": []
+      },
+      "when": {
+        "date": "N/A",
+        "time": "Early morning",
+        "specific_time": "06:40"
+      },
+      "where": "A dark, fog-choked archway within the Basalt Maze, where the air is thick with the smell of sulfur and rotten fruit.",
+      "why": []
+    },
+    "what": "The twins investigate a fresh trail of sludge and a clawed mark in a dark, fog-choked archway"
+  },
+  "_chapter_number": 2,
+  "_chapter_start_scene": 7
+}

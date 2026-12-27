@@ -18,7 +18,9 @@ sys.path.insert(0, str(REPO.parent))
 sys.path.insert(0, str(REPO))
 sys.path.insert(0, str(REPO / "agents"))
 
-RUN = REPO / "benchmarks/runs/shounen_adventure__b7c4cbc8"
+from example_fixtures import run_dir
+
+RUN = run_dir("shounen_adventure__b7c4cbc8")
 
 
 def snap_turns(limit=31):

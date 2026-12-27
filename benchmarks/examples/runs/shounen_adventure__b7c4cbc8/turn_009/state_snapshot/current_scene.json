@@ -1,0 +1,91 @@
+{
+  "what": "Kira and Soren chase the retreating silhouette deeper into the fog-choked inner maze",
+  "start": {
+    "who": {
+      "characters": [
+        {
+          "name": "Soren Hakari",
+          "location": "A narrow, cramped stone passage within the Basalt Maze"
+        },
+        {
+          "name": "Kira Hakari",
+          "location": "A narrow, cramped stone passage within the Basalt Maze"
+        }
+      ],
+      "groups": [
+        {
+          "name": "glowing applicants",
+          "location": "Ashen Gate"
+        }
+      ],
+      "elements": [
+        {
+          "name": "Ashen Gate",
+          "location": "The Cinder Reach"
+        },
+        {
+          "name": "chalk slate",
+          "location": "Ashen Gate"
+        }
+      ]
+    },
+    "when": {
+      "date": "N/A",
+      "time": "Early morning",
+      "specific_time": "06:22",
+      "_message_node": "20_1_1"
+    },
+    "where": "A narrow, cramped stone passage within the Basalt Maze",
+    "why": [
+      {
+        "name": "Pursuit of the Silhouette",
+        "details": "Tracking a mysterious figure through the maze to find answers or resolve the threat."
+      }
+    ]
+  },
+  "now": {
+    "who": {
+      "characters": [
+        {
+          "name": "Soren Hakari",
+          "location": "A narrow, cramped stone passage within the Basalt Maze"
+        },
+        {
+          "name": "Kira Hakari",
+          "location": "A narrow, cramped stone passage within the Basalt Maze"
+        }
+      ],
+      "groups": [
+        {
+          "name": "glowing applicants",
+          "location": "Ashen Gate"
+        }
+      ],
+      "elements": [
+        {
+          "name": "Ashen Gate",
+          "location": "The Cinder Reach"
+        },
+        {
+          "name": "chalk slate",
+          "location": "Ashen Gate"
+        }
+      ]
+    },
+    "when": {
+      "date": "N/A",
+      "time": "Early morning",
+      "specific_time": "06:25",
+      "_message_node": "20_1_1"
+    },
+    "where": "A wider chamber of jagged basalt within the Basalt Maze",
+    "why": [
+      {
+        "name": "Pursuit of the Silhouette",
+        "details": "Tracking a mysterious figure through the maze to find answers or resolve the threat."
+      }
+    ]
+  },
+  "_scene_start_message": 18,
+  "_scene_number": 5
+}

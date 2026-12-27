@@ -16,8 +16,10 @@ branch_query, branch_update, select_entries, update, importance_query, etc.):
 
 import json
 import re
+from pathlib import Path
 
-SCHEMA = "/mnt/c/Users/there/Downloads/Projects/Programming/Python/textgen/extensions/dayna_ss/user_data/example/schemas/subjects_schema_sceneagg.json"
+SCHEMA = (Path(__file__).resolve().parent.parent
+          / "user_data/example/schemas/subjects_schema_sceneagg.json")
 
 VAR_RE = re.compile(r"\{\{[^{}]+\}\}")
 

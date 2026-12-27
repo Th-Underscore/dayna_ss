@@ -29,7 +29,9 @@ reidentify = importlib.import_module(f"{_ROOT_NAME}.agents.data_summarizer.reide
 parsing = importlib.import_module(f"{_ROOT_NAME}.agents.data_summarizer.parsing")
 DataTurn = importlib.import_module(f"{_ROOT_NAME}.agents.data_summarizer.turn").DataTurn
 
-FIXTURE = ROOT / "benchmarks/runs/shounen_adventure__56b797bb/turn_031/state_snapshot/characters.json"
+from example_fixtures import run_dir
+
+FIXTURE = run_dir("shounen_adventure__56b797bb") / "turn_031/state_snapshot/characters.json"
 CHECKS = []
 
 

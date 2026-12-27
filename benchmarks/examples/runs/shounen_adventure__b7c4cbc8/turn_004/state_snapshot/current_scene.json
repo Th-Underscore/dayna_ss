@@ -1,0 +1,95 @@
+{
+  "what": "Kira and Soren prepare to investigate a suspicious silhouette and broken ceramic shard in the fog-choked maze",
+  "start": {
+    "who": {
+      "characters": [
+        {
+          "name": "Soren Hakari",
+          "location": "The path between the Ashen Gate and the Basalt Maze"
+        },
+        {
+          "name": "Kira Hakari",
+          "location": "The path between the Ashen Gate and the Basalt Maze"
+        }
+      ],
+      "groups": [
+        {
+          "name": "glowing applicants",
+          "location": "Ashen Gate"
+        }
+      ],
+      "elements": [
+        {
+          "name": "Ashen Gate",
+          "location": "The Cinder Reach"
+        },
+        {
+          "name": "chalk slate",
+          "location": "Ashen Gate"
+        }
+      ]
+    },
+    "when": {
+      "date": "N/A",
+      "time": "Dawn",
+      "specific_time": "06:05",
+      "_message_node": "8_1_1"
+    },
+    "where": "The path between the Ashen Gate and the Basalt Maze",
+    "why": [
+      {
+        "name": "Entering the Ninefold Trial",
+        "details": "Seeking to prove their worth despite their unlit Embers by navigating the Basalt Maze."
+      }
+    ]
+  },
+  "now": {
+    "who": {
+      "characters": [
+        {
+          "name": "Soren Hakari",
+          "location": "Crouched behind a jagged rock protrusion in the maze path"
+        },
+        {
+          "name": "Kira Hakari",
+          "location": "Crouched behind the basalt pillars"
+        }
+      ],
+      "groups": [
+        {
+          "name": "glowing applicants",
+          "location": "Ashen Gate"
+        }
+      ],
+      "elements": [
+        {
+          "name": "Ashen Gate",
+          "location": "The Cinder Reach"
+        },
+        {
+          "name": "chalk slate",
+          "location": "Ashen Gate"
+        }
+      ]
+    },
+    "when": {
+      "date": "N/A",
+      "time": "Dawn",
+      "specific_time": "06:15",
+      "_message_node": "8_1_1"
+    },
+    "where": "The path between the Ashen Gate and the Basalt Maze",
+    "why": [
+      {
+        "name": "Entering the Ninefold Trial",
+        "details": "Investigating a suspicious scraping noise heard behind the pillars in the maze."
+      },
+      {
+        "details": "Navigating the maze while remaining hidden from whatever made the noise.",
+        "name": ""
+      }
+    ]
+  },
+  "_scene_start_message": 6,
+  "_scene_number": 3
+}

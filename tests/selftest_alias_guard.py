@@ -49,11 +49,14 @@ def main():
         check(f"_alias_key({a!r}) == _alias_key({b!r}) is {same}", (key(a) == key(b)) is same)
 
     # the guard's predicate, applied to the run's real misuse
-    run = sorted((ROOT / "benchmarks/runs/shounen_adventure__9c690aae").glob("turn_*"),
-                 key=lambda p: int(p.name.split("_")[1]))[-1] / "state_snapshot"
-    if not run.exists():
+    from example_fixtures import run_dir
+
+    turns = sorted(run_dir("shounen_adventure__9c690aae").glob("turn_*"),
+                   key=lambda p: int(p.name.split("_")[1]))
+    if not turns:
         print("skip: s625 snapshot not present")
         return 0
+    run = turns[-1] / "state_snapshot"
 
     for kind, filename in (("characters", "characters.json"), ("groups", "groups.json"),
                            ("elements", "elements.json")):

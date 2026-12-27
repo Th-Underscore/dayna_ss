@@ -1,0 +1,1373 @@
+{
+  "entries": {
+    "Kira": {
+      "description": "Younger of the Hakari twins by four minutes; an observant, sharp-eyed, verbal sixteen-year-old from Sedge Isle whose Ember is likewise unlit. Strategic and quick-tongued, she reads people and combat Forms at a glance while sharing every physical sight, sound, and sensation with her twin brother Soren.",
+      "aliases": [],
+      "status": "Wiping hot oil from her cheek and blinking away spots from a blinding flash, she watches the glowing debris clatter to the floor as the armored husk goes still, her gaze snapping toward the dark corridor beyond the chamber.",
+      "biography": "Born on Sedge Isle as one of the Hakari twins; shares a unique sensory bond with her brother Soren. Both twins possess unlit Embers and have traveled to the Cinder Reach to enter the Halcyon Forge Academy and undergo the Ninefold Trial to prove an unlit flame can still burn.",
+      "traits": [
+        "Observant",
+        "Sharp-eyed",
+        "Verbal",
+        "Sixteen-year-old",
+        "Unlit Ember",
+        "Strategic",
+        "Quick-tongued"
+      ],
+      "attributes": {
+        "Observation": {
+          "can_do": "Remembers every Form she has watched, motion for motion, and spots enemy tells at a glance.",
+          "tier": 0,
+          "source": "stated"
+        },
+        "Tactical Voice": {
+          "can_do": "Thinks three moves ahead, spars verbally with rivals, and feeds Soren strike angles in battle.",
+          "tier": 0,
+          "source": "stated"
+        },
+        "Shared Perception": {
+          "can_do": "Experiences everything her twin sees, hears, and physically feels in real time without exception.",
+          "tier": 0,
+          "source": "stated"
+        }
+      },
+      "skills": {},
+      "values": {
+        "Resilience": {
+          "maxim": "An unlit hearth is just fuel waiting for a spark.",
+          "drives": "Refuses to accept the stigma of an unlit Ember, pushing through physical and social exhaustion to prove worth.",
+          "in_tension_with": "Self-preservation \u2014 the instinct to retreat when the world deems them broken.",
+          "source": "inferred",
+          "coping": "Tells herself that being unlit is not a failure, but a different kind of potential."
+        },
+        "Protective Bond": {
+          "maxim": "We are two halves of a whole; if one bleeds, both feel the sting.",
+          "drives": "Acts as a shield for Soren, prioritizing his safety and strategic needs over her own comfort.",
+          "in_tension_with": "Independence \u2014 the desire to act alone without being a burden.",
+          "source": "inferred",
+          "coping": "Justifies her protectiveness by reminding herself that they are stronger as a pair than alone."
+        }
+      },
+      "goals": {
+        "prove_unlit_flame": {
+          "want": "Survive the ambush, escape the Ninefold Trial with the stolen spoils, and uncover the truth behind the armored entity's internal mechanisms.",
+          "hiding": "The cold, heavy unlit ember-stone; the contents of the stolen satchel (notched iron spikes, dark oil, freshly broken basalt).",
+          "blocked_by": "The unknown entity moving in the darkness ahead; the need to navigate the shifting, sulfurous corridor without being caught in a trap; the lingering threat in the shadows.",
+          "horizon": "arc",
+          "source": "stated"
+        },
+        "want": "",
+        "blocked_by": ""
+      },
+      "voice": "First-person present tense; kinetic, earnest, big-hearted shounen register\u2014sharp-eyed, verbal, strategic\u2014with concrete sensation, clear action geography, and stakes you can feel in one scene beat.",
+      "quirks": [
+        "Uses sensory details to ground her perspective",
+        "Verbal sparring"
+      ],
+      "fears": [],
+      "preferences": {
+        "likes": [
+          "Grit and texture (pumice, basalt)",
+          "Deciphering hidden meanings and tactical puzzles"
+        ],
+        "dislikes": [
+          "The feeling of being watched/judged by the crowd",
+          "The feeling of being watched/judged by the crowd"
+        ]
+      },
+      "importance": {
+        "score": 100,
+        "reason": "She is the protagonist and focal character of the narrative, sharing a central and unique bond with her twin.",
+        "faction": "positive"
+      },
+      "group_status": {
+        "Halcyon Forge Academy Applicants": {
+          "position": [
+            "Applicant"
+          ],
+          "aliases": [
+            "Unlit"
+          ],
+          "events": [
+            "Waiting in line at the Ashen Gate"
+          ],
+          "importance": {
+            "score": 30,
+            "reason": "A temporary status as an applicant waiting to be processed.",
+            "faction": "neutral"
+          }
+        }
+      },
+      "relationships": {
+        "Soren_Hakari": [
+          {
+            "relation": "twin",
+            "status": "Family",
+            "aliases": [
+              "Brother"
+            ],
+            "events": [
+              "Sharing every sight, sound, and heartbeat of physical sensation since birth"
+            ],
+            "importance": {
+              "score": 100,
+              "reason": "The bond with her twin is her most fundamental and defining characteristic.",
+              "faction": "positive"
+            }
+          }
+        ]
+      },
+      "milestones": [
+        {
+          "title": "Arrival at Halcyon Forge Academy",
+          "scenes": [
+            1
+          ],
+          "importance": {
+            "score": 40,
+            "reason": "The start of their journey to prove their worth.",
+            "faction": "positive"
+          }
+        }
+      ],
+      "knows": {
+        "Soren_perceptions": "knows",
+        "hooded_figure_has_heavy_tools": "confirmed",
+        "amber_glow_is_not_concealed": "knows",
+        "satchel_contents_revealed": "confirmed",
+        "door_has_specialized_lock": "confirmed",
+        "fresh_markings_lead_to_door": "confirmed",
+        "door_lock_mechanism_requires_notched_spikes": "confirmed",
+        "strange_noises_coming_from_beyond_door": "confirmed",
+        "door_opens_to_unknown_area": "confirmed",
+        "smell_of_old_grease_and_fresh_sweat_in_the_darkness": "confirmed",
+        "armored_presence_detected": "confirmed",
+        "iron_spike_snagged_on_fabric": "confirmed",
+        "presence_is_bulky_and_armored": "confirmed",
+        "armored_bulk_has_alien_heartbeat": "confirmed",
+        "armored_bulk_has_mechanism_inside": "knows",
+        "smell_of_ozone_from_split_armor": "knows",
+        "entity_has_internal_latch": "knows",
+        "the_presence_signaled_with_a_three_note_hum": "confirmed",
+        "the_presence_moved_in_the_darkness_ahead": "confirmed",
+        "the_air_tastes_of_old_sulfur_and_metal": "confirmed",
+        "iron_spike_is_slick_with_dark_oil": "confirmed",
+        "presence_has_silhouette_in_amber_glow": "knows"
+      }
+    },
+    "Soren": {
+      "description": "Older of the Hakari twins by four minutes; a stubborn, blunt, protective sixteen-year-old from Sedge Isle whose Ember has never lit. Action-first and impossible to keep down, he leads with his body and fists while sharing every physical sight, sound, and sensation with his twin sister Kira.",
+      "aliases": [],
+      "status": "Tears the internal mechanism off its mount with a final, brutal heave, eyes stinging from the blinding surge of amber light released from the breached core.",
+      "biography": "Older of the Hakari twins by four minutes; a stubborn, blunt, protective sixteen-by-old from Sedge Isle whose Ember has never lit.",
+      "traits": [
+        "stubborn",
+        "blunt",
+        "protective",
+        "sixteen-year-old",
+        "action-first"
+      ],
+      "attributes": {
+        "Endurance": {
+          "can_do": "Takes punishment far past what an Ash-rank should and keeps getting up.",
+          "tier": 0,
+          "source": "demonstrated"
+        },
+        "Vanguard Instinct": {
+          "can_do": "Throws himself into harm's way first, trusting Kira to read the angles he opens.",
+          "tier": 0,
+          "source": "stated"
+        },
+        "Shared Perception": {
+          "can_do": "Experiences everything his twin sees, hears, and physically feels in real time without exception.",
+          "tier": 0,
+          "source": "demonstrated"
+        }
+      },
+      "skills": {},
+      "values": {
+        "Resilience": {
+          "maxim": "An unlit hearth is just fuel waiting for a spark.",
+          "drives": "An unlit hearth is just fuel waiting for a spark. \u2192 Refuses to accept the stigma of an unlit Ember, pushing through physical and social exhaustion to prove worth.",
+          "in_tension_with": "",
+          "source": "inferred",
+          "coping": null
+        },
+        "Protective Bond": {
+          "maxim": "",
+          "drives": "Acts as a shield for Kira, prioritizing her safety and strategic needs over her own comfort.",
+          "in_tension_with": "",
+          "source": "inferred",
+          "coping": null
+        }
+      },
+      "goals": {
+        "prove_unlit_flame_can_burn": {
+          "want": "Prove an unlit flame can still burn by entering Halcyon Forge Academy and the Ninefold Trial.",
+          "hiding": null,
+          "blocked_by": "The seal split across their chests that the Pale Choir has hunted for a generation; the shifting mechanisms and unknown threats of the Ninefold Trial.",
+          "horizon": "arc",
+          "source": "stated"
+        }
+      },
+      "voice": "Stubborn, blunt, and protective; action-first approach.",
+      "quirks": [
+        "Rolls his shoulders",
+        "Scans crowds",
+        "Stubborn sighs"
+      ],
+      "fears": [],
+      "preferences": {
+        "likes": [],
+        "dislikes": []
+      },
+      "importance": {
+        "score": 80,
+        "reason": "",
+        "faction": "positive"
+      },
+      "group_status": {
+        "Halcyon Forge Academy Applicants": {
+          "position": [
+            "Applicant"
+          ],
+          "aliases": [
+            "Unlit Ember student"
+          ],
+          "events": [
+            "Waiting in line at the Ashen Gate for the Ninefold Trial"
+          ],
+          "importance": {
+            "score": 40,
+            "reason": "",
+            "faction": "neutral"
+          }
+        }
+      },
+      "relationships": {
+        "Kira Hakari": [
+          {
+            "relation": "twin sister",
+            "status": "active",
+            "aliases": [
+              "Kira"
+            ],
+            "events": [
+              "Sharing every physical sight, sound, and sensation since birth"
+            ],
+            "importance": {
+              "score": 100,
+              "reason": "The bond of shared perception and being the only other person who understands his existence makes her his most vital connection.",
+              "faction": "positive"
+            }
+          }
+        ]
+      },
+      "milestones": [],
+      "knows": {
+        "Kira_Hakari": "knows",
+        "satchel_contents_revealed": "confirmed",
+        "door_opens_to_unknown_area": "confirmed",
+        "glint_struck_in_dark": "confirmed",
+        "armored_bulk_has_alien_heartbeat": "confirmed",
+        "mechanical_latch_is_rigid_and_unyielding": "confirmed",
+        "entity_contains_internal_latch": "confirmed",
+        "scraping_sound_in_corridor": "confirmed",
+        "smell_of_ozone_from_split_armor": "confirmed",
+        "presence_has_silhouette_in_amber_glow": "confirmed",
+        "the_shadow_is_a_physical_entity_in_ragged_sleeves": "confirmed",
+        "the_shadow_has_gloves": "confirmed",
+        "armor_contains_internal_pressure_mechanism": "confirmed",
+        "entity_emits_scent_of_burnt_wiring": "confirmed"
+      }
+    },
+    "the Examiner": {
+      "description": "An individual using a chalk slate to call names.",
+      "aliases": [],
+      "status": "Calling names from a chalk slate to a hundred glowing applicants at the Ashen Gate.",
+      "biography": "N/A",
+      "traits": [
+        "Uses red-thread cuffs"
+      ],
+      "attributes": {
+        "Chalk Slate Usage": {
+          "can_do": "Writes names on a slate with a sharp clack-clack-clack sound.",
+          "tier": 0,
+          "source": "demonstrated"
+        }
+      },
+      "skills": {},
+      "values": {},
+      "goals": {
+        "call_names": {
+          "want": "Call the names of the applicants for the Halcyon Forge Academy entrance.",
+          "hiding": null,
+          "blocked_by": "N/A",
+          "horizon": "scene",
+          "source": "demonstrated"
+        }
+      },
+      "voice": "N/A",
+      "quirks": [
+        "Wears red-thread cuffs"
+      ],
+      "fears": [],
+      "preferences": {
+        "likes": [],
+        "dislikes": []
+      },
+      "importance": {
+        "score": 20,
+        "reason": "Acts as the gatekeeper for the entrance exam, processing the applicants.",
+        "faction": "neutral"
+      },
+      "group_status": {},
+      "relationships": {},
+      "milestones": [],
+      "knows": {}
+    },
+    "Hesper Lowe": {
+      "description": "Examiner at Halcyon Forge Academy, distinguished by red-thread cuffs and a chalk slate; she possesses a stern, efficient demeanor.",
+      "aliases": [],
+      "status": "Present at the Ashen Gate, managing the flow of applicants through the Ninefold Trial.",
+      "biography": "An authority figure within the Halcyon Forge Academy who oversees the entry process for the Ninefold Trial.",
+      "traits": [
+        "Authoritative",
+        "Efficient",
+        "Imposing"
+      ],
+      "attributes": {
+        "Administrative Authority": {
+          "can_do": "Manages complex crowds and admissions processes with seamless, bureaucratic precision.",
+          "tier": 0,
+          "source": "demonstrated"
+        }
+      },
+      "skills": {},
+      "values": {
+        "Order": {
+          "maxim": "Structure is the foundation of power.",
+          "drives": "Maintains strict queues and processes to manage the chaotic influx of applicants.",
+          "in_tension_with": "Individualism \u2014 the unpredictability of raw, unlit potential",
+          "source": "inferred",
+          "coping": "null"
+        },
+        "Discernment": {
+          "maxim": "Every soul must be measured before it is permitted.",
+          "drives": "Uses tools like the chalk slate to categorize and judge applicants.",
+          "in_tension_with": "null",
+          "source": "inferred",
+          "coping": "null"
+        }
+      },
+      "goals": {
+        "process_applicants": {
+          "want": "Efficiently vet and record all applicants for the Ninefold Trial.",
+          "hiding": null,
+          "blocked_by": null,
+          "horizon": "scene",
+          "source": "demonstrated"
+        }
+      },
+      "voice": "Professional, clipped, and commanding; speaks with the weight of institutional authority.",
+      "quirks": [
+        "Uses red-thread cuffs",
+        "Relies on a chalk slate for documentation"
+      ],
+      "fears": [
+        "Chaos",
+        "Loss of institutional control"
+      ],
+      "preferences": {
+        "likes": [
+          "Order",
+          "Efficiency",
+          "Protocol"
+        ],
+        "dislikes": [
+          "Disorder",
+          "Impulsive behavior",
+          "Unvetted individuals"
+        ]
+      },
+      "importance": {
+        "score": 30,
+        "reason": "A functional authority figure managing the immediate scene's entry process, but not a long-term driving force of the narrative.",
+        "faction": "neutral"
+      },
+      "group_status": {
+        "Halcyon Forge Academy": {
+          "position": [
+            "Examiner"
+          ],
+          "aliases": [],
+          "events": [
+            "Presiding over the Ninefold Trial admissions at the Ashen Gate"
+          ],
+          "importance": {
+            "score": 40,
+            "reason": "Holds a position of authority within the academy's testing structure.",
+            "faction": "positive"
+          }
+        }
+      },
+      "relationships": {
+        "Applicants": [
+          {
+            "relation": "Evaluator",
+            "status": "Professional",
+            "aliases": [],
+            "events": [
+              "Processing the twins and other applicants at the Ashen Gate"
+            ],
+            "importance": {
+              "score": 20,
+              "reason": "Maintains a detached, professional distance from those she evaluates.",
+              "faction": "neutral"
+            }
+          }
+        ]
+      },
+      "milestones": [],
+      "knows": "The twins are applicants for the Ninefold Trial; she is currently processing them and has noted their presence."
+    },
+    "the one who just passed through the gate": {
+      "description": "An unnamed applicant who just successfully navigated the initial gate check, leaving a smudge of palm-dust on the obsidian glass.",
+      "aliases": [],
+      "status": "Moving through the shadows of the gate, carrying the scent of burnt sugar.",
+      "biography": "A recent applicant who has just passed the initial entry threshold at the Ashen Gate, likely possessing a lit Ember given the amber glow noted by the twins.",
+      "traits": [
+        "Lit Ember"
+      ],
+      "attributes": {
+        "Ember Proficiency": {
+          "can_do": "Produces an amber light that casts long shadows; implies basic control over an active Ember.",
+          "tier": 0,
+          "source": "demonstrated"
+        }
+      },
+      "skills": {},
+      "values": {
+        "Ambition": {
+          "maxim": "The light is the way forward.",
+          "drives": "Uses their Ember to signal status and presence to the crowd and examiners.",
+          "in_tension_with": "Humility",
+          "source": "inferred",
+          "coping": null
+        },
+        "Self-Preservation": {
+          "maxim": "Avoid the gaze of the powerful.",
+          "drives": "Hurries through the gate to escape the scrutiny of the twins and the Examiner.",
+          "in_tension_with": "Ambition",
+          "source": "inferred",
+          "coping": null
+        }
+      },
+      "goals": {
+        "survive_the_trial": {
+          "want": "Enter the academy and complete the Ninefold Trial.",
+          "hiding": null,
+          "blocked_by": null,
+          "horizon": "arc",
+          "source": "inferred"
+        }
+      },
+      "voice": "Silent, hurried, and unremarkable; defined by movement rather than speech.",
+      "quirks": [
+        "Leaves palm-dust smudges on glass",
+        "Carries a distinct scent of burnt sugar"
+      ],
+      "fears": [
+        "Failure",
+        "Rejection by the Academy"
+      ],
+      "preferences": {
+        "likes": [
+          "Recognition",
+          "The glow of an Ember"
+        ],
+        "dislikes": [
+          "Being watched",
+          "Stagnation"
+        ]
+      },
+      "importance": {
+        "score": 15,
+        "reason": "A minor character used to establish the atmosphere and the functioning of the gate, but with no long-term impact on the plot.",
+        "faction": "neutral"
+      },
+      "group_status": {
+        "Halcyon Forge Academy Applicants": {
+          "position": [
+            "Applicant"
+          ],
+          "aliases": [],
+          "events": [
+            "Passed through the Ashen Gate"
+          ],
+          "importance": {
+            "score": 10,
+            "reason": "A transient member of the applicant pool.",
+            "faction": "positive"
+          }
+        }
+      },
+      "relationships": {
+        "the Hakari twins": [
+          {
+            "relation": "stranger",
+            "status": "acquaintance",
+            "aliases": [],
+            "events": [
+              "Passed the twins at the gate threshold"
+            ],
+            "importance": {
+              "score": 5,
+              "reason": "A brief, non-consequential encounter.",
+              "faction": "neutral"
+            }
+          }
+        ]
+      },
+      "milestones": [
+        {
+          "title": "Passed the Ashen Gate",
+          "scenes": [
+            1
+          ],
+          "importance": {
+            "score": 10,
+            "reason": "A minor progression marker for a background character.",
+            "faction": "positive"
+          }
+        }
+      ],
+      "knows": {
+        "the_gate_is_open": "knows"
+      }
+    },
+    "the hooded figure": {
+      "description": "A broad-shouldered, rag-clad figure illuminated by a flickering amber light, carrying heavy tools and moving with purpose through the Ninefold Trial.",
+      "aliases": [],
+      "status": "A broad-shouldered, rag-clad figure standing still at the edge of an amber light, observing the Hakari twins after a brief, violent skirmish in the dark.",
+      "biography": "An unknown applicant or resident of the Ninefold Trial who was intercepted and pinned at an iron-bound door by the unlit Hakari twins. After a chaotic struggle where they were struck by a jagged piece of basalt and a third iron spike, the figure was left standing in the darkness, now illuminated by a flickering amber glow.",
+      "traits": [
+        "broad-shouldered",
+        "rag-clad",
+        "mysterious",
+        "purposeful"
+      ],
+      "attributes": {
+        "Physicality": {
+          "can_do": "Possesses a broad-shouldered, sturdy build capable of handling heavy tools and navigating the rugged terrain of the Ninefold Trial.",
+          "tier": 0,
+          "source": "demonstrated"
+        }
+      },
+      "skills": {},
+      "values": {
+        "Efficiency": {
+          "maxim": "Leave a path for those who follow, but move with haste.",
+          "drives": "Creates precise, hurried markings in the stone to navigate the darkness without wasting time.",
+          "in_tension_with": "Secrecy \u2014 the desire to move through the shadows unseen.",
+          "source": "inferred",
+          "coping": null
+        },
+        "Preparedness": {
+          "maxim": "The right tool is as vital as a lit flame.",
+          "drives": "Carries heavy, practical equipment suitable for the environment and potential combat.",
+          "in_tension_with": null,
+          "source": "inferred",
+          "coping": null
+        }
+      },
+      "goals": {
+        "find_target": {
+          "want": "Survive the confrontation with the Hakari twins and the emerging presence in the darkness.",
+          "hiding": null,
+          "blocked_by": "Physically restrained by the Hakari twins and the presence of a new threat in the darkness.",
+          "horizon": "scene",
+          "source": "inferred"
+        },
+        "want": "Survive the confrontation with the unknown presence emerging from the darkness beyond the door.",
+        "blocked_by": "Physically restrained by the Hakari twins and the loss of their heavy tool."
+      },
+      "voice": "Unspoken, but presence suggests a cautious or startled tension; movements are jerky and defensive.",
+      "quirks": [
+        "Moves in shadows to avoid direct detection",
+        "Uses heavy tools as both practical implements and potential weapons"
+      ],
+      "fears": [
+        "Unforeseen confrontations in the dark",
+        "Loss of equipment"
+      ],
+      "preferences": {
+        "likes": [
+          "Direct paths",
+          "Utility"
+        ],
+        "dislikes": [
+          "Sudden interruptions",
+          "Wasting energy"
+        ]
+      },
+      "importance": {
+        "score": 30,
+        "reason": "A mysterious encounter that provides immediate tension and plot progression, but its long-term weight is not yet fully established.",
+        "faction": "neutral"
+      },
+      "group_status": {},
+      "relationships": {
+        "the Hakari twins": [
+          {
+            "relation": "stranger",
+            "status": "hostile confrontation",
+            "aliases": [],
+            "events": [
+              "The confrontation at the base of the descending slope"
+            ],
+            "importance": {
+              "score": 20,
+              "reason": "A violent, high-stakes encounter with the protagonists in a dangerous environment.",
+              "faction": "neutral"
+            }
+          }
+        ],
+        "status": "forced confrontation"
+      },
+      "milestones": [],
+      "knows": {
+        "the_hakari_twins_are_unlit": "knows"
+      }
+    },
+    "the presence in the dark": {
+      "description": "A mysterious, broad-shouldered figure clad in rags, illuminated by a flickering amber glow, who moves with purpose through the darkness of the Ninefold Trial.",
+      "aliases": [
+        "the hooded figure"
+      ],
+      "status": "A mysterious, broad-shouldered figure clad in rags stands perfectly still at the edge of a flickering amber light, having just been struck by Kira's iron spike.",
+      "biography": "An enigmatic figure within the Ninefold Trial who uses heavy tools to carve markings into the basalt. They were intercepted and pinned by the Hakari twins after being pursued through a dark corridor following a trail of fresh gouges, and later ambushed by the twins who successfully struck them with an iron spike.",
+      "traits": [
+        "mysterious",
+        "purposeful",
+        "rag-clad",
+        "physically imposing",
+        "armored"
+      ],
+      "attributes": {
+        "stealth": {
+          "can_do": "Moves through the darkness of the Ninefold Trial, leaving behind audible but evasive scraping sounds.",
+          "tier": 0,
+          "source": "demonstrated"
+        },
+        "physical_presence": {
+          "can_do": "Possesses a broad-shouldered, sturdy build capable of resisting a two-person tackle briefly.",
+          "tier": 0,
+          "source": "demonstrated"
+        }
+      },
+      "skills": {
+        "basalt_carving": {
+          "can_do": "Carves precise, deep spiral patterns into solid basalt walls to leave markers.",
+          "tier": 0,
+          "limits": "Requires physical exertion and specialized tools.",
+          "acquired_via": "trained",
+          "learned_scene": "The Path of Fresh Markings",
+          "evidence": "The Path of Fresh Markings",
+          "visibility": "public",
+          "source": "demonstrated"
+        }
+      },
+      "values": {
+        "purposeful_movement": {
+          "maxim": "Leave a mark on the world, even if it is only in stone.",
+          "drives": "Consistently carves markings into the environment despite the noise and effort involved.",
+          "in_tension_with": null,
+          "source": "inferred",
+          "coping": null
+        },
+        "resourcefulness": {
+          "maxim": "The right tool for the job makes the path clear.",
+          "drives": "Carries and utilizes specialized, heavy equipment to interact with the unique architecture of the Trial.",
+          "in_tension_with": "discretion",
+          "source": "inferred",
+          "coping": null
+        }
+      },
+      "goals": {
+        "complete_the_carvings": {
+          "want": "Finish carving the mysterious markings throughout the Ninefold Trial.",
+          "hiding": null,
+          "blocked_by": "The Hakari twins and the hostile environment of the Trial.",
+          "horizon": "arc",
+          "source": "inferred"
+        }
+      },
+      "voice": "Speaks in muffled, panicked breaths or short, guttural sounds when caught off guard.",
+      "quirks": [
+        "Carves repetitive spiral patterns into basalt",
+        "Moves with a heavy, dragging gait that creates scraping sounds"
+      ],
+      "fears": [
+        "Being caught or intercepted by others in the Trial"
+      ],
+      "preferences": {
+        "likes": [
+          "Basalt carving",
+          "Using heavy, specialized tools"
+        ],
+        "dislikes": [
+          "Sudden confrontations",
+          "Being cornered"
+        ]
+      },
+      "importance": {
+        "score": 45,
+        "reason": "Acts as the primary catalyst for the twins' current chase and serves as the immediate mystery driving the scene's conflict.",
+        "faction": "neutral"
+      },
+      "group_status": {},
+      "relationships": {
+        "the_hakari_twins": [
+          {
+            "relation": "antagonist",
+            "status": "hostile",
+            "aliases": [],
+            "events": [
+              "The Skirmish in the Shifting Shadows"
+            ],
+            "importance": {
+              "score": 50,
+              "reason": "The twins actively fought and pinned the figure to secure a satchel.",
+              "faction": "negative"
+            }
+          }
+        ]
+      },
+      "milestones": [],
+      "knows": {
+        "the_path_is_being_followed": "knows",
+        "the_twins_are_using_their_stolen_tools_against_them": "confirmed",
+        "the_twins_are_attacking_with_an_iron_spike": "knows"
+      }
+    },
+    "the creature": {
+      "description": "A broad-shouldered, heavily armored figure clad in ragged clothing, possessing a substantial and resistant physical presence in the pitch-black chamber.",
+      "aliases": [
+        "the presence in the dark"
+      ],
+      "status": "Lying motionless against the wall in the sudden, heavy silence of the chamber; its internal mechanism has been torn out, leaving it a slumped, broken mass of grease-soaked metal and rags as the twins stand over it.",
+      "biography": "An unknown entity encountered by the Hakari twins within the darkness of the Ninefold Trial. It was clad in heavy, grease-soaked armor over ragged clothing and possessed a slow, mechanical heartbeat that ceased after being struck and pinned by the twins' weapons, revealing an internal mechanism and a cold, oily fluid upon breaching.",
+      "traits": [
+        "broad-shouldered",
+        "rag-clad",
+        "resistant",
+        "substantial"
+      ],
+      "attributes": {
+        "Physical Resistance": {
+          "can_do": "Withstands multiple strikes from heavy iron spikes and the combined physical weight of two teenagers without being immediately incapacitated.",
+          "tier": 0,
+          "source": "demonstrated"
+        }
+      },
+      "skills": {},
+      "values": {
+        "Survival": {
+          "maxim": "Endure the dark to see the light.",
+          "drives": "Resists overwhelming physical pressure and multiple attackers to maintain its position.",
+          "in_tension_with": "Concealment",
+          "source": "inferred",
+          "coping": null
+        },
+        "Adaptability": {
+          "maxim": "The environment is the weapon.",
+          "drives": "Utilizes heavy, metallic equipment and ragged coverings to survive encounters in total darkness.",
+          "in_tension_with": null,
+          "source": "inferred",
+          "coping": null
+        }
+      },
+      "goals": {
+        "survive_the_encounter": {
+          "want": "Endure the aftermath of the physical breach and the discovery of its internal mechanisms by the Hakari twins while remaining motionless in the shadows.",
+          "hiding": null,
+          "blocked_by": "The removal of its internal mechanism; the discovery of its artificial nature; the presence of the Hakari twins and the lingering threat of the mysterious signals in the dark.",
+          "horizon": "scene",
+          "source": "inferred"
+        },
+        "want": "",
+        "blocked_by": ""
+      },
+      "voice": "None recorded; communications are limited to heavy breathing, grunts, and physical resistance.",
+      "quirks": [
+        "Emits heavy, rhythmic breathing",
+        "Wears heavy, oil-scented rags"
+      ],
+      "fears": [
+        "Exposure",
+        "Capture"
+      ],
+      "preferences": {
+        "likes": [
+          "Darkness",
+          "Solitude"
+        ],
+        "dislikes": [
+          "Direct confrontation",
+          "Sudden noise"
+        ]
+      },
+      "importance": {
+        "score": 45,
+        "reason": "Acts as the immediate physical antagonist and source of conflict in the current scene, providing a direct threat to the protagonists' survival.",
+        "faction": "negative"
+      },
+      "group_status": {},
+      "relationships": {
+        "the_hakari_twins": [
+          {
+            "relation": "adversary",
+            "status": "hostile",
+            "aliases": [
+              "the Hakari twins"
+            ],
+            "events": [
+              "The Hakari twins pin the creature in the pitch-black chamber during a chaotic skirmish, using iron spikes and basalt to restrain it."
+            ],
+            "importance": {
+              "score": 60,
+              "reason": "The twins represent the immediate threat to its survival and freedom.",
+              "faction": "negative"
+            }
+          }
+        ]
+      },
+      "milestones": [],
+      "knows": {}
+    },
+    "the armored bulk": {
+      "description": "A large, heavily armored entity clad in ragged, oil-soaked clothing that smells of fresh sweat and old grease.",
+      "aliases": [
+        "the armored bulk"
+      ],
+      "status": "The armored bulk is now slumped against the basalt wall, its internal mechanism torn free and its movements stilled. A blinding surge of amber light has faded, leaving the chamber in a heavy, expectant silence, while the creature remains partially breached, its cold, mechanical interior exposed and a thick, dark oil coating the floor.",
+      "biography": "An unknown, heavily armored figure navigating the Ninefold Trial. Recently subdued and pinned in a pitch-black chamber by the Hakari twins, it was partially breached by a basalt wedge, revealing a cold, mechanical interior and a stalling heartbeat. After a final, violent struggle to tear free its internal mechanism, the entity remains slumped and seemingly broken, its presence now a silent, smoldering ruin in the darkness.",
+      "traits": [
+        "heavily armored",
+        "ragged clothing",
+        "large in bulk",
+        "smells of grease and sweat"
+      ],
+      "attributes": {
+        "Physical Resistance": {
+          "can_do": "Possesses massive physical presence capable of resisting multiple attackers and maintaining heavy, rhythmic breathing even while pinned.",
+          "tier": 0,
+          "source": "demonstrated"
+        }
+      },
+      "skills": {},
+      "values": {
+        "Survival Instinct": {
+          "maxim": "Endure until the moment is right to strike back.",
+          "drives": "Uses heavy armor and ragged clothing to mask identity and absorb impacts during combat.",
+          "in_tension_with": "Prudence",
+          "source": "inferred",
+          "coping": null
+        },
+        "Adaptability": {
+          "maxim": "The shadows belong to those who know how to use them.",
+          "drives": "Moves through the darkness and leaves cryptic markings to navigate the Trial's shifting architecture.",
+          "in_tension_with": "Direct Confrontation",
+          "source": "inferred",
+          "coping": null
+        }
+      },
+      "goals": {
+        "survive_interrogation": {
+          "want": "Remain unmoving and seemingly broken to evade further interrogation or conflict from the Hakari twins, while the mysterious signal from the corridor remains an unresolved threat.",
+          "hiding": null,
+          "blocked_by": "The physical restraint of Soren and Kira",
+          "horizon": "scene",
+          "source": "inferred"
+        }
+      },
+      "voice": "Muffled and strained breathing, punctuated by low, guttural sounds that suggest physical exhaustion or injury.",
+      "quirks": [
+        "Emits a heavy, rhythmic breathing pattern",
+        "Moves with a deliberate, heavy gait when not restrained"
+      ],
+      "fears": [
+        "Exposure of identity",
+        "The unseen threats of the Ninefold Trial"
+      ],
+      "preferences": {
+        "likes": [
+          "Darkness and shadows",
+          "Heavy armor for protection"
+        ],
+        "dislikes": [
+          "Direct confrontation",
+          "Being cornered"
+        ]
+      },
+      "importance": {
+        "score": 45,
+        "reason": "A significant immediate threat and source of mystery whose identity and purpose drive the current scene's tension.",
+        "faction": "neutral"
+      },
+      "group_status": {},
+      "relationships": {
+        "the_hakari_twins": [
+          {
+            "relation": "captive",
+            "status": "subdued",
+            "aliases": [
+              "interrogator"
+            ],
+            "events": [
+              "The Takedown in the Pitch-Black Chamber"
+            ],
+            "importance": {
+              "score": 40,
+              "reason": "Currently held by the twins, making their relationship one of captor and captive.",
+              "faction": "negative"
+            }
+          }
+        ]
+      },
+      "milestones": [],
+      "knows": {
+        "armor_seam_breached": "The armor has been split open by a basalt wedge, revealing a cold, mechanical interior and a stalling heartbeat. A gloved hand from a hooded figure has since snagged on a jagged iron spike during a subsequent skirmish.",
+        "internal_mechanism_revealed": "The interior of the armor contains a rigid, cold, and unyielding mechanism rather than a standard biological heart. This mechanism was discovered during an ambush and remains a point of suspicion regarding the creature's nature."
+      }
+    },
+    "the signaler": {
+      "description": "A mysterious, broad-shouldered figure clad in rags who uses a distinct three-note hum to communicate in the darkness of the Ninefold Trial.",
+      "aliases": [
+        "the signaler"
+      ],
+      "status": "Currently confronting the Hakari twins in a dark corridor; illuminated by a flickering amber glow, wearing rags and carrying heavy tools.",
+      "biography": "A mysterious entity within the Ninefold Trial that utilizes non-verbal auditory signals to communicate or coordinate amidst the absolute darkness. It appears to be operating in tandem with the mysterious presence and the armored entities, moving with purpose through the shadows.",
+      "traits": [
+        "mysterious",
+        "auditory communicator"
+      ],
+      "attributes": {
+        "auditory_signaling": {
+          "can_do": "Emits a distinct, three-note hum that carries through absolute darkness to convey meaning or warnings.",
+          "tier": 0,
+          "source": "demonstrated"
+        }
+      },
+      "skills": {},
+      "values": {
+        "coordinated_movement": {
+          "maxim": "Silence is safer, but signals are understood.",
+          "drives": "Uses subtle auditory cues like humming to communicate presence or intent without needing light.",
+          "in_tension_with": "stealth",
+          "source": "inferred",
+          "coping": null
+        },
+        "environmental_awareness": {
+          "maxim": "The dark is not empty.",
+          "drives": "Monitors the movement and sounds of others through the shared space to maintain spatial awareness.",
+          "in_tension_with": null,
+          "source": "inferred",
+          "coping": null
+        }
+      },
+      "goals": {
+        "maintain_contact": {
+          "want": "Maintain coordination with the presence in the dark and the armored entities through auditory signals while navigating the Ninefold Trial.",
+          "hiding": null,
+          "blocked_by": null,
+          "horizon": "arc",
+          "source": "demonstrated"
+        }
+      },
+      "voice": "Communicates primarily through distinct, three-note humming patterns.",
+      "quirks": [
+        "Uses auditory signals (humming) to communicate in total darkness",
+        "Moves with a heavy, purposeful stride"
+      ],
+      "fears": [
+        "Total isolation in the dark",
+        "Sudden, unannounced movement"
+      ],
+      "preferences": {
+        "likes": [
+          "Subtle communication",
+          "Acoustic feedback",
+          "Darkness"
+        ],
+        "dislikes": [
+          "Unnecessary noise",
+          "Reliance on visible light"
+        ]
+      },
+      "importance": {
+        "score": 30,
+        "reason": "A transient, mysterious presence that uses non-verbal communication to interact with the protagonists, serving as a brief narrative hook in the darkness.",
+        "faction": "neutral"
+      },
+      "group_status": {},
+      "relationships": {
+        "the_hakari_twins": [
+          {
+            "relation": "mysterious contact",
+            "status": "active",
+            "aliases": [
+              "the signaler"
+            ],
+            "events": [
+              "The three-note hum in the corridor"
+            ],
+            "importance": {
+              "score": 25,
+              "reason": "A fleeting, mysterious interaction that leaves the twins wary of the darkness.",
+              "faction": "neutral"
+            }
+          }
+        ]
+      },
+      "milestones": [],
+      "knows": {
+        "the_hakari_twins_are_present": "knows"
+      }
+    },
+    "the shadow": {
+      "description": "",
+      "aliases": [],
+      "status": "Standing in a pool of sickly amber light at the edge of a corridor bend, a broad, gloved silhouette is visible in the gloom after a brief struggle.",
+      "biography": "A mysterious, broad-shouldered figure observed navigating the shifting architecture of the Ninefold Trial, carrying heavy tools and moving with deliberate purpose through the shadows. Encountered by the Hakari twins during a chaotic skirmish involving a hooded figure and an armored entity.",
+      "traits": [
+        "Mysterious",
+        "Purposeful",
+        "Stealthy"
+      ],
+      "attributes": {},
+      "skills": {},
+      "values": {
+        "Stealth": {
+          "maxim": "To survive the dark, one must become the dark.",
+          "drives": "Moves through hostile environments without being detected by primary threats.",
+          "in_tension_with": "Efficiency",
+          "source": "inferred",
+          "coping": null
+        },
+        "Purpose": {
+          "maxim": "Every movement must serve the goal.",
+          "drives": "Maintains focus and direction even in chaotic or unknown environments.",
+          "in_tension_with": null,
+          "source": "inferred",
+          "coping": null
+        }
+      },
+      "goals": {
+        "navigate_trial": {
+          "want": "Confront or evade the mysterious presence while navigating the shifting architecture of the Ninefold Trial.",
+          "hiding": null,
+          "blocked_by": null,
+          "horizon": "arc",
+          "source": "demonstrated"
+        }
+      },
+      "voice": "Speaks in hushed tones or communicates via distinct signals like humming.",
+      "quirks": [
+        "Communicates via three-note hums",
+        "Moves with distinct, heavy purpose"
+      ],
+      "fears": [],
+      "preferences": {
+        "likes": [
+          "Darkness",
+          "Secrecy"
+        ],
+        "dislikes": [
+          "Being seen",
+          "Unnecessary noise"
+        ]
+      },
+      "importance": {
+        "score": 35,
+        "reason": "A recurring mysterious presence that creates tension and moves the plot forward through environmental interaction.",
+        "faction": "neutral"
+      },
+      "group_status": {
+        "Ninefold Trial": {
+          "position": [
+            "Unknown Participant"
+          ],
+          "aliases": [],
+          "events": [
+            "Signaled in the darkness of the corridor"
+          ],
+          "importance": {
+            "score": 20,
+            "reason": "An independent actor whose presence is noted by the main characters.",
+            "faction": "neutral"
+          }
+        }
+      },
+      "relationships": {
+        "the_hakari_twins": [
+          {
+            "relation": "unknown",
+            "status": "active",
+            "aliases": [],
+            "events": [
+              "Signaled in the darkness to avoid detection"
+            ],
+            "importance": {
+              "score": 25,
+              "reason": "Maintains a distance from the twins while remaining aware of their presence.",
+              "faction": "neutral"
+            }
+          }
+        ]
+      },
+      "milestones": [
+        {
+          "title": "Signaled in the Dark",
+          "scenes": [
+            1
+          ],
+          "importance": {
+            "score": 20,
+            "reason": "A notable action that established their communication method.",
+            "faction": "neutral"
+          }
+        }
+      ],
+      "knows": {}
+    },
+    "the silhouette": {
+      "description": "A broad-shouldered, imposing silhouette clad in rags, illuminated by a flickering, sickly amber glow that reveals a heavy, tool-laden frame.",
+      "aliases": [
+        "the signaler"
+      ],
+      "status": "Pinned against the basalt wall by the Hakari twins, their weight pressing into its rag-clad shoulder as a struggle for dominance unfolds in the amber light.",
+      "biography": "An unknown figure moving through the Ninefold Trial, utilizing a distinct three-note hum to signal presence in the darkness and carrying heavy equipment suitable for carving or excavation.",
+      "traits": [
+        "broad-shouldered",
+        "rag-clad",
+        "mysterious",
+        "silent"
+      ],
+      "attributes": {
+        "Physical Presence": {
+          "can_do": "Maintains a broad, intimidating frame that occupies significant space in the periphery of the twins' vision.",
+          "tier": 0,
+          "source": "demonstrated"
+        }
+      },
+      "skills": {
+        "Three-Note Signaling": {
+          "can_do": "Emits a distinct, resonant three-note hum that carries through the darkness to signal presence or intent.",
+          "tier": 0,
+          "limits": null,
+          "acquired_via": "inferred",
+          "learned_scene": "The Ninefold Trial",
+          "evidence": "The Signal in the Darkness",
+          "visibility": "public",
+          "source": "demonstrated"
+        }
+      },
+      "values": {
+        "Methodical Presence": {
+          "maxim": "The darkness is a tool, not a shroud.",
+          "drives": "Uses sound and light sparingly to control the perception of their presence without fully revealing themselves.",
+          "in_tension_with": null,
+          "source": "inferred",
+          "coping": null
+        },
+        "Pragmatism": {
+          "maxim": "Every movement must serve a purpose.",
+          "drives": "Moves with deliberate intention and carries specific tools for the environment, avoiding unnecessary exertion.",
+          "in_tension_with": "Curiosity",
+          "source": "inferred",
+          "coping": null
+        }
+      },
+      "goals": {
+        "monitor_the_twins": {
+          "want": "Observe the Hakari twins' progress through the Trial without direct engagement.",
+          "hiding": null,
+          "blocked_by": null,
+          "horizon": "arc",
+          "source": "inferred"
+        }
+      },
+      "voice": "Communicates primarily through non-verbal signals like humming, though any spoken words would likely be sparse and deliberate.",
+      "quirks": [
+        "Uses a three-note hum to communicate",
+        "Stands perfectly still when illuminated"
+      ],
+      "fears": [
+        "Unnecessary conflict",
+        "Loss of concealment"
+      ],
+      "preferences": {
+        "likes": [
+          "shadows",
+          "controlled environments",
+          "heavy tools"
+        ],
+        "dislikes": [
+          "unnecessary noise",
+          "being cornered",
+          "direct confrontation"
+        ]
+      },
+      "importance": {
+        "score": 35,
+        "reason": "A recurring mysterious presence that signals the twins' progress and maintains a tense, observational role in the Ninefold Trial.",
+        "faction": "neutral"
+      },
+      "group_status": {},
+      "relationships": {
+        "the_hakari_twins": [
+          {
+            "relation": "observer",
+            "status": "active",
+            "aliases": [
+              "the watcher"
+            ],
+            "events": [
+              "The Signal in the Darkness"
+            ],
+            "importance": {
+              "score": 20,
+              "reason": "Maintains a non-hostile but unsettling presence that the twins must account for.",
+              "faction": "neutral"
+            }
+          }
+        ]
+      },
+      "milestones": [],
+      "knows": {
+        "the_hakari_twins_are_unlit": "knows"
+      }
+    },
+    "the armored husk": {
+      "description": "A heavily armored, rag-clad entity that proved to be a mechanical construct, now slumped and deactivated in the pitch-black chamber of the Ninefold Trial.",
+      "aliases": [
+        "the armored bulk"
+      ],
+      "status": "Slumped against the basalt wall, the mechanical husk lies deactivated amidst smoldering debris after its core was forcibly removed.",
+      "biography": "An armored entity encountered by the Hakari twins in the Ninefold Trial. It possessed an alien, mechanical heartbeat and an internal pressure mechanism, functioning as a guardian or trap within the shifting corridors of the Trial before being breached and disabled.",
+      "traits": [
+        "armored",
+        "ragged",
+        "mechanical",
+        "deactivated",
+        "non-human"
+      ],
+      "attributes": {
+        "mechanical_nature": {
+          "can_do": "Operates via internal gears and pressure-sensitive latches rather than biological systems.",
+          "tier": 0,
+          "source": "demonstrated"
+        },
+        "physical_bulk": {
+          "can_do": "Possesses a substantial, resistant mass capable of absorbing heavy impacts and pinning targets.",
+          "tier": 0,
+          "source": "demonstrated"
+        }
+      },
+      "skills": {
+        "internal_pressure_response": {
+          "can_do": "Emits a high-pitched hiss of steam when the armor's seams are forced open.",
+          "tier": 0,
+          "limits": "Requires physical breach of the armor plates.",
+          "acquired_via": "innate",
+          "learned_scene": "Breach of the Armored Seam",
+          "evidence": "Breach of the Armored Seam",
+          "visibility": "public",
+          "source": "demonstrated"
+        }
+      },
+      "values": {
+        "automated_defense": {
+          "maxim": "Guard the threshold through mechanical persistence.",
+          "drives": "Resists intrusion through heavy bulk and specialized locking mechanisms.",
+          "in_tension_with": null,
+          "source": "inferred",
+          "coping": null
+        }
+      },
+      "goals": {
+        "guard_the_chamber": {
+          "want": "Protect the internal mechanism and the path beyond from unlit intruders.",
+          "hiding": null,
+          "blocked_by": "The breach of its primary armor plating and the disabling of its core.",
+          "horizon": "arc",
+          "source": "inferred"
+        }
+      },
+      "voice": "Silent, emitting only mechanical hisses, grinding gears, or rhythmic, alien heartbeats.",
+      "quirks": [
+        "Emits a pungent scent of burnt wiring when breached",
+        "Features a rigid, unyielding internal latch",
+        "Maintains a rhythmic, mechanical heartbeat"
+      ],
+      "fears": [
+        "Structural breach",
+        "Depletion of internal energy"
+      ],
+      "preferences": {
+        "likes": [
+          "Sealed environments",
+          "Mechanical integrity"
+        ],
+        "dislikes": [
+          "Physical force",
+          "Unsanctioned entry"
+        ]
+      },
+      "importance": {
+        "score": 40,
+        "reason": "A significant obstacle in the Ninefold Trial that served as a catalyst for the twins' coordination and revealed the artificial nature of the Trial's threats.",
+        "faction": "neutral"
+      },
+      "group_status": {},
+      "relationships": {
+        "the_hakari_twins": [
+          {
+            "relation": "adversary",
+            "status": "defeated",
+            "aliases": [
+              "the armored bulk"
+            ],
+            "events": [
+              "Breach of the Armored Seam",
+              "The Interrogation in Absolute Darkness"
+            ],
+            "importance": {
+              "score": 60,
+              "reason": "The twins fought the entity to a standstill, marking a major victory in the Ninefold Trial.",
+              "faction": "neutral"
+            }
+          }
+        ]
+      },
+      "milestones": [
+        {
+          "title": "Breach of the Armored Seam",
+          "scenes": [
+            1
+          ],
+          "importance": {
+            "score": 45,
+            "reason": "The event where the entity's mechanical nature was revealed to the protagonists.",
+            "faction": "neutral"
+          }
+        }
+      ],
+      "knows": {
+        "mechanical_latch_is_rigid_and_unyielding": "confirmed"
+      }
+    }
+  }
+}

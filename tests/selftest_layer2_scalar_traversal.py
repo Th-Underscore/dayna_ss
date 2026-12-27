@@ -11,9 +11,10 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT.parent.parent))
+for p in (ROOT.parent.parent, ROOT.parent):
+    sys.path.insert(0, str(p))
 
-from extensions.dayna_ss.agents.data_summarizer.core import DataSummarizer  # noqa: E402
+from dayna_ss.agents.data_summarizer.core import DataSummarizer  # noqa: E402
 
 failures = []
 

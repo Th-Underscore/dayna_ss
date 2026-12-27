@@ -1,0 +1,35 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install ruff
+      - run: ruff check .
+
+  selftests:
+    runs-on: ubuntu-latest
+    steps:
+      # the selftests import the package as `dayna_ss` with the checkout's parent dir on
+      # sys.path, so the repo has to sit in a directory named dayna_ss
+      - uses: actions/checkout@v4
+        with:
+          path: dayna_ss
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r dayna_ss/requirements-selftests.txt
+      - run: bash dayna_ss/scripts/run_selftests.sh
+      - name: The generated noschema must match the sceneagg schema
+        run: |
+          python3 dayna_ss/scripts/gen_noschema.py
+          git -C dayna_ss diff --exit-code user_data/example/schemas/

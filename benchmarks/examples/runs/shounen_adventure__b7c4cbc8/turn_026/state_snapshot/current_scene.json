@@ -1,0 +1,121 @@
+{
+  "what": "The twins advance through a dark, fog-choked tunnel following the silhouette's trail",
+  "start": {
+    "who": {
+      "characters": [
+        {
+          "name": "Kira Hakari",
+          "location": "A narrow, debris-strewn passage within the Basalt Maze"
+        },
+        {
+          "name": "Soren Hakari",
+          "location": "A narrow, debris-strewn passage within the Basalt Maze"
+        }
+      ],
+      "groups": [
+        {
+          "name": "glowing applicants",
+          "location": "Ashen Gate"
+        }
+      ],
+      "elements": [
+        {
+          "name": "Ashen Gate",
+          "location": "The Cinder Reach"
+        },
+        {
+          "name": "chalk slate",
+          "location": "Ashen Gate"
+        }
+      ]
+    },
+    "when": {
+      "date": "N/A",
+      "time": "Early morning",
+      "specific_time": "06:32",
+      "_message_node": "54_1_1"
+    },
+    "where": "A narrow, debris-strewn passage within the Basalt Maze, choked with sulfurous fog.",
+    "why": [
+      {
+        "name": "Escape and Pursuit",
+        "details": "The twins are attempting to escape a collapsing corridor while continuing their pursuit of the mysterious entity and its trail of sludge."
+      }
+    ]
+  },
+  "now": {
+    "who": {
+      "characters": [
+        {
+          "name": "Kira Hakari",
+          "location": "A narrow, debris-strewn passage within the Basalt Maze"
+        },
+        {
+          "name": "Soren Hakari",
+          "location": "A narrow, debris-strewn passage within the Basalt Maze"
+        }
+      ],
+      "groups": [
+        {
+          "name": "glowing applicants",
+          "location": "Ashen Gate"
+        }
+      ],
+      "elements": [
+        {
+          "name": "Ashen Gate",
+          "location": "The Cinder Reach"
+        },
+        {
+          "name": "chalk slate",
+          "location": "Ashen Gate"
+        }
+      ]
+    },
+    "when": {
+      "date": "N/A",
+      "time": "Early morning",
+      "specific_time": "06:32",
+      "_message_node": "54_1_1"
+    },
+    "where": "A narrow, debris-strewn passage within the Basalt Maze, choked with sulfurous fog.",
+    "why": [
+      {
+        "name": "Escape and Pursuit",
+        "details": "The twins are attempting to escape a collapsing corridor while continuing their pursuit of the mysterious entity and its trail of sludge."
+      }
+    ]
+  },
+  "_scene_start_message": 54,
+  "_scene_number": 11,
+  "current_scene": {
+    "start": {
+      "when": {
+        "date": "N/A",
+        "time": "Early morning",
+        "specific_time": "06:40",
+        "_message_node": "56_1_1"
+      },
+      "who": {
+        "characters": []
+      },
+      "where": "A dark, fog-choked archway within the Basalt Maze, where the air is thick with the smell of sulfur and rotten fruit.",
+      "why": []
+    },
+    "now": {
+      "who": {
+        "characters": []
+      },
+      "when": {
+        "date": "N/A",
+        "time": "Early morning",
+        "specific_time": "06:40"
+      },
+      "where": "A dark, fog-choked archway within the Basalt Maze, where the air is thick with the smell of sulfur and rotten fruit.",
+      "why": []
+    },
+    "what": "The twins investigate a fresh trail of sludge and a clawed mark in a dark, fog-choked archway"
+  },
+  "_chapter_number": 2,
+  "_chapter_start_scene": 7
+}

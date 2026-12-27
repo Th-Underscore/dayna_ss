@@ -33,8 +33,8 @@ from collections import Counter
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-REPO = HERE.parents[2]  # .../textgen — parent of `extensions`
-sys.path.insert(0, str(REPO))
+EXTENSION_DIR = HERE.parent
+sys.path.insert(0, str(EXTENSION_DIR.parent))
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
@@ -131,7 +131,7 @@ def spearman(pairs: list[tuple[float, float]]) -> float:
 def _resolve_history_path() -> Path:
     """Resolve turn TURN's actual history dir via result.json -> history_path."""
     result = json.loads((RUN / f"turn_{TURN}" / "result.json").read_text())
-    from extensions.dayna_ss.utils.history_delta import materialize
+    from dayna_ss.utils.history_delta import materialize
 
     hp = Path(result["history_path"])
     materialize(hp)
@@ -147,13 +147,13 @@ def _run_real_graph_aggregation(history_path: Path) -> dict[str, dict[str, float
     run _unified_entity_aggregation over the real loaded EntityGraph, prune at
     final_threshold. Returns {etype: {name: relevance}} for character/group/event.
     """
-    from extensions.dayna_ss.rag.structured_rag.entity_graph import EntityGraph
-    from extensions.dayna_ss.rag.structured_rag.decay_config import DecayConfig
+    from dayna_ss.rag.structured_rag.entity_graph import EntityGraph
+    from dayna_ss.rag.structured_rag.decay_config import DecayConfig
     # Pull the aggregation as an unbound function so we can drive it with a
     # real EntityGraph without spinning up the whole retriever (which needs the
     # embedding model / LLM). It only touches self.entity_graph and
     # self.schema_classes.
-    from extensions.dayna_ss.rag.structured_rag import context_retriever as cr
+    from dayna_ss.rag.structured_rag import context_retriever as cr
 
     snap = RUN / f"turn_{TURN}" / "state_snapshot"
     cs = json.loads((snap / "current_scene.json").read_text())

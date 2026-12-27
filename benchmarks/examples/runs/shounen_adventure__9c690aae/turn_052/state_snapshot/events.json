@@ -1,0 +1,2247 @@
+{
+  "offscreen": {
+    "The fight through the Ashen Gate": {
+      "formal_name": "The Ashen Gate Entry Skirmish",
+      "aliases": [
+        "The fight through the Ashen Gate"
+      ],
+      "start": {
+        "date": "Sixteen years ago",
+        "time": "Sunrise",
+        "specific_time": "06:30",
+        "_message_node": "66_1_1"
+      },
+      "end": {
+        "date": "Sixteen years ago",
+        "time": "Sunrise",
+        "specific_time": "06:35",
+        "_message_node": "66_1_1"
+      },
+      "summary": "The Hakari twins, unlit and defiant, fought their way through the initial gate check at Halcyon Forge Academy. They navigated a tense confrontation with security and a brief, chaotic scuffle to maintain their position as applicants despite the lack of active Embers.",
+      "catalyst": "The twins' refusal to submit to the standard screening process and their insistence on participating in the Ninefold Trial despite being unlit.",
+      "outcome": "The twins successfully bypassed the gate security and entered the Trial grounds, establishing their reputation for stubborn persistence.",
+      "participants": {
+        "Soren Hakari": {
+          "importance": {
+            "score": 80,
+            "reason": "Central protagonist who drove the physical confrontation.",
+            "faction": "positive"
+          }
+        },
+        "Kira Hakari": {
+          "importance": {
+            "score": 80,
+            "reason": "Central protagonist who managed the strategic verbal maneuvering.",
+            "faction": "positive"
+          }
+        },
+        "The Examiner": {
+          "importance": {
+            "score": 40,
+            "reason": "Secondary participant facilitating the gate check.",
+            "faction": "neutral"
+          }
+        }
+      },
+      "importance": {
+        "score": 65,
+        "reason": "A defining foundational event that established the twins' entry into the story's main conflict.",
+        "faction": "positive"
+      },
+      "learned": {
+        "unlit_status_is_stigma": "reinforced",
+        "twin_synergy_works": "established",
+        "examiner_lowe_is_strict": "established"
+      },
+      "title": "The Ashen Gate Entry Skirmish"
+    }
+  },
+  "scenes": {
+    "The Ashen Gate Entry": {
+      "title": "The Ashen Gate Entry",
+      "formal_name": "N/A",
+      "aliases": [],
+      "start": {
+        "_message_node": "2_1_1",
+        "date": "N/A",
+        "specific_time": "N/A",
+        "time": "Dawn"
+      },
+      "end": {
+        "_message_node": "4_1_1",
+        "date": "N/A",
+        "specific_time": "N/A",
+        "time": "Dawn"
+      },
+      "summary": "Amidst a crowd of glowing applicants at the Ashen Gate, the Hakari twins\u2014Soren and Kira\u2014maneuver through the throng to face Examiner Hesper Lowe. The scene captures the twins' shared physical experience of the crowd's jostling and the cold weight of their unlit ember-stones, culminating in Kira's defiant advance as the gate groans open.",
+      "catalyst": "The twins are attempting to enter Halcyon Forge Academy as part of the application process.",
+      "outcome": "The twins advance through the Ashen Gate to face the Examiner.",
+      "participants": {
+        "Examiner Hesper Lowe": {
+          "importance": {
+            "score": 50,
+            "reason": "The Examiner is the immediate gatekeeper for the twins' entry into the academy.",
+            "faction": "neutral"
+          }
+        },
+        "Kira Hakari": {
+          "importance": {
+            "score": 50,
+            "reason": "One of the two main protagonists navigating the scene.",
+            "faction": "positive"
+          }
+        },
+        "Soren Hakari": {
+          "importance": {
+            "score": 50,
+            "reason": "The other main protagonist, whose perspective is intrinsically linked to Kira's.",
+            "faction": "positive"
+          }
+        }
+      },
+      "importance": {
+        "score": 50,
+        "reason": "Establishes the twins' initial entry and confrontation with the academy's gatekeeping process.",
+        "faction": "positive"
+      },
+      "learned": {}
+    },
+    "The Threshold of the Ninefold Trial": {
+      "title": "The Threshold of the Ninefold Trial",
+      "formal_name": "N/A",
+      "aliases": [],
+      "start": {
+        "_message_node": "5_1_1",
+        "date": "N/A",
+        "specific_time": "N/A",
+        "time": "Sunrise"
+      },
+      "end": {
+        "_message_node": "8_1_1",
+        "date": "N/A",
+        "specific_time": "N/A",
+        "time": "Sunrise"
+      },
+      "summary": "The Hakari twins, Soren and Kira, advance past the Ashen Gate's threshold into the oppressive darkness of the Ninefold Trial. Despite their unlit status and the cold, unyielding weight of their mother's ember-stone, they move in unison\u2014Kira gripping Soren's sleeve and Soren bracing against the gloom\u2014confronting a heavy, metallic atmosphere and a low, hungry vibration from a furnace beyond the obsidian gate.",
+      "catalyst": "The twins move past the gate to begin their entrance exam and face the darkness within.",
+      "outcome": "The twins have successfully crossed the threshold and are now positioned within the initial darkness of the Ninefold Trial, united by their shared physical connection and resolve.",
+      "participants": {
+        "Kira Hakari": {
+          "importance": {
+            "faction": "positive",
+            "reason": "Protagonist and primary observer of the twins' entry into the trial.",
+            "score": 80
+          }
+        },
+        "Soren Hakari": {
+          "importance": {
+            "faction": "positive",
+            "reason": "Protagonist and physical anchor for Kira during the trial entry.",
+            "score": 80
+          }
+        }
+      },
+      "importance": {
+        "score": 50,
+        "reason": "Establishes the beginning of the twins' active participation in the Ninefold Trial and their physical/emotional unity in the face of unknown danger.",
+        "faction": "positive"
+      },
+      "learned": {}
+    },
+    "The Shifting Basalt Corridor": {
+      "title": "The Shifting Basalt Corridor",
+      "formal_name": "N/A",
+      "aliases": [],
+      "start": {
+        "date": "N/A",
+        "time": "Sunrise",
+        "specific_time": "06:07",
+        "_message_node": "9_1_1"
+      },
+      "end": {
+        "date": "N/A",
+        "time": "Sunrise",
+        "specific_time": "06:07",
+        "_message_node": "14_1_1"
+      },
+      "summary": "The Hakari twins navigate a shifting basalt corridor within the Ninefold Trial's entrance. Amidst the oppressive gloom and a heavy, marrow-rattling thrum from the furnace, they coordinate their movements to bypass the grinding stone mechanism. Using the obsidian pillars for cover and a pumice shard as a guide, they attempt to slide through the shifting architecture without being crushed, while the twins maintain their shared physical connection to anchor each other against the darkness.",
+      "catalyst": "Navigating the shifting architecture to reach the trial's depths and prove their worth.",
+      "outcome": "The twins successfully maneuver through the shifting basalt without being crushed, emerging from the immediate mechanism's path while maintaining their tactical cohesion.",
+      "participants": {
+        "Kira Hakari": {
+          "importance": {
+            "score": 50,
+            "reason": "Primary POV and strategist navigating the immediate physical threat of the mechanism.",
+            "faction": "positive"
+          }
+        },
+        "Soren Hakari": {
+          "importance": {
+            "score": 50,
+            "reason": "Co-protagonist providing the physical anchor and brute force to complement Kira's strategy.",
+            "faction": "positive"
+          }
+        }
+      },
+      "importance": {
+        "score": 50,
+        "reason": "A critical environmental obstacle within the Ninefold Trial that tests the twins' coordination and survival instincts.",
+        "faction": "positive"
+      },
+      "learned": {
+        "heavy_vibration_inside_the_archway": "reinforced"
+      }
+    },
+    "The Path of Fresh Markings": {
+      "title": "The Path of Fresh Markings",
+      "formal_name": "N/A",
+      "aliases": [],
+      "start": {
+        "date": "N/A",
+        "time": "Sunrise",
+        "specific_time": "06:12",
+        "_message_node": "15_1_1"
+      },
+      "end": {
+        "date": "N/A",
+        "time": "Sunrise",
+        "specific_time": "06:12",
+        "_message_node": "20_1_1"
+      },
+      "summary": "The Hakari twins maneuver through the grinding basalt corridor and descend a dark, sloping path within the Ninefold Trial. Despite the heavy, metallic atmosphere and the pervasive, rhythmic vibration from the furnace, Kira discovers fresh, precise grooves carved into the stone floor, leading toward a faint amber glow in the darkness below. They decide to follow this mysterious trail to avoid mechanical traps and uncover who left the markings.",
+      "catalyst": "The twins decide to follow fresh markings on the ground to avoid the trial's traps and find who left them.",
+      "outcome": "The twins begin descending the sloping path, following the mysterious markings toward a potential threat or ally.",
+      "participants": {
+        "Kira Hakari": {
+          "importance": {
+            "score": 50,
+            "reason": "Central character navigating the trial and discovering the key environmental clue.",
+            "faction": "positive"
+          }
+        },
+        "Soren Hakari": {
+          "importance": {
+            "score": 50,
+            "reason": "Central character providing physical support and tactical feedback during the descent.",
+            "faction": "positive"
+          }
+        }
+      },
+      "importance": {
+        "score": 50,
+        "reason": "Establishes a new direction for the twins and introduces a new environmental mystery within the Trial.",
+        "faction": "positive"
+      },
+      "learned": {
+        "fresh_markings_on_the_ground": "established"
+      }
+    },
+    "Confrontation at the Amber Glow": {
+      "formal_name": "N/A",
+      "aliases": [],
+      "start": {
+        "date": "N/A",
+        "time": "Sunrise",
+        "specific_time": "06:18",
+        "_message_node": "21_1_1"
+      },
+      "end": {
+        "date": "N/A",
+        "time": "Sunrise",
+        "specific_time": "06:18",
+        "_message_node": "26_1_1"
+      },
+      "summary": "The Hakari twins confront a hooded, rag-clad figure illuminated by a halo of amber light at the edge of the fresh carvings. They demand the stranger show their hands while noting heavy tools at the figure's belt and the sudden tension in the air, positioning themselves defensively to question the recent markings and the purpose of the descent.",
+      "catalyst": "The twins confront a hooded figure who may have left the recent markings in the Trial.",
+      "outcome": "A tense standoff is established between the Hakari twins and the hooded figure, with weapons readied and questions posed regarding the fresh gouges and the figure's intent.",
+      "participants": {
+        "Kira Hakari": {
+          "importance": {
+            "score": 50,
+            "reason": "Primary combatant and decision-maker in the confrontation.",
+            "faction": "positive"
+          }
+        },
+        "Soren Hakari": {
+          "importance": {
+            "score": 50,
+            "reason": "Primary combatant providing defensive flank and support.",
+            "faction": "positive"
+          }
+        }
+      },
+      "importance": {
+        "score": 50,
+        "reason": "Key encounter with a potential mystery figure that drives the current plot thread of the Ninefold Trial.",
+        "faction": "positive"
+      },
+      "learned": {
+        "the_fresh_gouges_are_deliberate_and_recent": "reinforced",
+        "the_hooded_figure_carries_heavy_tools": "established",
+        "the_environment_is_lit_by_unnatural_amber_light": "established"
+      },
+      "title": "Confrontation at the Amber Glow"
+    },
+    "The Skirmish in the Shifting Shadows": {
+      "title": "The Skirmish in the Shifting Shadows",
+      "formal_name": "N/A",
+      "aliases": [],
+      "start": {
+        "date": "N/A",
+        "time": "Sunrise",
+        "specific_time": "06:19",
+        "_message_node": "27_1_1"
+      },
+      "end": {
+        "date": "N/A",
+        "time": "Sunrise",
+        "specific_time": "06:19",
+        "_message_node": "32_1_1"
+      },
+      "summary": "The Hakari twins tackle and disarm a hooded figure in a chaotic scuffle on the sloping path of the Ninefold Trial. Kira drives a heavy metal tool from a leather strap while Soren executes a low tackle into the stranger's legs, forcing the figure to the ground amidst a cloud of ash and sulfurous grit.",
+      "catalyst": "Kira and Soren engage in a physical struggle to neutralize the mysterious hooded figure and secure their tools.",
+      "outcome": "The hooded figure is pinned to the ground, disarmed of a specific tool, and held at bay by the twins' coordinated assault.",
+      "participants": {
+        "Kira Hakari": {
+          "importance": {
+            "score": 80,
+            "reason": "Directly engaged in the physical combat and strategic execution of the takedown.",
+            "faction": "positive"
+          }
+        },
+        "Soren Hakari": {
+          "importance": {
+            "score": 80,
+            "reason": "",
+            "faction": "positive"
+          }
+        }
+      },
+      "importance": {
+        "score": 50,
+        "reason": "A high-stakes combat encounter that resolves the immediate threat and shifts the dynamic of the encounter.",
+        "faction": "positive"
+      },
+      "learned": {}
+    },
+    "Shadows in the Corridor": {
+      "title": "Shadows in the Corridor",
+      "formal_name": "N/A",
+      "aliases": [],
+      "start": {
+        "_message_node": "33_1_1",
+        "date": "N/A",
+        "specific_time": "06:27",
+        "time": "Sunrise"
+      },
+      "end": {
+        "_message_node": "38_1_1",
+        "date": "N/A",
+        "specific_time": "06:27",
+        "time": "Sunrise"
+      },
+      "summary": "The Hakari twins attempt to secure the stolen satchel containing iron spikes and dark oil while pinning a hooded figure on the shale-covered slope. A sharp, scraping sound from the dark corridor beyond the amber glow prompts the twins to prepare for an immediate tactical withdrawal, wary of the unknown presence lurking in the shadows.",
+      "catalyst": "The twins intend to secure the stolen satchel and move past the unknown presence in the corridor to avoid a confrontation.",
+      "outcome": "The twins successfully seize the satchel and prepare to move as a unit, remaining on high alert for the mysterious figure in the darkness.",
+      "participants": {
+        "Kira Hakari": {
+          "importance": {
+            "score": 50,
+            "reason": "Central protagonist and tactical decision-maker during the encounter.",
+            "faction": "positive"
+          }
+        },
+        "Soren Hakari": {
+          "importance": {
+            "score": 50,
+            "reason": "Central protagonist providing physical restraint and flank security.",
+            "faction": "positive"
+          }
+        }
+      },
+      "importance": {
+        "score": 40,
+        "reason": "Establishes immediate tension and the presence of a new threat during the Trial.",
+        "faction": "positive"
+      },
+      "learned": {
+        "the_hooded_figure_has_heavy_tools": "reinforced",
+        "someone_was_here_recently": "reinforced"
+      }
+    },
+    "The Spike-Keyed Door": {
+      "formal_name": "N/A",
+      "aliases": [],
+      "start": {
+        "date": "N/A",
+        "time": "Sunrise",
+        "specific_time": "06:33",
+        "_message_node": "39_1_1"
+      },
+      "end": {
+        "date": "N/A",
+        "time": "Sunrise",
+        "specific_time": "06:33",
+        "_message_node": "44_1_1"
+      },
+      "summary": "Following a chaotic skirmish with a hooded figure on the sloping basalt path, the Hakari twins discover fresh, jagged gouges in the stone that lead directly to an iron-bound door. The markings suggest someone entered the door in haste, leaving behind a sharp, chemical scent of fresh basalt and an unusual, spike-shaped keyhole. As the twins stand tense at the threshold, the heavy, rhythmic roar of the furnace provides a backdrop to their discovery of this mysterious entrance.",
+      "catalyst": "",
+      "outcome": "The twins discover a mysterious, spike-keyed door at the end of the path while evading the shadows.",
+      "participants": {
+        "Kira Hakari": {
+          "importance": {
+            "score": 50,
+            "reason": "The twins' tactical discovery of the door and its mechanism is central to their immediate survival and progression.",
+            "faction": "positive"
+          }
+        },
+        "Soren Hakari": {
+          "importance": {
+            "score": 50,
+            "reason": "",
+            "faction": "positive"
+          }
+        }
+      },
+      "importance": {
+        "score": 50,
+        "reason": "The discovery of a new location and potential way forward is a key narrative beat in the twins' survival.",
+        "faction": "positive"
+      },
+      "learned": {
+        "fresh_gouges_in_the_stone": "reinforced",
+        "the_door_has_a_spike_keyhole": "established"
+      },
+      "title": "The Spike-Keyed Door"
+    },
+    "Breach of the Iron-Bound Door": {
+      "title": "Breach of the Iron-Bound Door",
+      "formal_name": "N/A",
+      "aliases": [],
+      "start": {
+        "date": "N/A",
+        "time": "Sunrise",
+        "specific_time": "06:33",
+        "_message_node": "45_1_1"
+      },
+      "end": {
+        "date": "N/A",
+        "time": "Sunrise",
+        "specific_time": "06:33",
+        "_message_node": "46_1_1"
+      },
+      "summary": "The Hakari twins, fleeing the shadows of the corridor, use a notched iron spike stolen from a hooded figure to force open a heavy, iron-bound door set flush with the basalt. After a grinding, metallic screech from the mechanism, they heave the door open to reveal a new chamber, having successfully bypassed the specialized lock while evading whatever was lurking in the darkness behind them.",
+      "catalyst": "The twins use the notched iron spike to unlock the heavy door and enter the unknown chamber beyond to escape the shadows.",
+      "outcome": "The Hakari twins successfully breach the mysterious door, uncovering a new space within the Ninefold Trial while evading immediate pursuit.",
+      "participants": {
+        "Kira Hakari": {
+          "importance": {
+            "score": 50,
+            "reason": "Central character who executed the lock manipulation and led the tactical breach.",
+            "faction": "positive"
+          }
+        },
+        "Soren Hakari": {
+          "importance": {
+            "score": 50,
+            "reason": "Central character who provided the physical force to break the door and cover the retreat.",
+            "faction": "positive"
+          }
+        }
+      },
+      "importance": {
+        "score": 50,
+        "reason": "A key transitional moment where the protagonists advance into a new area of the Trial, resolving the immediate threat of the corridor shadows.",
+        "faction": "positive"
+      },
+      "learned": {
+        "lock_built_for_iron_spikes": "confirmed",
+        "fresh_markings_lead_to_door": "confirmed"
+      }
+    },
+    "Breach of the Pitch-Black Chamber": {
+      "title": "Breach of the Pitch-Black Chamber",
+      "formal_name": "N/A",
+      "aliases": [],
+      "start": {
+        "date": "N/A",
+        "time": "Sunrise",
+        "specific_time": "06:33",
+        "_message_node": "47_1_1"
+      },
+      "end": {
+        "date": "N/A",
+        "time": "Sunrise",
+        "specific_time": "06:33",
+        "_message_node": "48_1_1"
+      },
+      "summary": "The Hakari twins force open a heavy, iron-bound door to escape the shadows of a corridor, stumbling into a pitch-black chamber. The air is thick with the acrid sting of fresh basalt dust, and the absolute darkness swallows the fading amber light. As they attempt to orient themselves amidst the uneven, shifting shale, a mysterious, rhythmic scraping sound emerges from the deep gloom in front of them, suggesting they are not alone in the dark.",
+      "catalyst": "The twins have forced open the iron-bound door to escape the shadows of the corridor, stumbling into an unknown, lightless space.",
+      "outcome": "The twins have breached the new chamber but remain trapped in total darkness, confronted by an unknown scraping sound and the need to maintain their guard.",
+      "participants": {
+        "Kira Hakari": {
+          "importance": {
+            "score": 50,
+            "reason": "Central protagonist navigating the immediate threat and environmental hazards.",
+            "faction": "positive"
+          }
+        },
+        "Soren Hakari": {
+          "importance": {
+            "score": 50,
+            "reason": "Central protagonist providing physical support and shared perception in the crisis.",
+            "faction": "positive"
+          }
+        }
+      },
+      "importance": {
+        "score": 40,
+        "reason": "A transitional scene introducing immediate environmental tension and a new mystery within the Trial.",
+        "faction": "positive"
+      },
+      "learned": {}
+    },
+    "Striking the Metallic Unknown": {
+      "title": "Striking the Metallic Unknown",
+      "formal_name": "N/A",
+      "aliases": [],
+      "start": {
+        "date": "N/A",
+        "time": "Sunrise",
+        "specific_time": "06:33",
+        "_message_node": "49_1_1"
+      },
+      "end": {
+        "date": "N/A",
+        "time": "Sunrise",
+        "specific_time": "06:33",
+        "_message_node": "54_1_1"
+      },
+      "summary": "The Hakari twins lunge into the absolute darkness of the pitch-black chamber, where Kira thrusts a notched iron spike forward and strikes a hidden object. The impact reveals a hard, metallic surface amidst the heavy sulfurous scent and the oppressive gloom, prompting a tense reaction as the twins realize they have struck something tangible in the dark.",
+      "catalyst": "The twins have struck a concealed object in the darkness and are reacting to the impact while dealing with the heavy sulfurous scent.",
+      "outcome": "The twins have physically engaged an unknown, metallic object in the darkness, heightening the immediate tension as they confront the sensory reality of its presence.",
+      "participants": {
+        "Kira Hakari": {
+          "importance": {
+            "score": 50,
+            "reason": "Central participant who initiated the strike and is actively engaging the unknown entity.",
+            "faction": "positive"
+          }
+        },
+        "Soren Hakari": {
+          "importance": {
+            "score": 50,
+            "reason": "Central participant providing tactical support and sharing the sensory experience of the strike.",
+            "faction": "positive"
+          }
+        }
+      },
+      "importance": {
+        "score": 50,
+        "reason": "A key combat/exploration beat where the twins make physical contact with the unseen threat in the darkness.",
+        "faction": "positive"
+      },
+      "learned": {
+        "unknown_object_is_metallic": "established"
+      }
+    },
+    "The Armored Strike in Darkness": {
+      "title": "The Armored Strike in Darkness",
+      "formal_name": "N/A",
+      "aliases": [],
+      "start": {
+        "date": "N/A",
+        "time": "Sunrise",
+        "specific_time": "06:37",
+        "_message_node": "55_1_1"
+      },
+      "end": {
+        "date": "N/A",
+        "time": "Sunrise",
+        "specific_time": "06:37",
+        "_message_node": "60_1_1"
+      },
+      "summary": "In the pitch-black, sulfurous chamber, the Hakari twins engage a heavy, armored presence. Kira thrusts a notched iron spike into the gloom, feeling it snag on coarse, rag-like fabric over a hard, metallic surface. Soren drives his weight forward to pin the mass while Kira strikes it with a piece of jagged basalt, discovering the entity is clad in armor amidst the overwhelming smell of old grease and fresh sweat.",
+      "catalyst": "The twins are actively grappling with and attacking a mysterious, armored entity in the dark to neutralize the threat.",
+      "outcome": "The twins have successfully engaged and struck a heavy, armored presence in total darkness, confirming the entity is wearing metal and rags.",
+      "participants": {
+        "Kira Hakari": {
+          "importance": {
+            "score": 50,
+            "reason": "Primary actor initiating the strike and analyzing the target's physical properties.",
+            "faction": "positive"
+          }
+        },
+        "Soren Hakari": {
+          "importance": {
+            "score": 50,
+            "reason": "Primary actor using his weight to pin the target and providing sensory input through the shared connection.",
+            "faction": "positive"
+          }
+        }
+      },
+      "importance": {
+        "score": 50,
+        "reason": "A high-stakes combat encounter that reveals critical information about the threat's nature in the darkness.",
+        "faction": "positive"
+      },
+      "learned": {
+        "iron_spike_hit_metal_surface": "reinforced",
+        "presence_smells_of_old_grease_and_fresh_sweat": "reinforced"
+      }
+    },
+    "Interrogation in the Pitch-Black Chamber": {
+      "title": "Interrogation in the Pitch-Black Chamber",
+      "formal_name": "N/A",
+      "aliases": [],
+      "start": {
+        "date": "N/A",
+        "time": "Sunrise",
+        "specific_time": "06:41",
+        "_message_node": "61_1_1"
+      },
+      "end": {
+        "date": "N/A",
+        "time": "Sunrise",
+        "specific_time": "06:41",
+        "_message_node": "66_1_1"
+      },
+      "summary": "In the pitch-black chamber filled with sulfurous air, the Hakari twins pin an armored, rag-clad entity against the shifting shale. Using a heavy iron spike and a piece of jagged basalt, they force the entity to submit to their weight while demanding to know who sent them into the Trial. The struggle leaves the twins covered in grease, basalt dust, and the scent of sweat, as they press their weapons into the darkness to extract answers from the silent, breathing mass.",
+      "catalyst": "The twins have pinned an armored figure in the dark and are demanding to know who sent them.",
+      "outcome": "The twins have successfully pinned and subdued the armored figure, establishing a tense interrogation amidst the darkness of the Ninefold Trial.",
+      "participants": {
+        "Kira Hakari": {
+          "importance": {
+            "score": 50,
+            "reason": "Primary interrogator and physical combatant in the scene.",
+            "faction": "positive"
+          }
+        },
+        "Soren Hakari": {
+          "importance": {
+            "score": 50,
+            "reason": "Primary physical combatant providing the pin and muscle for the interrogation.",
+            "faction": "positive"
+          }
+        }
+      },
+      "importance": {
+        "score": 50,
+        "reason": "A key confrontation scene where the protagonists capture a mysterious entity during the Ninefold Trial.",
+        "faction": "positive"
+      },
+      "learned": {}
+    },
+    "The Interrogation in Absolute Darkness": {
+      "title": "The Interrogation in Absolute Darkness",
+      "formal_name": "N/A",
+      "aliases": [],
+      "start": {
+        "date": "N/A",
+        "time": "Sunrise",
+        "specific_time": "06:41",
+        "_message_node": "67_1_1"
+      },
+      "end": {
+        "date": "N/A",
+        "time": "Sunrise",
+        "specific_time": "06:41",
+        "_message_node": "72_1_1"
+      },
+      "summary": "In the pitch-black chamber filled with sulfur and basalt dust, the Hakari twins engage in a violent struggle to subdue a mysterious armored entity. Kira strikes the metal plating with a jagged piece of basalt, the impact vibrating through their shared connection, while Soren uses his body weight to pin the grease-soaked, heaving mass against the shifting shale floor. The twins demand to know who sent the creature into the Ninefold Trial as the absolute darkness swallows them, leaving only the sounds of mechanical, labored breathing and the grit of the environment.",
+      "catalyst": "",
+      "outcome": "The twins have successfully suppressed the entity's violent thrashing, though the interrogation remains unresolved as the darkness persists and the creature's true nature remains hidden.",
+      "participants": {
+        "Kira Hakari": {
+          "importance": {
+            "score": 50,
+            "reason": "Central protagonist actively driving the interrogation and combat maneuvers.",
+            "faction": "positive"
+          }
+        },
+        "Soren Hakari": {
+          "importance": {
+            "score": 50,
+            "reason": "Co-protagonist providing the physical anchor and shared sensory input necessary for the scene's resolution.",
+            "faction": "positive"
+          }
+        }
+      },
+      "importance": {
+        "score": 50,
+        "reason": "High salience scene involving a direct confrontation with a mystery entity in the Ninefold Trial.",
+        "faction": "positive"
+      },
+      "learned": {
+        "armored_bulk_has_alien_heartbeat": "reinforced"
+      }
+    },
+    "The Mechanical Latch": {
+      "formal_name": "N/A",
+      "aliases": [],
+      "start": {
+        "date": "The day of the Ninefold Trial",
+        "time": "Sunrise",
+        "specific_time": "06:45",
+        "_message_node": "73_1_1"
+      },
+      "end": {
+        "date": "The day of the Ninefold Trial",
+        "time": "Sunrise",
+        "specific_time": "06:45",
+        "_message_node": "78_1_1"
+      },
+      "summary": "While pinning the armored entity in the absolute darkness of the new chamber, Soren discovers a rigid, unyielding mechanical latch hidden beneath a torn seam in the grease-soaked plating. As he uncovers it, Kira maintains a defensive guard with her heavy tool, sensing the cold, metallic nature of the device while the air fills with the scent of burnt wiring and stale grease. The twins work to prevent a potential trap from triggering while the entity's mechanical heartbeat remains eerily still.",
+      "catalyst": "",
+      "outcome": "Soren has located a suspicious mechanical latch within the armor, but the twins remain wary of traps as they attempt to understand the nature of the entity's silence.",
+      "participants": {
+        "Kira Hakari": {
+          "importance": {
+            "score": 50,
+            "reason": "Central protagonist actively guarding the site of the discovery.",
+            "faction": "positive"
+          }
+        },
+        "Soren Hakari": {
+          "importance": {
+            "score": 50,
+            "reason": "Central protagonist uncovering the mechanism within the entity.",
+            "faction": "positive"
+          }
+        }
+      },
+      "importance": {
+        "score": 50,
+        "reason": "Key discovery of a mechanism within the antagonist, escalating the tension of the interrogation.",
+        "faction": "positive"
+      },
+      "learned": {
+        "armored_bulk_has_alien_heartbeat": "reinforced",
+        "presence_is_armored": "reinforced"
+      },
+      "title": "The Mechanical Latch"
+    },
+    "The Latch in the Dark": {
+      "title": "The Latch in the Dark",
+      "formal_name": "N/A",
+      "aliases": [],
+      "start": {
+        "date": "The day of the Ninefold Trial",
+        "specific_time": "06:45",
+        "time": "Sunrise",
+        "_message_node": "79_1_1"
+      },
+      "end": {
+        "date": "The day of the Ninefold Trial",
+        "specific_time": "06:45",
+        "time": "Sunrise",
+        "_message_node": "80_1_1"
+      },
+      "summary": "In the pitch-black chamber filled with sulfur and basalt dust, the Hakari twins pin an armored, rag-clad entity to the shifting shale. Using a stolen iron spike to threaten the restrained figure, they demand to know who sent the creature into the Trial. As Soren pries open a seam in the grease-soaked plating, he uncovers a rigid, unyielding mechanical latch that emits a pungent scent of burnt wiring. A mysterious three-note hum echoes from the dark corridor outside, prompting a tense standoff as the twins attempt to secure their spoils and evade the unknown presence lurking in the shadows.",
+      "catalyst": "",
+      "outcome": "Soren uncovers a mechanical latch within the armor while Kira guards the darkness; an unknown entity is revealed to have an internal mechanism, and a mysterious signal sounds from the corridor, prompting the twins to regroup and prepare for potential pursuit.",
+      "participants": {
+        "Kira Hakari": {
+          "importance": {
+            "score": 50,
+            "reason": "Central protagonist and primary strategist during the confrontation.",
+            "faction": "positive"
+          }
+        },
+        "Soren Hakari": {
+          "importance": {
+            "score": 50,
+            "reason": "Central protagonist who physically subdues the entity and discovers the mechanism.",
+            "faction": "positive"
+          }
+        }
+      },
+      "importance": {
+        "score": 50,
+        "reason": "A pivotal confrontation revealing the artificial nature of the threat and introducing a new environmental mystery.",
+        "faction": "positive"
+      },
+      "learned": {
+        "entity_contains_a_trap_mechanism": "reinforced",
+        "armored_bulk_has_alien_heartbeat": "reinforced",
+        "entity_emits_scent_of_burnt_wiring": "established"
+      }
+    },
+    "Shadows in the Corridors": {
+      "title": "Shadows in the Corridors",
+      "formal_name": "N/A",
+      "aliases": [],
+      "start": {
+        "date": "The day of the Ninefold Trial",
+        "time": "Sunrise",
+        "specific_time": "06:45",
+        "_message_node": "81_1_1"
+      },
+      "end": {
+        "date": "The day of the Ninefold Trial",
+        "time": "Sunrise",
+        "specific_time": "06:45",
+        "_message_node": "86_1_1"
+      },
+      "summary": "Following the subdual of an armored entity in a sulfurous, pitch-black chamber, the Hakari twins flee into a dark corridor. They navigate the oppressive darkness using their shared perception and the rough texture of basalt walls to coordinate a flanking maneuver. Amidst the scent of old grease and fresh sulfur, they move stealthily through the ash-dusted passage, maintaining a tense standoff with an unseen, shifting presence that echoes through the dark.",
+      "catalyst": "",
+      "outcome": "The twins successfully maneuvered through the dark corridor to maintain a tactical position while evading an unknown presence, setting up a potential confrontation.",
+      "participants": {
+        "Kira Hakari": {
+          "importance": {
+            "score": 50,
+            "reason": "Primary protagonist actively managing the tactical movement and sensory input of the scene.",
+            "faction": "positive"
+          }
+        },
+        "Soren Hakari": {
+          "importance": {
+            "score": 50,
+            "reason": "Primary protagonist providing the physical momentum and offensive positioning during the escape.",
+            "faction": "positive"
+          }
+        }
+      },
+      "importance": {
+        "score": 40,
+        "reason": "A pivotal stealth and maneuvering scene that advances the twins' escape while heightening the tension of the unknown threat.",
+        "faction": "positive"
+      },
+      "learned": {}
+    },
+    "The Shadow's Reveal": {
+      "title": "The Shadow's Reveal",
+      "formal_name": "N/A",
+      "aliases": [],
+      "start": {
+        "date": "The day of the Ninefold Trial",
+        "time": "Sunrise",
+        "specific_time": "06:52",
+        "_message_node": "87_1_1"
+      },
+      "end": {
+        "date": "The day of the Ninefold Trial",
+        "time": "Sunrise",
+        "specific_time": "06:52",
+        "_message_node": "92_1_1"
+      },
+      "summary": "The Hakari twins attempt to intercept a mysterious presence in the sulfurous corridor. Soren swings a heavy satchel through the gloom, catching it on a dense, rag-clad mass that yields a sharp metallic rasp. The twins engage the entity, but the encounter is interrupted when a sickly amber glow reveals the silhouette of a broad-shouldered figure standing perfectly still at the edge of the light, its sleeves catching the dim luminescence.",
+      "catalyst": "The twins move to intercept the mysterious figure illuminated by the amber glow.",
+      "outcome": "The twins confront a shadowy, armored entity but are halted by the revelation of a second, motionless figure illuminated by an amber glow.",
+      "participants": {
+        "Kira Hakari": {
+          "importance": {
+            "score": 50,
+            "reason": "Primary protagonist navigating the ambush and witnessing the entity's reveal.",
+            "faction": "positive"
+          }
+        },
+        "Soren Hakari": {
+          "importance": {
+            "score": 50,
+            "reason": "Primary protagonist executing the strike and engaging the armored presence.",
+            "faction": "positive"
+          }
+        }
+      },
+      "importance": {
+        "score": 50,
+        "reason": "Key confrontation that escalates the mystery and introduces a new visual element to the threat.",
+        "faction": "neutral"
+      },
+      "learned": {
+        "presence_is_armored": "reinforced",
+        "presence_is_large_in_bulk": "reinforced",
+        "amber_glow_is_not_concealed": "established"
+      }
+    },
+    "Breach of the Armored Seam": {
+      "formal_name": "N/A",
+      "aliases": [],
+      "start": {
+        "date": "The day of the Ninefold Trial",
+        "time": "Sunrise",
+        "specific_time": "06:56",
+        "_message_node": "93_1_1"
+      },
+      "end": {
+        "date": "The day of the Ninefold Trial",
+        "time": "Sunrise",
+        "specific_time": "06:56",
+        "_message_node": "98_1_1"
+      },
+      "summary": "The Hakari twins pin an armored, rag-clad entity against a basalt wall in a sulfurous corridor. While Soren jams his knuckles into a seam in the grease-soaked plating, Kira wraps a thick leather strap around her fist to brace against the creature's midsection. As they use their collective weight to force the mechanical opening, a high-pitched hiss of steam escapes the armor, and Soren attempts to pry the internal mechanism apart under the flickering amber light.",
+      "catalyst": "",
+      "outcome": "The twins successfully force open a seam in the armor, releasing a hiss of steam while maintaining a physical pin against the wall.",
+      "participants": {
+        "Kira Hakari": {
+          "importance": {
+            "score": 50,
+            "reason": "Central protagonist actively participating in the struggle and coordinating the maneuver.",
+            "faction": "positive"
+          }
+        },
+        "Soren Hakari": {
+          "importance": {
+            "score": 50,
+            "reason": "Central protagonist physically prying the armor open and sharing the sensory experience.",
+            "faction": "positive"
+          }
+        }
+      },
+      "importance": {
+        "score": 50,
+        "reason": "A high-stakes moment of physical confrontation and discovery within the Ninefold Trial.",
+        "faction": "positive"
+      },
+      "learned": {
+        "armor_seam_releases_steam": "established",
+        "entity_contains_internal_mechanism": "reinforced"
+      },
+      "title": "Breach of the Armored Seam"
+    },
+    "Breach of the Armored Core": {
+      "title": "Breach of the Armored Core",
+      "formal_name": "N/A",
+      "aliases": [],
+      "start": {
+        "date": "The day of the Ninefold Trial",
+        "time": "Sunrise",
+        "specific_time": "06:56",
+        "_message_node": "99_1_1"
+      },
+      "end": {
+        "date": "The day of the Ninefold Trial",
+        "time": "Sunrise",
+        "specific_time": "07:03",
+        "_message_node": "104_1_1"
+      },
+      "summary": "The Hakari twins successfully breach the armored entity's seam, releasing oil and steam as Soren forces the internal mechanism open. Amidst the blinding flash of an amber surge and the sharp reek of burnt wiring, Soren wrenches the plate apart, causing a mechanical core to clatter to the floor while the armored husk falls still against the basalt walls. The chamber falls into an expectant silence, broken only by the heavy breathing of the twins and the dying electrical crackle of the core, all while the looming threat of the mysterious presence in the dark corridor remains unaddressed.",
+      "catalyst": "The twins are using brute force to pry open a mechanical seam in the armored entity's plating.",
+      "outcome": "The internal mechanism is destroyed, the armored entity is neutralized into a still husk, and the twins discover a smoldering mechanical core while remaining exposed to the unknown presence in the darkness.",
+      "participants": {
+        "Kira Hakari": {
+          "importance": {
+            "score": 50,
+            "reason": "One of the two principal characters and a co-narrator whose shared perception is central to the story's unique mechanic.",
+            "faction": "positive"
+          }
+        },
+        "Soren Hakari": {
+          "importance": {
+            "score": 50,
+            "reason": "",
+            "faction": "positive"
+          }
+        }
+      },
+      "importance": {
+        "score": 50,
+        "reason": "The successful subdual and breaching of the armored entity represents a major physical victory and discovery for the twins during the Ninefold Trial.",
+        "faction": "positive"
+      },
+      "learned": {
+        "armor_contains_internal_pressure_mechanism": "reinforced",
+        "entity_emits_scent_of_burnt_wiring": "established",
+        "entity_contains_internal_latch": "reinforced",
+        "mechanical_latch_is_rigid_and_unyielding": "confirmed"
+      }
+    }
+  },
+  "chapters": {
+    "The Unlit Descent": {
+      "title": "The Unlit Descent",
+      "summary": "The Hakari twins, Soren and Kira, attempt to enter the Halcyon Forge Academy despite their unlit Embers. After defiantly passing through the Ashen Gate, they navigate a treacherous, shifting basalt corridor within the Ninefold Trial's entrance. While following a trail of fresh carvings into the darkness, they encounter a mysterious hooded figure illuminated by an amber glow, engage in a chaotic skirmish to disarm the stranger, and ultimately use a stolen iron spike to force open a mysterious, spike-keyed door at the end of a corridor, only to stumble into a pitch-black chamber and engage in a violent struggle with a heavily armored entity.",
+      "key_changes": [
+        {
+          "description": "The twins successfully penetrate the Ashen Gate and enter the Ninefold Trial's depths.",
+          "scene": "The Ashen Gate Entry"
+        },
+        {
+          "description": "The twins uncover a trail of fresh carvings and confront a mysterious figure in the shadows.",
+          "scene": "The Path of Fresh Markings"
+        },
+        {
+          "description": "The twins disarm a hooded stranger during a chaotic skirmish on a sloping path, secure a satchel of mysterious items, and use a notched iron spike to force open a specialized, iron-bound door, subsequently entering a pitch-black chamber and pinning a heavily armored entity to the shale while evading a lingering threat in the shadows.",
+          "scene": "The Skirmish in the Shifting Shadows"
+        },
+        {
+          "description": "The twins use a notched iron spike to force open a heavy, iron-bound door at the end of a corridor, bypassing a specialized lock to enter a new chamber while evading whatever was lurking in the shadows.",
+          "scene": "Breach of the Iron-Bound Door"
+        }
+      ],
+      "status": "active",
+      "_starting_scene": 1,
+      "_ending_scene": 6
+    },
+    "The Iron-Bound Latch": {
+      "title": "The Iron-Bound Latch",
+      "summary": "Fleeing a mysterious threat in the shadows of the Ninefold Trial, the Hakari twins follow fresh gouges in the basalt to a specialized iron-bound door. They successfully use a stolen notched iron spike to breach the lock, stumbling into a pitch-black chamber filled with sulfur and basalt dust. In the suffocating darkness, the twins engage in a violent struggle with a heavily armored, rag-clad entity, eventually pinning it to the shifting shale. Amidst the chaos, Soren uncovers a rigid, unyielding mechanical latch hidden beneath a seam in the creature's grease-soaked plating. After forcing the seam open, they release a blinding surge of amber light and the pungent scent of burnt wiring, revealing the entity's artificial nature. The encounter leaves the armored husk still and the twins catching their breath in the sudden silence, while the looming threat of the mysterious presence in the shadows remains a constant tension.",
+      "key_changes": [
+        {
+          "description": "The twins discover and bypass a specialized spike-keyed door to escape the corridor shadows.",
+          "scene": "Breach of the Iron-Bound Door"
+        },
+        {
+          "description": "The twins successfully subdue and pin a mysterious, armored entity in the absolute darkness of the new chamber.",
+          "scene": "The Interrogation in Absolute Darkness"
+        },
+        {
+          "description": "Soren uncovers a hidden, unyielding mechanical latch beneath the entity's armor, revealing its artificial nature and prompting a tense standoff as a mysterious signal echoes from the darkness beyond.",
+          "scene": "The Mechanical Latch"
+        },
+        {
+          "description": "The twins successfully breach the entity's armor, revealing its artificial nature through a blinding amber surge and the scent of burnt wiring, before the sudden silence of the chamber is broken by the lingering threat of the mysterious presence in the shadows.",
+          "scene": "The Mechanical Core's Secret"
+        }
+      ],
+      "status": "active",
+      "_starting_scene": 7,
+      "_ending_scene": 15
+    },
+    "The Mechanical Core's Secret": {
+      "title": "The Mechanical Core's Secret",
+      "summary": "The Hakari twins successfully subdue an armored entity in a sulfurous, pitch-black chamber, using a stolen iron spike to threaten the creature while Soren uncovers a rigid, unyielding mechanical latch. After a brief skirmish with a mysterious presence in the corridor, the twins breach the armor's seam, causing a blinding amber surge and releasing a pungent scent of burnt wiring.",
+      "key_changes": [
+        {
+          "description": "",
+          "scene": "The Latch in the Dark"
+        },
+        {
+          "description": "The twins engage a mysterious presence in the sulfurous corridor, only to be halted by the revelation of a second, motionless figure illuminated by an amber glow.",
+          "scene": "The Shadow's Reveal"
+        },
+        {
+          "description": "Soren successfully breaches the armored entity's seam, exposing its artificial nature and causing a blinding amber surge before the entity falls still.",
+          "scene": "Breach of the Armored Core"
+        }
+      ],
+      "status": "active",
+      "_starting_scene": 16,
+      "_ending_scene": 20
+    }
+  },
+  "beats": {
+    "The Ashen Gate Entrance Exam": {
+      "formal_name": "The Ashen Gate Entrance Exam",
+      "aliases": [
+        "The Ashen Gate Entrance Exam"
+      ],
+      "start": {
+        "date": "The morning of the Academy Entrance",
+        "time": "Dawn",
+        "specific_time": "Dawn",
+        "_message_node": "4_1_1"
+      },
+      "end": {
+        "date": "The morning of the Academy Entrance",
+        "time": "Morning",
+        "specific_time": "Morning",
+        "_message_node": "4_1_1"
+      },
+      "summary": "The Hakari twins arrive at the Ashen Gate to begin the entrance process. They observe the glowing Embers of other applicants, highlighting their own status as 'unlit,' and confront the tension of being judged by Examiner Lowe before stepping into the academy's threshold.",
+      "catalyst": "The twins arriving at Halcyon Forge Academy for the entrance exam.",
+      "outcome": "The twins move forward through the gate, preparing to face the next stage of the admission process.",
+      "participants": {
+        "Soren Hakari": {
+          "importance": {
+            "score": 80,
+            "reason": "The event is the central point of origin for his journey as an applicant and his relationship with the academy's entrance process.",
+            "faction": "positive"
+          }
+        },
+        "Kira Hakari": {
+          "importance": {
+            "score": 80,
+            "reason": "She is actively navigating the exam and processing the social/physical environment of the gate.",
+            "faction": "positive"
+          }
+        },
+        "Examiner Lowe": {
+          "importance": {
+            "score": 40,
+            "reason": "She is the immediate gatekeeper of the event but her long-term significance is not yet established.",
+            "faction": "neutral"
+          }
+        }
+      },
+      "importance": {
+        "score": 65,
+        "reason": "This event marks the twins' entry into the main plot of the Academy and establishes their status as unlit applicants.",
+        "faction": "positive"
+      },
+      "learned": {
+        "the twins' unlit status": "reinforced",
+        "the presence of the ember-stone": "established"
+      },
+      "title": "The Ashen Gate Entrance Exam"
+    },
+    "The Crossing of the Threshold": {
+      "formal_name": "N/A",
+      "aliases": [],
+      "start": {
+        "date": "N/A",
+        "time": "Sunrise",
+        "specific_time": "Sunrise",
+        "_message_node": "8_1_1"
+      },
+      "end": {
+        "date": "N/A",
+        "time": "Sunrise",
+        "specific_time": "Sunrise",
+        "_message_node": "8_1_1"
+      },
+      "summary": "The Hakari twins confront Examiner Hesper Lowe at the Ashen Gate's threshold. Despite their unlit Embers and the skeptical scrutiny of the Examiner and the crowd, the twins defy expectations, leaving their mark on the gate and advancing together into the dark, vibrating shadows of the Ninefold Trial.",
+      "catalyst": "The Hakari twins attempt to enter Halcyon Forge Academy as part of the application process.",
+      "outcome": "The twins advance past the threshold into the dark archway of the Ninefold Trial, having successfully navigated the initial confrontation with the Examiner.",
+      "participants": {
+        "Kira Hakari": {
+          "importance": {
+            "score": 100,
+            "reason": "Central protagonist and primary narrator of the twins' defiant entry.",
+            "faction": "positive"
+          }
+        },
+        "Soren Hakari": {
+          "importance": {
+            "score": 100,
+            "reason": "Central protagonist and co-narrator whose shared physical experience is vital to the scene.",
+            "faction": "positive"
+          }
+        },
+        "Examiner Hesper Lowe": {
+          "importance": {
+            "score": 60,
+            "reason": "The gatekeeper who processes the applicants and forces the twins to prove their resolve.",
+            "faction": "neutral"
+          }
+        },
+        "hundred glowing applicants": {
+          "importance": {
+            "score": 30,
+            "reason": "The witnessing crowd that provides tension and social pressure for the unlit twins.",
+            "faction": "neutral"
+          }
+        }
+      },
+      "importance": {
+        "score": 65,
+        "reason": "Marks the definitive transition of the protagonists from applicants to active participants in the Ninefold Trial.",
+        "faction": "positive"
+      },
+      "learned": {
+        "the_gate_is_about_to_open_for_the_next_pair": "reinforced",
+        "examiner_lowe_is_marking_applications": "reinforced"
+      },
+      "title": "The Crossing of the Threshold"
+    },
+    "The Shifting Corridor of the Ninefold Trial": {
+      "formal_name": "The Shifting Corridor of the Ninefold Trial",
+      "aliases": [],
+      "start": {
+        "date": "N/A",
+        "time": "Sunrise",
+        "specific_time": "06:07",
+        "_message_node": "14_1_1"
+      },
+      "end": {
+        "date": "N/A",
+        "time": "Sunrise",
+        "specific_time": "06:07",
+        "_message_node": "14_1_1"
+      },
+      "summary": "The Hakari twins navigate the oppressive darkness of the Ashen Gate's threshold as the corridor's architecture begins to shift with a grinding, mechanical roar. Relying on their shared physical bond to brace against the vibration, Kira identifies a path through the moving basalt walls while Soren readies himself to pivot and shield her from the shadows.",
+      "catalyst": "The twins advance through the Ashen Gate into the dark archway of the Ninefold Trial.",
+      "outcome": "The twins maintain their formation and prepare to move through the shifting mechanism, successfully managing the initial environmental hazard of the entrance.",
+      "participants": {
+        "Kira": {
+          "importance": {
+            "score": 100,
+            "reason": "Central protagonist actively navigating the immediate environmental hazard.",
+            "faction": "positive"
+          }
+        },
+        "Soren": {
+          "importance": {
+            "score": 100,
+            "reason": "Central protagonist acting as the physical anchor and shield for his sister during the event.",
+            "faction": "positive"
+          }
+        }
+      },
+      "importance": {
+        "score": 50,
+        "reason": "Establishes the immediate physical stakes and mechanical hazards of the Ninefold Trial's entrance.",
+        "faction": "neutral"
+      },
+      "learned": {
+        "heavy_vibration_inside_the_archway": "reinforced"
+      },
+      "title": "The Shifting Corridor of the Ninefold Trial"
+    },
+    "Discovery of the Fresh Marks in the Ninefold Trial": {
+      "formal_name": "N/A",
+      "aliases": [],
+      "start": {
+        "date": "The day of the Ninefold Trial",
+        "time": "Sunrise",
+        "specific_time": "06:12",
+        "_message_node": "20_1_1"
+      },
+      "end": {
+        "date": "The day of the Ninefold Trial",
+        "time": "Sunrise",
+        "specific_time": "06:12",
+        "_message_node": "20_1_1"
+      },
+      "summary": "While navigating the shifting basalt corridor, the twins discover fresh, precise gouges carved into the stone floor. The marks spiral downward toward the dark lower level, indicating someone recently passed through the trial's depths.",
+      "catalyst": "Kira spots the unusual patterns while navigating the debris left by the shifting mechanism.",
+      "outcome": "The twins identify a potential path and a lead regarding recent activity within the trial, prompting them to follow the trail toward the lower level.",
+      "participants": {
+        "Soren": {
+          "importance": {
+            "score": 80,
+            "reason": "Central protagonist navigating the trial and reacting to the environmental threat.",
+            "faction": "positive"
+          }
+        },
+        "Kira": {
+          "importance": {
+            "score": 80,
+            "reason": "Central protagonist who discovers the marks and directs the group's strategy.",
+            "faction": "positive"
+          }
+        }
+      },
+      "importance": {
+        "score": 60,
+        "reason": "Provides a direct objective and potential narrative lead for the twins' immediate progress in the trial.",
+        "faction": "positive"
+      },
+      "learned": {
+        "fresh_gouges_in_basalt": "established",
+        "someone_passed_through_recently": "established"
+      },
+      "title": "Discovery of the Fresh Marks in the Ninefold Trial"
+    },
+    "The Confrontation with the Hooded Figure": {
+      "formal_name": "N/A",
+      "aliases": [
+        "The Encounter at the Amber Light"
+      ],
+      "start": {
+        "date": "The day of the Ninefold Trial",
+        "time": "Sunrise",
+        "specific_time": "06:18",
+        "_message_node": "26_1_1"
+      },
+      "end": {
+        "date": "The day of the Ninefold Trial",
+        "time": "Sunrise",
+        "specific_time": "06:18",
+        "_message_node": "26_1_1"
+      },
+      "summary": "Following the trail of fresh gouges down a dark, sloping path, the Hakari twins confront a broad-shouldered, hooded figure illuminated by a sickly amber glow. The encounter escalates into a tense standoff as Kira brandishes a pumice shard and demands the stranger show their hands, noting heavy tools at the figure's belt and the sudden tension in the air. Soren maneuvers to cover the blind flank, preparing for immediate combat as the stranger twitches in the dim light.",
+      "catalyst": "The Hakari twins following fresh spiral markings into the darkness leads them directly to a mysterious hooded figure.",
+      "outcome": "A high-tension standoff where the twins are positioned defensively, ready to fight the unknown individual.",
+      "participants": {
+        "Kira Hakari": {
+          "importance": {
+            "score": 100,
+            "reason": "Protagonist initiating the confrontation and directing the tactical response.",
+            "faction": "positive"
+          }
+        },
+        "Soren Hakari": {
+          "importance": {
+            "score": 100,
+            "reason": "Protagonist acting as the primary physical shield and flanking support.",
+            "faction": "positive"
+          }
+        },
+        "the hooded figure": {
+          "importance": {
+            "score": 60,
+            "reason": "The central antagonist/mystery of the scene who poses an immediate threat to the twins.",
+            "faction": "negative"
+          }
+        }
+      },
+      "importance": {
+        "score": 65,
+        "reason": "A pivotal encounter that introduces a potential antagonist and raises the stakes of the Ninefold Trial.",
+        "faction": "neutral"
+      },
+      "learned": {
+        "fresh_gouges_in_the_stone": "reinforced",
+        "heavy_vibration_inside_the_archway": "reinforced"
+      },
+      "title": "The Confrontation with the Hooded Figure"
+    },
+    "The Tackle of the Hooded Figure": {
+      "formal_name": "N/A",
+      "aliases": [
+        "The Tackle of the Hooded Figure"
+      ],
+      "start": {
+        "date": "N/A",
+        "time": "Sunrise",
+        "specific_time": "06:19",
+        "_message_node": "32_1_1"
+      },
+      "end": {
+        "date": "N/A",
+        "time": "Sunrise",
+        "specific_time": "06:19",
+        "_message_node": "32_1_1"
+      },
+      "summary": "In a synchronized pincer movement, Kira drives her shoulder into the hooded figure while Soren tackles the stranger's legs, bringing them crashing to the ground. The twins successfully disarm the hooded figure, with Kira seizing a heavy, wet tool from their belt while pinning the struggling stranger to the basalt floor amidst a cloud of ash and grit.",
+      "catalyst": "The hooded figure's movement toward their belt in response to the twins' confrontation.",
+      "outcome": "The hooded figure is pinned and disarmed; the twins hold a weapon of unknown nature over the struggling stranger.",
+      "participants": {
+        "Kira": {
+          "importance": {
+            "score": 100,
+            "reason": "Central combatant who initiated the disarming tackle and seized the weapon.",
+            "faction": "positive"
+          }
+        },
+        "Soren": {
+          "importance": {
+            "score": 80,
+            "reason": "Key combatant providing the leg tackle to ground the target.",
+            "faction": "positive"
+          }
+        },
+        "the hooded figure": {
+          "importance": {
+            "score": 60,
+            "reason": "The primary target of the combat and source of the captured tool.",
+            "faction": "negative"
+          }
+        }
+      },
+      "importance": {
+        "score": 65,
+        "reason": "A major combat beat that results in the capture of a mysterious figure and the acquisition of a new item.",
+        "faction": "positive"
+      },
+      "learned": {
+        "the_hooded_figure_carries_heavy_tools": "reinforced"
+      },
+      "title": "The Tackle of the Hooded Figure"
+    },
+    "The Discovery of the Satchel's Contents": {
+      "formal_name": "N/A",
+      "aliases": [],
+      "start": {
+        "date": "N/A",
+        "time": "Sunrise",
+        "specific_time": "06:27",
+        "_message_node": "38_1_1"
+      },
+      "end": {
+        "date": "N/A",
+        "time": "Sunrise",
+        "specific_time": "06:27",
+        "_message_node": "38_1_1"
+      },
+      "summary": "Kira intercepts and opens the hooded figure's satchel, revealing three notched iron spikes, a flask of dark oil, and a jagged piece of freshly broken basalt. During the discovery, a sharp scraping sound echoes from the corridor shadows, prompting the twins to prepare for a potential second threat.",
+      "catalyst": "Kira's need to secure supplies and investigate the stranger's belongings during the struggle.",
+      "outcome": "The contents of the satchel are secured, and the presence of a potential second threat is established by a mysterious sound in the darkness.",
+      "participants": {
+        "Kira": {
+          "importance": {
+            "score": 80,
+            "reason": "Primary actor who discovers the items and identifies the potential threat.",
+            "faction": "positive"
+          }
+        },
+        "Soren": {
+          "importance": {
+            "score": 60,
+            "reason": "Active participant providing physical restraint and tactical awareness.",
+            "faction": "positive"
+          }
+        },
+        "the hooded figure": {
+          "importance": {
+            "score": 40,
+            "reason": "Subject of the search whose items are being seized.",
+            "faction": "negative"
+          }
+        }
+      },
+      "importance": {
+        "score": 60,
+        "reason": "Provides critical items for the twins' journey and establishes a new immediate threat.",
+        "faction": "positive"
+      },
+      "learned": {
+        "satchel_contents_revealed": "established",
+        "presence_of_additional_threat": "established"
+      },
+      "title": "The Discovery of the Satchel's Contents"
+    },
+    "The Sound in the Shadows": {
+      "formal_name": "N/A",
+      "aliases": [],
+      "start": {
+        "date": "The day of the Ninefold Trial",
+        "time": "Sunrise",
+        "specific_time": "06:27",
+        "_message_node": "38_1_1"
+      },
+      "end": {
+        "date": "The day of the Ninefold Trial",
+        "time": "Sunrise",
+        "specific_time": "06:27",
+        "_message_node": "38_1_1"
+      },
+      "summary": "While the Hakari twins pin a hooded figure to the ground and secure a satchel containing iron spikes, oil, and broken basalt, a sharp scraping sound echoes from the darkness of the corridor ahead, signaling a potential threat or another survivor moving through the shadows.",
+      "catalyst": "The twins successfully subduing the hooded figure and looting the satchel.",
+      "outcome": "The twins secure the stolen items but remain on high alert, preparing to move quickly to avoid whatever made the noise in the darkness.",
+      "participants": {
+        "Kira Hakari": {
+          "importance": {
+            "score": 80,
+            "reason": "Primary actor who secures the loot and identifies the immediate threat in the darkness.",
+            "faction": "positive"
+          }
+        },
+        "Soren Hakari": {
+          "importance": {
+            "score": 80,
+            "reason": "Primary actor maintaining control of the prisoner while coordinating the tactical retreat.",
+            "faction": "positive"
+          }
+        },
+        "the hooded figure": {
+          "importance": {
+            "score": 40,
+            "reason": "The source of the immediate conflict and the prisoner being held.",
+            "faction": "neutral"
+          }
+        }
+      },
+      "importance": {
+        "score": 45,
+        "reason": "A transitional moment establishing immediate tension and a new environmental threat, but primarily serving as a beat between actions.",
+        "faction": "neutral"
+      },
+      "learned": {
+        "satchel_contents_revealed": "established",
+        "presence_of_unknown_entity": "established"
+      },
+      "title": "The Sound in the Shadows"
+    },
+    "The Discovery of the Iron-Bound Door": {
+      "formal_name": "N/A",
+      "aliases": [],
+      "start": {
+        "date": "The day after the battle",
+        "time": "Sunrise",
+        "specific_time": "06:33",
+        "_message_node": "44_1_1"
+      },
+      "end": {
+        "date": "The day after the battle",
+        "time": "Sunrise",
+        "specific_time": "06:33",
+        "_message_node": "44_1_1"
+      },
+      "summary": "Following the skirmish in the shadows, the Hakari twins discover an iron-bound door at the terminus of the fresh basalt carvings. They realize the lock appears specifically designed for the notched iron spikes they just seized from the hooded figure.",
+      "catalyst": "The twins' pursuit of the mysterious markings leads them to a dead end at an iron-bound door.",
+      "outcome": "The twins identify a potential way to bypass the door using the newly discovered iron spikes.",
+      "participants": {
+        "Kira Hakari": {
+          "importance": {
+            "score": 80,
+            "reason": "She is the primary observer who identifies the lock's mechanism and the connection to the spikes.",
+            "faction": "positive"
+          }
+        },
+        "Soren Hakari": {
+          "importance": {
+            "score": 60,
+            "reason": "He provides physical security and muscle during the investigation of the door.",
+            "faction": "positive"
+          }
+        }
+      },
+      "importance": {
+        "score": 50,
+        "reason": "The door represents a significant obstacle in the Ninefold Trial and ties the twins' recent loot to a specific objective.",
+        "faction": "neutral"
+      },
+      "learned": {
+        "the_lock_requires_the_iron_spikes": "established",
+        "the_door_was_the_target_of_the_markings": "established"
+      },
+      "title": "The Discovery of the Iron-Bound Door"
+    },
+    "The Unlocking of the Iron-Bound Door": {
+      "formal_name": "N/A",
+      "aliases": [],
+      "start": {
+        "date": "The day after the battle",
+        "time": "Sunrise",
+        "specific_time": "06:33",
+        "_message_node": "46_1_1"
+      },
+      "end": {
+        "date": "The day after the battle",
+        "time": "Sunrise",
+        "specific_time": "06:33",
+        "_message_node": "46_1_1"
+      },
+      "summary": "The Hakari twins use one of the newly acquired notched iron spikes to bypass the specialized lock on the iron-bound door. After the mechanism engages with a heavy thud, the door is forced open, revealing a mysterious space beyond as a shifting sound echoes from within.",
+      "catalyst": "The twins need to bypass the iron-bound door's lock to investigate the fresh carvings and escape the approaching shadows.",
+      "outcome": "The door is unlocked and opened, granting access to the next area while simultaneously alerting any inhabitants inside to their presence.",
+      "participants": {
+        "Kira Hakari": {
+          "importance": {
+            "score": 100,
+            "reason": "Central protagonist who executes the lock-picking and manages the group's immediate movement.",
+            "faction": "positive"
+          }
+        },
+        "Soren Hakari": {
+          "importance": {
+            "score": 80,
+            "reason": "Co-protagonist who provides the physical force to open the door and maintain security.",
+            "faction": "positive"
+          }
+        }
+      },
+      "importance": {
+        "score": 65,
+        "reason": "The door serves as a major narrative threshold, opening a new location while creating immediate tension through the sound of shifting in the darkness.",
+        "faction": "neutral"
+      },
+      "learned": {
+        "lock_built_for_iron_spikes": "confirmed"
+      },
+      "title": "The Unlocking of the Iron-Bound Door"
+    },
+    "Breach of the Iron-Bound Door": {
+      "formal_name": "Breach of the Iron-Bound Door",
+      "aliases": [
+        "The Door Breach"
+      ],
+      "start": {
+        "date": "The day after the battle",
+        "time": "Sunrise",
+        "specific_time": "06:33",
+        "_message_node": "48_1_1"
+      },
+      "end": {
+        "date": "The day after the battle",
+        "time": "Sunrise",
+        "specific_time": "06:33",
+        "_message_node": "48_1_1"
+      },
+      "summary": "The Hakari twins force open a heavy, iron-bound door at the end of a corridor using a stolen notched iron spike. After overcoming a specialized lock, they breach the threshold to enter a pitch-black chamber filled with fresh basalt dust and a mysterious scraping sound, successfully evading the shadows they fled from but entering a new, unknown space within the Ninefold Trial.",
+      "catalyst": "The twins use a stolen notched iron spike to force open a heavy, iron-bound door to escape the shadows in the corridor.",
+      "outcome": "The twins successfully breach the mysterious door, uncovering a new space within the Ninefold Trial while evading immediate pursuit.",
+      "participants": {
+        "Kira Hakari": {
+          "importance": {
+            "score": 100,
+            "reason": "Central protagonist who executes the lockpicking and navigates the immediate danger.",
+            "faction": "positive"
+          }
+        },
+        "Soren Hakari": {
+          "importance": {
+            "score": 100,
+            "reason": "Central protagonist providing the physical force to breach the door and maintaining tactical awareness.",
+            "faction": "positive"
+          }
+        }
+      },
+      "importance": {
+        "score": 60,
+        "reason": "A significant plot progression that transitions the twins into a new, unknown area of the trial and establishes immediate new tension.",
+        "faction": "positive"
+      },
+      "learned": {
+        "door_lock_mechanism_requires_notched_spikes": "reinforced",
+        "something_shifting_behind_the_door": "established",
+        "door_opens_to_unknown_area": "established"
+      },
+      "title": "Breach of the Iron-Bound Door"
+    },
+    "The Strike in the Pitch-Black Chamber": {
+      "formal_name": "N/A",
+      "aliases": [],
+      "start": {
+        "date": "The day after the battle",
+        "time": "Sunrise",
+        "specific_time": "06:33",
+        "_message_node": "54_1_1"
+      },
+      "end": {
+        "date": "The day after the battle",
+        "time": "Sunrise",
+        "specific_time": "06:33",
+        "_message_node": "54_1_1"
+      },
+      "summary": "In the suffocating darkness of the new chamber, Soren executes a wide, low hook toward a mysterious glint. The strike connects with a heavy, wet sound against a hard, metallic surface, accompanied by the overwhelming smell of old grease and fresh sweat.",
+      "catalyst": "Soren detects a mysterious glint and emits a sound in the dark, prompting an immediate defensive strike.",
+      "outcome": "The strike makes contact with a hard, metallic object and a pervasive, unpleasant odor, confirming a physical presence in the dark.",
+      "participants": {
+        "Soren": {
+          "importance": {
+            "score": 80,
+            "reason": "The primary actor executing the strike and initiating the engagement in the dark.",
+            "faction": "positive"
+          }
+        },
+        "Kira": {
+          "importance": {
+            "score": 60,
+            "reason": "Provides tactical oversight and executes a follow-up strike with the iron spike.",
+            "faction": "positive"
+          }
+        },
+        "the presence in the dark": {
+          "importance": {
+            "score": 70,
+            "reason": "The target of the strike and the source of the mysterious sounds and odors.",
+            "faction": "negative"
+          }
+        }
+      },
+      "importance": {
+        "score": 45,
+        "reason": "A key combat beat that reveals the presence of an enemy, though the full scale of the threat is yet to be seen.",
+        "faction": "neutral"
+      },
+      "learned": {
+        "presence_in_the_dark_is_physical": "established",
+        "mysterious_presence_has_metallic_tools": "established",
+        "presence_emits_grease_and_sweat_scent": "established"
+      },
+      "title": "The Strike in the Pitch-Black Chamber"
+    },
+    "The Takedown in the Pitch-Black Chamber": {
+      "formal_name": "N/A",
+      "aliases": [],
+      "start": {
+        "date": "The day of the Ninefold Trial",
+        "time": "Sunrise",
+        "specific_time": "06:37",
+        "_message_node": "60_1_1"
+      },
+      "end": {
+        "date": "The day of the Ninefold Trial",
+        "time": "Sunrise",
+        "specific_time": "06:37",
+        "_message_node": "60_1_1"
+      },
+      "summary": "The Hakari twins execute a coordinated tackle and strike to pin a broad-shouldered, rag-clad figure in the absolute darkness of the new chamber. After a brief, chaotic struggle involving iron spikes and a headbutt, they manage to subdue the presence, discovering it is clad in heavy, armor-like rags and emitting a strong scent of old grease and fresh sweat.",
+      "catalyst": "The twins encounter a heaving, mysterious presence in the darkness after breaching the iron-bound door.",
+      "outcome": "The unknown presence is pinned and subdued, revealing its armored, ragged appearance and a pungent smell of grease and sweat.",
+      "participants": {
+        "Kira Hakari": {
+          "importance": {
+            "score": 80,
+            "reason": "Central protagonist directly engaging the unknown threat.",
+            "faction": "positive"
+          }
+        },
+        "Soren Hakari": {
+          "importance": {
+            "score": 80,
+            "reason": "Central protagonist physically grappling with the threat.",
+            "faction": "positive"
+          }
+        },
+        "the presence in the dark": {
+          "importance": {
+            "score": 60,
+            "reason": "The primary target of the twins' aggression in this scene.",
+            "faction": "negative"
+          }
+        }
+      },
+      "importance": {
+        "score": 55,
+        "reason": "A key combat encounter that resolves the immediate tension of the breach but introduces new physical stakes and enemy types.",
+        "faction": "neutral"
+      },
+      "learned": {
+        "presence_is_armored": "established",
+        "presence_smells_of_old_grease_and_fresh_sweat": "reinforced"
+      },
+      "title": "The Takedown in the Pitch-Black Chamber"
+    },
+    "The Interrogation of the Armored Presence": {
+      "formal_name": "N/A",
+      "aliases": [],
+      "start": {
+        "date": "The day of the Ninefold Trial",
+        "time": "Sunrise",
+        "specific_time": "06:41",
+        "_message_node": "66_1_1"
+      },
+      "end": {
+        "date": "The day of the Ninefold Trial",
+        "time": "Sunrise",
+        "specific_time": "06:41",
+        "_message_node": "66_1_1"
+      },
+      "summary": "In the pitch-black chamber, the Hakari twins successfully pin an armored, rag-clad entity to the shale floor. Using a stolen iron spike to threaten the restrained figure, they demand to know who sent the creature into the Trial while the air remains thick with the scent of sulfur, grease, and fresh basalt dust.",
+      "catalyst": "The Hakari twins successfully subdue and pin a heavy, armored presence in the darkness of the new chamber.",
+      "outcome": "The entity is pinned and neutralized, leading to an intense interrogation attempt to uncover its origins and purpose within the Trial.",
+      "participants": {
+        "Kira Hakari": {
+          "importance": {
+            "score": 80,
+            "reason": "She is leading the verbal assault and managing the physical containment of the threat.",
+            "faction": "positive"
+          }
+        },
+        "Soren Hakari": {
+          "importance": {
+            "score": 80,
+            "reason": "He is providing the physical leverage and restraint necessary to hold the entity.",
+            "faction": "positive"
+          }
+        },
+        "the presence in the dark": {
+          "importance": {
+            "score": 60,
+            "reason": "The subject of the interrogation and the source of the immediate tension.",
+            "faction": "negative"
+          }
+        }
+      },
+      "importance": {
+        "score": 65,
+        "reason": "A pivotal moment where the twins transition from combatants to interrogators, shifting the dynamic of the Trial.",
+        "faction": "positive"
+      },
+      "learned": {
+        "the_presence_is_armored": "reinforced",
+        "presence_smells_of_old_grease_and_fresh_sweat": "reinforced"
+      },
+      "title": "The Interrogation of the Armored Presence"
+    },
+    "The Strike on the Armored Plate": {
+      "formal_name": "N/A",
+      "aliases": [],
+      "start": {
+        "date": "The day of the Ninefold Trial",
+        "time": "Sunrise",
+        "specific_time": "06:41",
+        "_message_node": "72_1_1"
+      },
+      "end": {
+        "date": "The day of the Ninefold Trial",
+        "time": "Sunrise",
+        "specific_time": "06:41",
+        "_message_node": "72_1_1"
+      },
+      "summary": "In the absolute darkness of the new chamber, Kira drives a jagged piece of basalt into a seam in the armored entity's plating. The strike causes the metal to buckle and groan, and through their shared connection, she feels the jarring vibration of the impact and senses a momentary faltering in the creature's mechanical heartbeat.",
+      "catalyst": "Kira attempts to force a crack in the armored figure's plating to extract answers.",
+      "outcome": "The armor is dented and the creature's mechanical heartbeat stutters, but the entity remains restrained in the dark.",
+      "participants": {
+        "Kira Hakari": {
+          "importance": {
+            "score": 100,
+            "reason": "Central protagonist executing a decisive combat action.",
+            "faction": "positive"
+          }
+        },
+        "Soren Hakari": {
+          "importance": {
+            "score": 80,
+            "reason": "Key participant providing physical restraint and experiencing the strike via shared perception.",
+            "faction": "positive"
+          }
+        },
+        "the armored bulk": {
+          "importance": {
+            "score": 60,
+            "reason": "The target of the strike whose mechanical nature is further revealed by the impact.",
+            "faction": "negative"
+          }
+        }
+      },
+      "importance": {
+        "score": 45,
+        "reason": "A combat beat that advances the interrogation but does not immediately resolve the conflict.",
+        "faction": "neutral"
+      },
+      "learned": {
+        "armored_bulk_has_alien_heartbeat": "reinforced"
+      },
+      "title": "The Strike on the Armored Plate"
+    },
+    "The Extinguishing of the Amber Glow": {
+      "formal_name": "N/A",
+      "aliases": [],
+      "start": {
+        "date": "The day of the Ninefold Trial",
+        "time": "Sunrise",
+        "specific_time": "06:41",
+        "_message_node": "72_1_1"
+      },
+      "end": {
+        "date": "The day of the Ninefold Trial",
+        "time": "Sunrise",
+        "specific_time": "06:41",
+        "_message_node": "72_1_1"
+      },
+      "summary": "Kira drives a jagged piece of basalt into a seam in the armored entity's plating, causing the dying amber light to flicker out and plunging the chamber into absolute darkness. The strike causes a mechanical faltering in the creature's heartbeat, which the twins perceive through their shared connection just as the light vanishes.",
+      "catalyst": "Kira's attempt to break the armor with a piece of basalt while the entity is pinned.",
+      "outcome": "The chamber is plunged into total darkness, and the entity's mechanical heartbeat falters, though its physical nature remains a mystery in the gloom.",
+      "participants": {
+        "Kira Hakari": {
+          "importance": {
+            "score": 80,
+            "reason": "She executes the decisive strike that alters the scene's conditions and drives the interrogation forward.",
+            "faction": "positive"
+          }
+        },
+        "Soren Hakari": {
+          "importance": {
+            "score": 80,
+            "reason": "He provides the necessary physical restraint and shares the sensory input of the strike and the darkness.",
+            "faction": "positive"
+          }
+        },
+        "the armored bulk": {
+          "importance": {
+            "score": 60,
+            "reason": "The target of the strike, whose reaction and mechanical nature are the focus of the scene.",
+            "faction": "negative"
+          }
+        }
+      },
+      "importance": {
+        "score": 45,
+        "reason": "A significant sensory shift that changes the combat environment, but its lasting plot impact is secondary to the ongoing interrogation.",
+        "faction": "neutral"
+      },
+      "learned": {
+        "armored_bulk_has_alien_heartbeat": "reinforced"
+      },
+      "title": "The Extinguishing of the Amber Glow"
+    },
+    "Discovery of the Mechanical Latch": {
+      "formal_name": "N/A",
+      "aliases": [],
+      "start": {
+        "date": "The day of the Ninefold Trial",
+        "time": "Sunrise",
+        "specific_time": "06:45",
+        "_message_node": "78_1_1"
+      },
+      "end": {
+        "date": "The day of the Ninefold Trial",
+        "time": "Sunrise",
+        "specific_time": "06:45",
+        "_message_node": "78_1_1"
+      },
+      "summary": "In the absolute darkness of the new chamber, Soren uncovers a rigid, unyielding latch concealed within the ruined plating of the armored entity. The discovery follows a violent struggle where the twins attempted to force answers from the creature, and the sensation of the mechanism is experienced through their shared bond as the rags are pulled away to reveal the internal structure.",
+      "catalyst": "Soren searching for structural weaknesses within the armor to force the entity to speak.",
+      "outcome": "The identification of a mechanical component inside the armor, creating a moment of tension regarding a potential trap or trigger.",
+      "participants": {
+        "Soren": {
+          "importance": {
+            "score": 80,
+            "reason": "Primary actor who discovers and touches the latch, experiencing the sensation directly.",
+            "faction": "positive"
+          }
+        },
+        "Kira": {
+          "importance": {
+            "score": 60,
+            "reason": "Witnesses the action and perceives the sensation through the shared bond.",
+            "faction": "positive"
+          }
+        },
+        "the creature": {
+          "importance": {
+            "score": 40,
+            "reason": "The physical vessel containing the discovered object.",
+            "faction": "negative"
+          }
+        }
+      },
+      "importance": {
+        "score": 45,
+        "reason": "A significant sensory discovery that advances the interrogation but serves as a localized beat in the larger Trial.",
+        "faction": "neutral"
+      },
+      "learned": {
+        "mechanical_latch_location": "established"
+      },
+      "title": "Discovery of the Mechanical Latch"
+    },
+    "The Three-Note Hum from the Corridor": {
+      "formal_name": "N/A",
+      "aliases": [
+        "The Three-Note Hum from the Corridor"
+      ],
+      "start": {
+        "date": "The day of the Ninefold Trial",
+        "time": "Sunrise",
+        "specific_time": "06:45",
+        "_message_node": "80_1_1"
+      },
+      "end": {
+        "date": "The day of the Ninefold Trial",
+        "time": "Sunrise",
+        "specific_time": "06:45",
+        "_message_node": "80_1_1"
+      },
+      "summary": "As the Hakari twins attempt to flee the chamber with their spoils, a mysterious three-note hum echoes from the dark corridor beyond the door, signaling a new presence and prompting a cautious retreat into the darkness.",
+      "catalyst": "The sudden, mechanical three-note hum emanating from the corridor.",
+      "outcome": "The twins pause their escape to maintain cover, realizing they are being watched or signaled in the darkness.",
+      "participants": {
+        "Soren": {
+          "importance": {
+            "score": 80,
+            "reason": "Central protagonist reacting to the immediate threat and managing the spoils.",
+            "faction": "positive"
+          }
+        },
+        "Kira": {
+          "importance": {
+            "score": 80,
+            "reason": "Central protagonist interpreting the signal and managing the tactical retreat.",
+            "faction": "positive"
+          }
+        },
+        "The Unknown Signaler": {
+          "importance": {
+            "score": 40,
+            "reason": "The source of the sound, representing an unseen external threat or observer.",
+            "faction": "neutral"
+          }
+        }
+      },
+      "importance": {
+        "score": 45,
+        "reason": "A sensory event that introduces tension and environmental mystery but lacks immediate world-altering consequences.",
+        "faction": "neutral"
+      },
+      "learned": {
+        "three_note_hum_is_a_signal": "established"
+      },
+      "title": "The Three-Note Hum from the Corridor"
+    },
+    "The Breakout from the Armored Husk": {
+      "formal_name": "N/A",
+      "aliases": [
+        "The Breakout from the Armored Husk"
+      ],
+      "start": {
+        "date": "The day of the Ninefold Trial",
+        "time": "Sunrise",
+        "specific_time": "06:45",
+        "_message_node": "80_1_1"
+      },
+      "end": {
+        "date": "The day of the Ninefold Trial",
+        "time": "Sunrise",
+        "specific_time": "06:45",
+        "_message_node": "80_1_1"
+      },
+      "summary": "After the armored entity's mechanical heartbeat fails, Soren triggers a hidden latch within the armor's seam, causing a sudden click and an external signal. As the twins attempt to flee the chamber with their spoils, a three-note hum from the corridor forces a hasty retreat into the darkness, leaving the empty, broken husk behind.",
+      "catalyst": "Soren triggers a rigid, unyielding latch hidden beneath the entity's torn armor seam, resulting in a sudden click and an external signal.",
+      "outcome": "The twins flee the pitch-black chamber toward the source of a mysterious three-note hum, carrying the spoils from the armored husk as they retreat into the corridor.",
+      "participants": {
+        "Soren": {
+          "importance": {
+            "score": 80,
+            "reason": "Central to the breakout as he manipulates the mechanism and carries the spoils.",
+            "faction": "positive"
+          }
+        },
+        "Kira": {
+          "importance": {
+            "score": 80,
+            "reason": "Active in the retreat, managing the satchel and navigating the darkness to protect Soren.",
+            "faction": "positive"
+          }
+        },
+        "the armored bulk": {
+          "importance": {
+            "score": 40,
+            "reason": "The source of the mechanism and the objective of the scene, now largely a defeated vessel.",
+            "faction": "neutral"
+          }
+        }
+      },
+      "importance": {
+        "score": 45,
+        "reason": "A transitional beat marking the end of the interrogation and the start of a chase/retreat.",
+        "faction": "positive"
+      },
+      "learned": {
+        "armored_bulk_has_alien_heartbeat": "confirmed",
+        "entity_contains_a_trap_mechanism": "confirmed"
+      },
+      "title": "The Breakout from the Armored Husk"
+    },
+    "The Flanking Maneuver in the Corridor": {
+      "formal_name": "N/A",
+      "aliases": [],
+      "start": {
+        "date": "The day of the Ninefold Trial",
+        "time": "Sunrise",
+        "specific_time": "06:52",
+        "_message_node": "86_1_1"
+      },
+      "end": {
+        "date": "The day of the Ninefold Trial",
+        "time": "Sunrise",
+        "specific_time": "06:52",
+        "_message_node": "86_1_1"
+      },
+      "summary": "The Hakari twins execute a tactical flanking maneuver in the pitch-black corridor to avoid detection. Soren signals a stop and moves left while carrying the satchel, and Kira moves right against the wall, preparing to strike if the unseen presence advances.",
+      "catalyst": "The need to flank an unseen movement in the darkness without being caught in a direct confrontation.",
+      "outcome": "The twins are positioned to strike from the shadows, maintaining tactical concealment while remaining ready to engage.",
+      "participants": {
+        "Kira Hakari": {
+          "importance": {
+            "score": 100,
+            "reason": "Central protagonist actively executing the maneuver.",
+            "faction": "positive"
+          }
+        },
+        "Soren Hakari": {
+          "importance": {
+            "score": 100,
+            "reason": "Central protagonist executing the maneuver in coordination with his twin.",
+            "faction": "positive"
+          }
+        }
+      },
+      "importance": {
+        "score": 40,
+        "reason": "A brief tactical movement establishing positioning in the dark.",
+        "faction": "neutral"
+      },
+      "learned": {},
+      "title": "The Flanking Maneuver in the Corridor"
+    },
+    "The Strike in the Dark": {
+      "formal_name": "N/A",
+      "aliases": [],
+      "start": {
+        "date": "The day of the Ninefold Trial",
+        "time": "Sunrise",
+        "specific_time": "06:51",
+        "_message_node": "92_1_1"
+      },
+      "end": {
+        "date": "The day of the Ninefold Trial",
+        "time": "Sunrise",
+        "specific_time": "06:51",
+        "_message_node": "92_1_1"
+      },
+      "summary": "The Hakari twins ambush the mysterious presence in the dark corridor. Kira's iron spike snags on rag-like fabric, striking a dense mass that emits a sharp, metallic rasp. A sickly amber light flickers to life, revealing a hooded silhouette standing still at the edge of the glow.",
+      "catalyst": "The twins' ambush on the mysterious presence in the corridor.",
+      "outcome": "The twins encounter a hooded figure illuminated by amber light and the discovery of a dense, rag-clad entity.",
+      "participants": {
+        "Kira Hakari": {
+          "importance": {
+            "score": 80,
+            "reason": "Central combatant and primary observer of the ambush and its immediate aftermath.",
+            "faction": "positive"
+          }
+        },
+        "Soren Hakari": {
+          "importance": {
+            "score": 80,
+            "reason": "Co-attacker and participant in the physical struggle with the unseen presence.",
+            "faction": "positive"
+          }
+        },
+        "the presence in the dark": {
+          "importance": {
+            "score": 60,
+            "reason": "The target of the ambush and the source of the revealed silhouette.",
+            "faction": "negative"
+          }
+        }
+      },
+      "importance": {
+        "score": 45,
+        "reason": "A significant tactical encounter that reveals a new threat and provides a brief visual, but serves as a transitional moment between larger plot beats.",
+        "faction": "neutral"
+      },
+      "learned": {
+        "presence_is_bulky_and_armored": "reinforced",
+        "the_presence_signaled_with_a_three-note_hum": "reinforced"
+      },
+      "title": "The Strike in the Dark"
+    },
+    "The Encounter with the Ragged Figure": {
+      "formal_name": "N/A",
+      "aliases": [],
+      "start": {
+        "date": "The day of the Ninefold Trial",
+        "time": "Sunrise",
+        "specific_time": "06:51",
+        "_message_node": "92_1_1"
+      },
+      "end": {
+        "date": "The day of the Ninefold Trial",
+        "time": "Sunrise",
+        "specific_time": "06:51",
+        "_message_node": "92_1_1"
+      },
+      "summary": "The Hakari twins attempt to ambush the mysterious presence in the dark corridor, but strike only a mass of heavy rags and catch a glimpse of a still figure illuminated by a sickly amber glow. The skirmish reveals the figure's physical bulk and the persistence of the sulfurous stench, while the twins realize they have not yet truly engaged the source of the light.",
+      "catalyst": "The twins' decision to charge the bend in the corridor to confront the mysterious presence.",
+      "outcome": "The twins realize they struck a heavy, rag-clad decoy or mass, while the actual figure remains standing and observing them from the periphery of an amber glow.",
+      "participants": {
+        "Kira Hakari": {
+          "importance": {
+            "score": 80,
+            "reason": "Central protagonist engaging in direct combat and observation.",
+            "faction": "positive"
+          }
+        },
+        "Soren Hakari": {
+          "importance": {
+            "score": 80,
+            "reason": "Central protagonist leading the physical charge and sharing sensory input.",
+            "faction": "positive"
+          }
+        },
+        "the presence in the dark": {
+          "importance": {
+            "score": 60,
+            "reason": "The primary antagonist/mystery of the scene being engaged.",
+            "faction": "negative"
+          }
+        }
+      },
+      "importance": {
+        "score": 45,
+        "reason": "A significant skirmish that provides sensory information and character interaction, but serves primarily as a transition or beat within a larger sequence.",
+        "faction": "neutral"
+      },
+      "learned": {
+        "the_presence_is_large_in_bulk": "reinforced",
+        "presence_smells_of_old_grease_and_sweat": "reinforced",
+        "the_presence_is_armored": "challenged"
+      },
+      "title": "The Encounter with the Ragged Figure"
+    },
+    "The Breach of the Rag-Clad Figure": {
+      "formal_name": "N/A",
+      "aliases": [],
+      "start": {
+        "date": "The day of the Ninefold Trial",
+        "time": "Sunrise",
+        "specific_time": "06:56",
+        "_message_node": "98_1_1"
+      },
+      "end": {
+        "date": "The day of the Ninefold Trial",
+        "time": "Sunrise",
+        "specific_time": "06:56",
+        "_message_node": "98_1_1"
+      },
+      "summary": "The Hakari twins execute a desperate, coordinated struggle to breach the armor of the rag-clad figure. As Soren forces the split seam open with his knuckles, a high-pitched hiss of escaping pressure erupts from the armor. Kira uses her weight and a heavy leather strap to pin the entity against the wall, allowing Soren to expose the internal mechanism despite the stinging sulfur and blinding amber light.",
+      "catalyst": "Soren attempts to force open the armor's seam to expose the figure's internal mechanism.",
+      "outcome": "The armor's seam is breached, releasing a hiss of pressure and revealing the internal mechanism to the twins.",
+      "participants": {
+        "Kira Hakari": {
+          "importance": {
+            "score": 100,
+            "reason": "Primary actor driving the physical struggle and tactical execution of the breach.",
+            "faction": "positive"
+          }
+        },
+        "Soren Hakari": {
+          "importance": {
+            "score": 100,
+            "reason": "Primary actor performing the manual breach of the armor.",
+            "faction": "positive"
+          }
+        },
+        "the hooded figure": {
+          "importance": {
+            "score": 60,
+            "reason": "The physical subject of the struggle and the source of the mechanical revelation.",
+            "faction": "neutral"
+          }
+        }
+      },
+      "importance": {
+        "score": 65,
+        "reason": "Crucial turning point that forces the discovery of the entity's artificial nature and the subsequent escape.",
+        "faction": "positive"
+      },
+      "learned": {
+        "entity_contains_internal_latch": "reinforced",
+        "armored_bulk_has_alien_heartbeat": "reinforced"
+      },
+      "title": "The Breach of the Rag-Clad Figure"
+    },
+    "Breach of the Armored Husk": {
+      "formal_name": "N/A",
+      "aliases": [
+        "Breach of the Armored Husk"
+      ],
+      "start": {
+        "date": "The day of the Ninefold Trial",
+        "time": "Sunrise",
+        "specific_time": "07:03",
+        "_message_node": "104_1_1"
+      },
+      "end": {
+        "date": "The day of the Ninefold Trial",
+        "time": "Sunrise",
+        "specific_time": "07:05",
+        "_message_node": "104_1_1"
+      },
+      "summary": "Soren and Kira successfully force open the internal mechanism of the armored entity. The breach releases a burst of blinding amber light and a pungent odor of burnt wiring, causing the mechanical core to separate from the armor. The entity becomes inert, leaving the twins standing amidst the wreckage as the chamber falls into a tense, watchful silence.",
+      "catalyst": "Soren prying the internal mechanism open with brute force.",
+      "outcome": "The armored entity is disabled, the internal core is separated, and the twins are left in a standoff with a lingering presence in the darkness.",
+      "participants": {
+        "Kira": {
+          "importance": {
+            "score": 100,
+            "reason": "Central protagonist and co-witness to the event's outcome.",
+            "faction": "positive"
+          }
+        },
+        "Soren": {
+          "importance": {
+            "score": 100,
+            "reason": "Central protagonist and primary actor in the physical breach.",
+            "faction": "positive"
+          }
+        },
+        "the armored bulk": {
+          "importance": {
+            "score": 60,
+            "reason": "The primary target of the action, now neutralized.",
+            "faction": "negative"
+          }
+        }
+      },
+      "importance": {
+        "score": 65,
+        "reason": "A pivotal action sequence that resolves the immediate physical threat but introduces a new, ominous status quo and mechanical mystery.",
+        "faction": "positive"
+      },
+      "learned": {
+        "entity_contains_internal_latch": "reinforced",
+        "smell_of_ozone_from_split_armor": "established",
+        "entity_emits_scent_of_burnt_wiring": "established"
+      },
+      "title": "Breach of the Armored Husk"
+    }
+  }
+}

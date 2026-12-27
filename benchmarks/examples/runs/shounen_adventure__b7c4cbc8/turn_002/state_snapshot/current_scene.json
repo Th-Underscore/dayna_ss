@@ -1,0 +1,91 @@
+{
+  "what": "Kira and Soren navigate the path toward the Basalt Maze as morning light filters through the stone structures.",
+  "start": {
+    "who": {
+      "characters": [
+        {
+          "name": "Soren Hakari",
+          "location": "The path between the Ashen Gate and the Basalt Maze"
+        },
+        {
+          "name": "Kira Hakari",
+          "location": "The path between the Ashen Gate and the Basalt Maze"
+        }
+      ],
+      "groups": [
+        {
+          "name": "glowing applicants",
+          "location": "Ashen Gate"
+        }
+      ],
+      "elements": [
+        {
+          "name": "Ashen Gate",
+          "location": "The Cinder Reach"
+        },
+        {
+          "name": "chalk slate",
+          "location": "Ashen Gate"
+        }
+      ]
+    },
+    "when": {
+      "date": "N/A",
+      "time": "Dawn",
+      "specific_time": "06:05",
+      "_message_node": "8_1_1"
+    },
+    "where": "The path between the Ashen Gate and the Basalt Maze",
+    "why": [
+      {
+        "name": "Entering the Ninefold Trial",
+        "details": "Seeking to prove their worth despite their unlit Embers by navigating the Basalt Maze."
+      }
+    ]
+  },
+  "now": {
+    "who": {
+      "characters": [
+        {
+          "name": "Soren Hakari",
+          "location": "The path between the Ashen Gate and the Basalt Maze"
+        },
+        {
+          "name": "Kira Hakari",
+          "location": "The path between the Ashen Gate and the Basalt Maze"
+        }
+      ],
+      "groups": [
+        {
+          "name": "glowing applicants",
+          "location": "Ashen Gate"
+        }
+      ],
+      "elements": [
+        {
+          "name": "Ashen Gate",
+          "location": "The Cinder Reach"
+        },
+        {
+          "name": "chalk slate",
+          "location": "Ashen Gate"
+        }
+      ]
+    },
+    "when": {
+      "date": "N/A",
+      "time": "Dawn",
+      "specific_time": "06:05",
+      "_message_node": "8_1_1"
+    },
+    "where": "The path between the Ashen Gate and the Basalt Maze",
+    "why": [
+      {
+        "name": "Entering the Ninefold Trial",
+        "details": "Seeking to prove their worth despite their unlit Embers by navigating the Basalt Maze."
+      }
+    ]
+  },
+  "_scene_start_message": 6,
+  "_scene_number": 3
+}

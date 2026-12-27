@@ -882,10 +882,10 @@ Both need their own work item. The seven instruments moved from `benchmarks/` to
 same pass resolve run dirs through `scripts/run_paths.py`, so bare run names and
 `benchmarks/runs/...` paths both work from any cwd.
 
-The hermetic selftests are run separately: `bash textgen/scripts/run_selftests.sh [pattern]`
-(from the textgen root) runs every `extensions/dayna_ss/tests/*selftest_*.py` with a 300 s
-per-file timeout and prints `failing files: N` — the gate is `failing files: 0`. The script
-resolves the extension root from its own location, so it works from any cwd.
+The hermetic selftests are run separately: `bash scripts/run_selftests.sh [pattern]` (from the
+dayna_ss repo root) runs every `tests/*selftest_*.py` with a 300 s per-file timeout and prints
+`failing files: N` — the gate is `failing files: 0`. The script resolves the repo root from its
+own location, so it works from any cwd.
 
 ## Lessons Learned
 

@@ -7,8 +7,8 @@ REPO = Path(__file__).resolve().parents[1]
 for p in (REPO, REPO / "agents", REPO.parent.parent, REPO.parent):
     sys.path.insert(0, str(p))
 
-from extensions.dayna_ss.agents.data_summarizer.core import DataSummarizer  # noqa: E402
-from extensions.dayna_ss.utils.schema_parser import SchemaParser  # noqa: E402
+from dayna_ss.agents.data_summarizer.core import DataSummarizer  # noqa: E402
+from dayna_ss.utils.schema_parser import SchemaParser  # noqa: E402
 
 SCENEAGG = REPO / "user_data/example/schemas/subjects_schema_sceneagg.json"
 sp = SchemaParser(str(SCENEAGG), include_descriptions=True)
@@ -123,7 +123,7 @@ chk("a dotted path in a remove op still resolves to the list index",
 data = scene_data()
 valid, errors = validate([{"path": "now.who.elements.1", "value": {"name": "the wick flake"}}], data)
 chk("terminal append index is accepted", valid and not errors, str(errors))
-from extensions.dayna_ss.utils.path_utils import recursive_set  # noqa: E402
+from dayna_ss.utils.path_utils import recursive_set  # noqa: E402
 for _u in valid:
     recursive_set(data, _u["keyList"], _u["value"])
 chk("the terminal append lands as a dict",

@@ -25,8 +25,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 EXT = HERE.parent
-REPO = HERE.parents[2]
-for p in (str(REPO), str(HERE)):
+for p in (str(EXT.parent), str(HERE)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
@@ -41,8 +40,8 @@ LOG_PATTERNS = ["Traceback", "ERROR", "jsonpatch", "Skipped", "Failed to parse",
 
 
 def load_registry():
-    from extensions.dayna_ss.utils.schema_parser import SchemaParser
-    from extensions.dayna_ss.utils.subject_names import SUBJECTS
+    from dayna_ss.utils.schema_parser import SchemaParser
+    from dayna_ss.utils.subject_names import SUBJECTS
 
     SUBJECTS.configure(SchemaParser(SCHEMA))
     return SUBJECTS
@@ -146,7 +145,7 @@ def section_delta(run: Path, history: Path | None) -> None:
     if history is None:
         print("  no history chat under the run sandbox")
         return
-    from extensions.dayna_ss.utils.history_delta import _state_files, load_state, read_record
+    from dayna_ss.utils.history_delta import _state_files, load_state, read_record
 
     dirs = sorted([p for p in history.iterdir()
                    if p.is_dir() and p.name != "message_index"],

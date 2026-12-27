@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT / "benchmarks"))
 
 import long_horizon_soak as S
 import memory_cards as M
+from example_fixtures import example_sheet
 
 CHECKS: list[tuple[str, bool, str]] = []
 
@@ -21,7 +22,7 @@ def check(name, ok, detail=""):
     CHECKS.append((name, bool(ok), detail))
 
 
-SHEET = json.load(open(ROOT / "benchmarks/spreadsheets/shounen_twins.json", encoding="utf-8"))
+SHEET = json.load(open(example_sheet(), encoding="utf-8"))
 
 CARDS = [
     {"id": "n01", "terms": ["ember-stone", "cracked stone", "grey stone"],

@@ -13,10 +13,10 @@ REPO = Path(__file__).resolve().parents[1]
 for p in (REPO, REPO.parent.parent, REPO.parent):
     sys.path.insert(0, str(p))
 
-from extensions.dayna_ss.agents.data_summarizer.prompts import Prompts  # noqa: E402
-from extensions.dayna_ss.agents.data_summarizer.turn import DataTurn  # noqa: E402
-from extensions.dayna_ss.utils.formatting import format_str_or_jinja  # noqa: E402
-from extensions.dayna_ss.utils.schema_parser import SchemaParser  # noqa: E402
+from dayna_ss.agents.data_summarizer.prompts import Prompts  # noqa: E402
+from dayna_ss.agents.data_summarizer.turn import DataTurn  # noqa: E402
+from dayna_ss.utils.formatting import format_str_or_jinja  # noqa: E402
+from dayna_ss.utils.schema_parser import SchemaParser  # noqa: E402
 
 NOSCHEMA = REPO / "user_data/example/schemas/subjects_schema_noschema.json"
 sp = SchemaParser(str(NOSCHEMA), include_descriptions=True)

@@ -21,7 +21,9 @@ sys.path.insert(0, str(REPO.parent))
 sys.path.insert(0, str(REPO))
 sys.path.insert(0, str(REPO / "agents"))
 
-FIXTURE = REPO / "benchmarks/runs/shounen_adventure__9c690aae"
+from example_fixtures import run_dir
+
+FIXTURE = run_dir("shounen_adventure__9c690aae")
 
 
 def ctx_with(relevance):

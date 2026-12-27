@@ -14,6 +14,7 @@ from pathlib import Path
 
 _here = Path(__file__).resolve().parents[1] / "benchmarks"
 sys.path.insert(0, str(_here))
+from example_fixtures import example_sheet
 import importlib.util
 
 spec = importlib.util.spec_from_file_location('soakmod', _here / "long_horizon_soak.py")
@@ -30,7 +31,7 @@ def check(name, ok, detail=""):
 
 
 def main():
-    spread = json.load(open(_here / "spreadsheets/shounen_twins.json", encoding="utf-8"))
+    spread = json.load(open(example_sheet(), encoding="utf-8"))
 
     # --- normalize ---
     check("normalize folds em-dash and curly quote",
@@ -47,8 +48,10 @@ def main():
 
     # --- the count on real run data ---
     import glob
+    from example_fixtures import run_dir
+
     hist = [["u", open(d + "/reply.txt", encoding="utf-8").read()]
-            for d in sorted(glob.glob(str(_here / "runs/shounen_adventure__b7c4cbc8/turn_*")))
+            for d in sorted(glob.glob(str(run_dir("shounen_adventure__b7c4cbc8") / "turn_*")))
             if glob.glob(d + "/reply.txt")]
     check("s627 replies loaded for the fixture", len(hist) == 32, str(len(hist)))
     out = m._mechanism_taboo_hits(spread, hist)

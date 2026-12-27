@@ -15,7 +15,8 @@ _here = Path(__file__).resolve().parents[1] / "benchmarks"
 sys.path.insert(0, str(_here))
 spec = importlib.util.spec_from_file_location('soakmod', _here / "long_horizon_soak.py")
 m = importlib.util.module_from_spec(spec); sys.modules['soakmod'] = m; spec.loader.exec_module(m)
-spread = json.load(open(_here / 'spreadsheets/shounen_twins.json', encoding='utf-8'))
+from example_fixtures import example_sheet
+spread = json.load(open(example_sheet(), encoding='utf-8'))
 notes = spread['notes']
 
 checks = []

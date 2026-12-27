@@ -6,12 +6,14 @@ _process_field). Annotates each node with node kind, LLM-calling triggers, growt
 behavior (add_new), iteration shape, and a prefix-cache dynamicity classification.
 """
 import sys
+from pathlib import Path
 
-sys.path.insert(0, "/mnt/c/Users/there/Downloads/Projects/Programming/Python/textgen/extensions/dayna_ss")
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from utils.schema_parser import SchemaParser, ParsedSchemaClass, Action
+from dayna_ss.utils.schema_parser import SchemaParser, ParsedSchemaClass, Action
 
-SCHEMA = "/mnt/c/Users/there/Downloads/Projects/Programming/Python/textgen/extensions/dayna_ss/user_data/example/schemas/subjects_schema_sceneagg.json"
+SCHEMA = (Path(__file__).resolve().parent.parent
+          / "user_data/example/schemas/subjects_schema_sceneagg.json")
 
 ACTION_NAMES = {int(a): a.name for a in Action}
 TRIGGER_NAMES = {0: "always", 1: "on_new_scene", 2: "on_existing_scene"}

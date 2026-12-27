@@ -7,8 +7,8 @@ REPO = Path(__file__).resolve().parents[1]
 for p in (REPO, REPO / "agents", REPO.parent.parent, REPO.parent):
     sys.path.insert(0, str(p))
 
-from extensions.dayna_ss.agents.data_summarizer.core import DataSummarizer  # noqa: E402
-from extensions.dayna_ss.utils.schema_parser import SchemaParser  # noqa: E402
+from dayna_ss.agents.data_summarizer.core import DataSummarizer  # noqa: E402
+from dayna_ss.utils.schema_parser import SchemaParser  # noqa: E402
 
 SCENEAGG = REPO / "user_data/example/schemas/subjects_schema_sceneagg.json"
 sp = SchemaParser(str(SCENEAGG), include_descriptions=True)
@@ -187,7 +187,7 @@ chk("moving a struct field is rejected (removal policy)",
 # `-` appends into a list, so a missing container it creates must be a list, not a dict
 # keyed by '-' (s165: relationships.<name>.- stored {"-": {...}} where the schema declares
 # a list — CharacterRelationships is an alias for list[CharacterRelationship]).
-from extensions.dayna_ss.utils.path_utils import recursive_set  # noqa: E402
+from dayna_ss.utils.path_utils import recursive_set  # noqa: E402
 
 fresh: dict = {}
 recursive_set(fresh, ["relationships", "the girl in front", "-"], {"relation": "x"})

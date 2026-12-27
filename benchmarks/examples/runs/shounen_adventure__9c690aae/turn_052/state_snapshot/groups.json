@@ -1,0 +1,380 @@
+{
+  "entries": {
+    "hundred glowing applicants": {
+      "aliases": [
+        "Applicants"
+      ],
+      "description": "A large, restless crowd of hopeful candidates, many carrying active Embers, gathering at the Ashen Gate to undergo the Ninefold Trial.",
+      "purpose": "To prove their worth and pass the academy's entrance trials to become sanctioned Ember users.",
+      "culture": "Competitive, anxious, and status-conscious, where the brightness of one's Ember dictates social standing.",
+      "resources": [
+        "Active Embers",
+        "Unified ambition",
+        "Large numbers"
+      ],
+      "events": [
+        "Gathering at the Ashen Gate for the Ninefold Trial and witnessing the twins' entrance into the dark archway"
+      ],
+      "importance": {
+        "score": 35,
+        "reason": "A transient group of background characters serving as a momentary obstacle and setting the scale of the academy's intake, now witnessing the twins' defiant entrance.",
+        "faction": "neutral"
+      },
+      "relationships": {
+        "Halcyon_Forge_Academy": [
+          {
+            "position": "Applicants",
+            "relation": "candidates",
+            "status": "active",
+            "importance": {
+              "score": 40,
+              "reason": "Their status as applicants is temporary and defines their current interaction with the institution.",
+              "faction": "positive"
+            }
+          }
+        ]
+      },
+      "characters": {},
+      "knows": {}
+    },
+    "the crowd of applicants": {
+      "aliases": [
+        "hundred glowing applicants"
+      ],
+      "description": "A restless throng of hopeful candidates gathered at the Ashen Gate, many possessing active Embers that illuminate the dark basalt architecture.",
+      "purpose": "To undergo the Ninefold Trial and enter Halcyon Forge Academy.",
+      "culture": "Characterized by anxious anticipation, social scrutiny, and a hierarchy based on the vibrancy and readiness of one's Ember.",
+      "resources": [
+        "Active Embers",
+        "Collective pressure/observation"
+      ],
+      "events": [
+        "The Ashen Gate Entry",
+        "The Threshold of the Ninefold Trial",
+        "The Shifting Basalt Corridor"
+      ],
+      "importance": {
+        "score": 35,
+        "reason": "Serves as a reactive backdrop that provides atmospheric tension and societal pressure, but lacks long-term structural impact on the central plot.",
+        "faction": "neutral"
+      },
+      "relationships": {},
+      "characters": {
+        "Kira Hakari": {
+          "position": [
+            "Applicant"
+          ],
+          "events": [
+            "The Ashen Gate Entry",
+            "The Shifting Basalt Corridor"
+          ],
+          "importance": {
+            "score": 30,
+            "reason": "She is a primary protagonist navigating the group's scrutiny.",
+            "faction": "neutral"
+          }
+        },
+        "Soren Hakari": {
+          "position": [
+            "Applicant"
+          ],
+          "events": [
+            "The Ashen Gate Entry",
+            "The Shifting Basalt Corridor"
+          ],
+          "importance": {
+            "score": 30,
+            "reason": "He is a primary protagonist navigating the group's scrutiny.",
+            "faction": "neutral"
+          }
+        }
+      },
+      "knows": {
+        "the_hakari_twins_are_unlit": "knows"
+      }
+    },
+    "the builders of the maze": {
+      "aliases": [
+        "the maze architects"
+      ],
+      "description": "A mysterious force capable of constructing the complex, shifting basalt architecture of the Ninefold Trial's entrance, characterized by precise, deliberate engineering that leaves specific, intentional markings on the environment.",
+      "purpose": "To test and filter applicants through the mechanical, ever-changing labyrinth of the Ninefold Trial.",
+      "culture": "Characterized by precise, deliberate engineering that leaves specific, intentional markings on the environment.",
+      "resources": [
+        "Complex shifting basalt mechanisms",
+        "Precise, ritualistic markings",
+        "Knowledge of the Ninefold Trial's architecture"
+      ],
+      "events": [
+        "Creation of the shifting basalt corridor and the Ninefold Trial labyrinth"
+      ],
+      "importance": {
+        "score": 45,
+        "reason": "A mysterious but foundational element of the setting whose origins and ultimate purpose remain unknown to the protagonists.",
+        "faction": "neutral"
+      },
+      "relationships": {
+        "Halcyon Forge Academy": [
+          {
+            "position": "Subordinate",
+            "relation": "contractors",
+            "status": "active",
+            "importance": {
+              "score": 30,
+              "reason": "The builders provide the infrastructure for the academy's most important ritual, though their direct involvement is unseen.",
+              "faction": "positive"
+            }
+          }
+        ]
+      },
+      "characters": {},
+      "knows": {
+        "the_corridor_walls_are_moving_mechanically": "knows"
+      }
+    },
+    "the hooded figure": {
+      "aliases": [],
+      "description": "A broad-shouldered, rag-clad figure whose contents\u2014notched iron spikes, dark oil, and a piece of freshly broken basalt\u2014have been seized by the Hakari twins. The figure was forced through an iron-bound door by the twins and has been struck by Kira with a stolen iron spike, momentarily halting their progress in the pitch-black darkness of a new chamber. The figure is currently being pinned to the floor in the darkness, revealing an armored quality to its form. It has been exposed via a torn rag, revealing a cold, mechanical latch beneath its armor, which has caused its mechanical heartbeat to falter. A recent skirmish with the twins resulted in a jagged piece of basalt snagging on the figure's clothing, and a brief encounter with a flickering amber glow suggests the presence is part of a coordinated effort within the Trial's shadows.",
+      "purpose": "Likely an agent or scout for the Trial's forces, currently serving as the source of the iron-spike lock mystery and the catalyst for the twins' continued descent into the darkness. Their presence in the newly breached chamber suggests they are actively moving toward a specific goal despite the twins' interference. The recent confrontation suggests they are being tracked or signaled by other entities, such as a presence in the dark.",
+      "culture": "Pragmatic and secretive; uses heavy tools and rags to navigate the industrial, shifting environment of the Ninefold Trial.",
+      "resources": [
+        "Heavy tools (including a heavy metal tool seized by Kira)",
+        "Rag clothing",
+        "Knowledge of the trial's paths",
+        "Satchel containing notched iron spikes, dark oil, and a piece of freshly broken basalt"
+      ],
+      "events": [
+        "The Confrontation on the Descending Slope",
+        "The Interrogation at the Iron-Bound Door",
+        "The Forced Passage Through the Iron-Bound Door",
+        "The Skirmish at the Bend"
+      ],
+      "importance": {
+        "score": 50,
+        "reason": "A transient figure representing an immediate obstacle and potential source of information within the Trial, though not yet a major long-term player. Its mechanical nature, the sudden signal from the darkness, and its suspected coordination with other entities in the Trial elevate its significance.",
+        "faction": "neutral"
+      },
+      "relationships": {
+        "Hakari_Twins": [
+          {
+            "position": "Neutral",
+            "relation": "stranger",
+            "status": "Pursued/Forced into Unknown",
+            "importance": {
+              "score": 55,
+              "reason": "The figure's forced passage and the mystery of the lock have escalated their significance from a mere obstacle to a driving plot catalyst.",
+              "faction": "neutral"
+            }
+          }
+        ]
+      },
+      "characters": {
+        "The Hooded Figure": {
+          "position": [
+            "Pinned to the floor by the Hakari twins"
+          ],
+          "events": [
+            "The Confrontation on the Descending Slope",
+            "The Interrogation at the Iron-Bound Door",
+            "The Forced Passage Through the Iron-Bound Door",
+            "The Forced Passage Through the Iron-Bound Door"
+          ],
+          "importance": {
+            "score": 40,
+            "reason": "The central actor of the current encounter whose identity and motives drive the immediate tension.",
+            "faction": "neutral"
+          }
+        }
+      },
+      "knows": {
+        "someone_was_here_recently": "confirmed",
+        "armored_nature_of_presence": "confirmed",
+        "mechanical_latch_is_rigid_and_unyielding": "confirmed",
+        "the_presence_signaled_with_a_three_note_hum": "confirmed",
+        "the_shadow_is_a_physical_entity_in_ragged_sleeves": "confirmed"
+      }
+    },
+    "the next wave of traps": {
+      "aliases": [
+        "the next wave of traps"
+      ],
+      "description": "A potential imminent threat or environmental hazard within the Ninefold Trial's shifting architecture, suggested by sudden noises in the shadows.",
+      "purpose": "To challenge the twins' progress through the Trial and force tactical adaptation or confrontation.",
+      "culture": "Impersonal, mechanical, and reactive to movement or presence within the Trial.",
+      "resources": [
+        "environmental hazards",
+        "stealth",
+        "sudden noise/scraping"
+      ],
+      "events": [
+        "The scraping sound in the dark corridor"
+      ],
+      "importance": {
+        "score": 40,
+        "reason": "A localized, immediate threat that creates tension but does not yet hold long-term narrative weight.",
+        "faction": "negative"
+      },
+      "relationships": {
+        "the_hakari_twins": [
+          {
+            "position": "Adversary",
+            "relation": "threat",
+            "status": "active",
+            "importance": {
+              "score": 45,
+              "reason": "Represents an immediate obstacle for the twins' current objective.",
+              "faction": "negative"
+            }
+          }
+        ]
+      },
+      "characters": {},
+      "knows": {}
+    },
+    "The Armored Presence": {
+      "aliases": [
+        "The Armored Presence"
+      ],
+      "description": "A mysterious, broad-shouldered figure in rags, possessing heavy armor and carrying tools used for excavation or carving. The entity was cornered and struck by the Hakari twins, resulting in a snagged iron spike and a brief, violent struggle in the darkness. It has been exposed via a torn rag, revealing a cold, mechanical latch beneath its armor, which was destroyed by the twins. The entity's internal mechanism is now exposed and its mechanical heartbeat has ceased, leaving it a slumped, defeated husk in the aftermath of its encounter with the twins.",
+      "purpose": "To navigate the Ninefold Trial, likely involving the creation or following of fresh carvings in the stone. The presence appears to be part of a coordinated effort involving signaling and movement through the dark, acting as a guardian or agent of the Trial's shifting architecture.",
+      "culture": "Unknown; moves with singular, heavy purpose through the dark.",
+      "resources": [
+        "Heavy armor (now partially torn, revealing internal mechanical components)",
+        "Heavy metallic tools",
+        "Ragged clothing"
+      ],
+      "events": [
+        "The Skirmish in the Shifting Shadows",
+        "The Strike in the Pitch-Black Chamber"
+      ],
+      "importance": {
+        "score": 50,
+        "reason": "The entity is a direct antagonist whose presence drives the immediate scene's conflict and whose mysterious nature\u2014highlighted by the recent signal in the dark\u2014suggests a significant, long-term role in the Ninefold Trial's mysteries.",
+        "faction": "negative"
+      },
+      "relationships": {
+        "The Hakari Twins": [
+          {
+            "position": "Rival",
+            "relation": "Hostile",
+            "status": "Active",
+            "importance": {
+              "score": 55,
+              "reason": "The direct, high-stakes interrogation by the Hakari twins elevates the conflict from a mere physical struggle to a pivotal moment of discovery within the Trial.",
+              "faction": "negative"
+            }
+          }
+        ]
+      },
+      "characters": {
+        "the presence in the dark": {
+          "position": [
+            "A slumped, defeated husk in the pitch-black chamber, its armor partially breached and its internal mechanism destroyed. The entity lies immobile in the aftermath of the struggle, with the Hakari twins standing over its broken form amidst the lingering scent of ozone and sulfur."
+          ],
+          "events": [
+            "The Skirmish in the Shifting Shadows",
+            "The Strike in the Pitch-Black Chamber",
+            "The Snagged Spike Skirmish"
+          ],
+          "importance": {
+            "score": 40,
+            "reason": "The primary entity of the group, currently engaged in physical combat with the protagonists.",
+            "faction": "negative"
+          }
+        }
+      },
+      "knows": {
+        "the_hakari_twins_are_unlit": "knows"
+      }
+    },
+    "the next wave of applicants": {
+      "aliases": [
+        "The Second Wave"
+      ],
+      "description": "The subsequent cohort of hopefuls waiting at the Ashen Gate, many carrying active Embers.",
+      "purpose": "To undergo the Ninefold Trial and gain entry to Halcyon Forge Academy.",
+      "culture": "Restless and competitive; defined by the hierarchy of those with active Embers versus the unlit.",
+      "resources": [
+        "Active Embers",
+        "Trial entry permissions"
+      ],
+      "events": [
+        "Gathering at the Ashen Gate during the morning hours"
+      ],
+      "importance": {
+        "score": 20,
+        "reason": "A transient group of background characters who serve as a setting element rather than long-term narrative drivers.",
+        "faction": "neutral"
+      },
+      "relationships": {
+        "The Hakari Twins": [
+          {
+            "position": "Rivals",
+            "relation": "competitors",
+            "status": "active",
+            "importance": {
+              "score": 30,
+              "reason": "They represent the standard of success the unlit twins are measured against.",
+              "faction": "neutral"
+            }
+          }
+        ]
+      },
+      "characters": {},
+      "knows": {}
+    },
+    "the signaler in the dark": {
+      "aliases": [
+        "the hooded figure"
+      ],
+      "description": "A mysterious, broad-shouldered entity within the Ninefold Trial, characterized by a distinctive three-note signal and movement through shifting basalt corridors. The entity appears to be part of a coordinated effort and has been linked to the mechanical entities discovered by the Hakari twins, as well as a presence lurking in the shadows of the Trial.",
+      "purpose": "To navigate the Ninefold Trial, likely involving the creation or following of fresh carvings in the stone, while acting as a coordinated agent or scout within the Trial's shifting architecture.",
+      "culture": "Uses rhythmic, mechanical auditory signals (three-note hums) to communicate or mark presence in the darkness.",
+      "resources": [
+        "Amber-emitting light source",
+        "Heavy tools",
+        "Ability to navigate the dark corridor"
+      ],
+      "events": [
+        "The Signal in the Dark"
+      ],
+      "importance": {
+        "score": 45,
+        "reason": "The entity's signaling and coordinated movement suggest it is part of a larger effort within the Ninefold Trial, making its presence a persistent threat to the twins' survival.",
+        "faction": "neutral"
+      },
+      "relationships": {
+        "the_hakari_twins": [
+          {
+            "position": "Unknown",
+            "relation": "Neutral",
+            "status": "Active (Post-Skirmish)",
+            "importance": {
+              "score": 30,
+              "reason": "The entity's coordinated signaling and the twins' discovery of its mechanical nature make its presence a persistent, active threat to their survival.",
+              "faction": "neutral"
+            }
+          }
+        ]
+      },
+      "characters": {
+        "the hooded figure": {
+          "position": [
+            "Signaler"
+          ],
+          "events": [
+            "The Signal in the Dark"
+          ],
+          "importance": {
+            "score": 40,
+            "reason": "The figure's actions directly influence the twins' movements and survival strategy in the dark.",
+            "faction": "neutral"
+          }
+        }
+      },
+      "knows": {
+        "the_hakari_twins_are_in_the_corridor": "knows"
+      }
+    }
+  }
+}

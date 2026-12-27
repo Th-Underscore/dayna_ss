@@ -14,9 +14,10 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT.parent.parent))
+for p in (ROOT.parent.parent, ROOT.parent):
+    sys.path.insert(0, str(p))
 
-from extensions.dayna_ss.agents.formatted_data import FormattedData  # noqa: E402
+from dayna_ss.agents.formatted_data import FormattedData  # noqa: E402
 
 EXAMPLE = ROOT / "user_data" / "example"
 failures = []
@@ -179,7 +180,7 @@ for entry in _templates.get("_context_order", []):
     check(bool(static_out.strip()), f"no_prompt entry {dtype!r} renders non-empty")
 
 # ---- numbering: entries display their own ordinal, never the loop position
-from extensions.dayna_ss.utils.formatting import _get_jinja_env  # noqa: E402
+from dayna_ss.utils.formatting import _get_jinja_env  # noqa: E402
 
 _env = _get_jinja_env()
 _ch_out = _env.from_string(_templates["chapters"]).render(
