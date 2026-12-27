@@ -17,13 +17,14 @@ recorded as ``_message_node`` = ``"{message_idx}_1_1"``.
 from __future__ import annotations
 
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 TEST_DIR = __file__.rsplit("/", 1)[0]
-REPO_ROOT = TEST_DIR + "/../../.."
-sys.path.insert(0, REPO_ROOT)
+EXTENSION_DIR = Path(TEST_DIR).resolve().parent
+sys.path.insert(0, str(EXTENSION_DIR.parent))
 
-from extensions.dayna_ss.agents.summarizer import Summarizer  # noqa: E402
+from dayna_ss.agents.summarizer import Summarizer  # noqa: E402
 
 
 class FakeContextRetriever:

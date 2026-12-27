@@ -15,7 +15,7 @@ REPO = Path(__file__).resolve().parents[1]
 for p in (REPO, REPO / "agents", REPO.parent.parent, REPO.parent):
     sys.path.insert(0, str(p))
 
-from extensions.dayna_ss.utils.schema_parser import SchemaParser  # noqa: E402
+from dayna_ss.utils.schema_parser import SchemaParser  # noqa: E402
 
 SCENEAGG = REPO / "user_data/example/schemas/subjects_schema_sceneagg.json"
 NOSCHEMA = REPO / "user_data/example/schemas/subjects_schema_noschema.json"

@@ -8,10 +8,10 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-for p in (REPO, REPO.parent.parent):
+for p in (REPO, REPO.parent.parent, REPO.parent):
     sys.path.insert(0, str(p))
 
-from extensions.dayna_ss.utils.path_utils import (  # noqa: E402
+from dayna_ss.utils.path_utils import (  # noqa: E402
     merge_underscore_preserve,
     strip_underscore_keys,
 )

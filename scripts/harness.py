@@ -33,12 +33,12 @@ FIXTURES_DIR = TEST_DIR / "fixtures"
 GOLDEN_DIR = TEST_DIR / "golden"
 
 # Import the engine package (relies on llama_index/torch being lazily imported).
-REPO_ROOT = TEST_DIR.parent.parent.parent  # <repo>/extensions/dayna_ss/tests -> <repo>
-sys.path.insert(0, str(REPO_ROOT))
+EXTENSION_DIR = TEST_DIR.parent
+sys.path.insert(0, str(EXTENSION_DIR.parent))
 
-from extensions.dayna_ss.utils.schema_parser import SchemaParser  # noqa: E402
-from extensions.dayna_ss.agents.data_summarizer import DataSummarizer  # noqa: E402
-from extensions.dayna_ss.ui.phase_manager import PhaseManager  # noqa: E402
+from dayna_ss.utils.schema_parser import SchemaParser  # noqa: E402
+from dayna_ss.agents.data_summarizer import DataSummarizer  # noqa: E402
+from dayna_ss.ui.phase_manager import PhaseManager  # noqa: E402
 
 
 class ScriptedModel:

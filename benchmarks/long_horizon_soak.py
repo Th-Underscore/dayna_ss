@@ -143,7 +143,7 @@ def _delta_stats(before: dict, after: dict) -> dict:
 TEST_DIR = Path(__file__).parent
 REPO_ROOT = TEST_DIR.parent.parent.parent
 EXTENSION_DIR = TEST_DIR.parent
-sys.path.insert(0, str(REPO_ROOT))
+sys.path.insert(0, str(EXTENSION_DIR.parent))
 
 from cloud_client import (CloudModel, CloudError, DEFAULT_ENDPOINT)
 import beat_attribution  # noqa: E402
@@ -3849,7 +3849,7 @@ class SoakRun:
     # ----------------------------------------------------------- runtime ---
 
     def _configure_runtime(self, sandbox: Path) -> None:
-        from extensions.dayna_ss.runtime import runtime
+        from dayna_ss.runtime import runtime
 
         current_character = {"name": f"soak_{self.spreadsheet['id']}"}
         runtime.configure(
@@ -3867,7 +3867,7 @@ class SoakRun:
         )
 
     def _make_summarizer(self, sandbox: Path):
-        from extensions.dayna_ss.agents.summarizer import Summarizer
+        from dayna_ss.agents.summarizer import Summarizer
         self._configure_runtime(sandbox)
         self.summarizer = Summarizer()
         self.summarizer.config["max_subject_workers"] = self.args.max_subject_workers
@@ -3920,7 +3920,7 @@ class SoakRun:
             return cached
         found: dict = {}
         try:
-            from extensions.dayna_ss.runtime import runtime
+            from dayna_ss.runtime import runtime
             for rel in ("user_data/example/format_templates.json", "user_data/format_templates.json"):
                 p = Path(runtime.extension_dir) / rel
                 if p.exists():
@@ -4111,7 +4111,7 @@ class SoakRun:
         return "\n".join(lines)
 
     def run_turn(self, turn: int) -> dict:
-        from extensions.dayna_ss.agents.summarizer import Summarizer  # noqa: F401
+        from dayna_ss.agents.summarizer import Summarizer  # noqa: F401
 
         args = self.args
         spread = self.spreadsheet
@@ -4164,11 +4164,11 @@ class SoakRun:
             # NEXT ARC: prefix feeds. Prepending the literal prefix here does
             # nothing: the harness never routes through TGWUI's
             # chat_input_modifier, and the engine only parsed prefixes there.
-            from extensions.dayna_ss.runtime import runtime
+            from dayna_ss.runtime import runtime
             runtime.persistent_ui_state["force_next_arc"] = True
         soak_log(1.875)
         if getattr(args, "force_chapter_turn", 0) and turn == args.force_chapter_turn:
-            from extensions.dayna_ss.runtime import runtime
+            from dayna_ss.runtime import runtime
             runtime.persistent_ui_state["force_next_chapter"] = True
         soak_log(1.9875)
 
@@ -4329,9 +4329,9 @@ class SoakRun:
         No retrieval / chunking / scene machinery — validates spreadsheet + config
         quickly before committing to Level 2.
         """
-        from extensions.dayna_ss.agents.data_summarizer import DataSummarizer
-        from extensions.dayna_ss.ui.phase_manager import PhaseManager
-        from extensions.dayna_ss.utils.schema_parser import SchemaParser
+        from dayna_ss.agents.data_summarizer import DataSummarizer
+        from dayna_ss.ui.phase_manager import PhaseManager
+        from dayna_ss.utils.schema_parser import SchemaParser
 
         spread = self.spreadsheet
         state_dir = self._current_state_dir()
@@ -4857,7 +4857,7 @@ def main() -> int:
     sandbox = run_dir / "sandbox"
     sandbox.mkdir(parents=True, exist_ok=True)
     (sandbox / "user_data" / "example").mkdir(parents=True, exist_ok=True)
-    ext = REPO_ROOT / "extensions" / "dayna_ss"
+    ext = EXTENSION_DIR
     for f in ("subjects_schema.json", "format_templates.json"):
         src = ext / "user_data" / "example" / f
         if src.exists():

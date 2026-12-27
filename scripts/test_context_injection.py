@@ -59,8 +59,8 @@ import sys
 import time
 from pathlib import Path
 
-# Add parent so we can import from extensions/dayna_ss
-ROOT = Path(__file__).resolve().parent.parent.parent.parent
+# Add the extensions dir so the package imports as `dayna_ss`
+ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT))
 
 # Add tests dir so we can import LongHorizonSoakTest and related
@@ -71,8 +71,8 @@ sys.path.insert(0, str(TESTS_DIR))
 from long_horizon_soak import LocalModel, resolve_local_key
 
 # Real DSS formatting engine — renders entities exactly as the summarizer does
-from extensions.dayna_ss.agents.formatted_data import FormattedData
-from extensions.dayna_ss.utils.text_parsing import strip_thinking
+from dayna_ss.agents.formatted_data import FormattedData
+from dayna_ss.utils.text_parsing import strip_thinking
 
 
 def parse_inline_instructions(text: str) -> tuple[str, list[str]]:
@@ -320,8 +320,8 @@ class ContextInjectionTest:
         Summarizer instance — the same setup the soak does in
         _make_summarizer / _configure_runtime.
         """
-        from extensions.dayna_ss.runtime import runtime
-        from extensions.dayna_ss.agents.summarizer import Summarizer
+        from dayna_ss.runtime import runtime
+        from dayna_ss.agents.summarizer import Summarizer
 
         # RAG (MessageChunker) requires llama_index which deadlocks on this WSL
         # environment. The context_retriever now handles this gracefully — the
@@ -338,7 +338,7 @@ class ContextInjectionTest:
         self._unique_id = f"soak_{self._seed}"
 
         # Load the spreadsheet (path in manifest is relative to tests/)
-        tests_dir = Path(__file__).resolve().parent  # extensions/dayna_ss/tests/
+        tests_dir = Path(__file__).resolve().parent  # dayna_ss/scripts/
         spreadsheet_file = tests_dir / self._spreadsheet_path
         if not spreadsheet_file.exists():
             raise RuntimeError(f"Spreadsheet not found: {spreadsheet_file}")

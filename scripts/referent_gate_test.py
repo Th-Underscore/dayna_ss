@@ -24,11 +24,11 @@ import sys
 from pathlib import Path
 
 TEST_DIR = Path(__file__).parent
-REPO_ROOT = TEST_DIR.parent.parent.parent
-sys.path.insert(0, str(REPO_ROOT))
+EXTENSION_DIR = TEST_DIR.parent
+sys.path.insert(0, str(EXTENSION_DIR.parent))
 
-from extensions.dayna_ss.utils.formatting import format_str_or_jinja  # noqa: E402
-from extensions.dayna_ss.agents.data_summarizer.parsing import (  # noqa: E402
+from dayna_ss.utils.formatting import format_str_or_jinja  # noqa: E402
+from dayna_ss.agents.data_summarizer.parsing import (  # noqa: E402
     _filter_new_entry_names,
     _retarget_value,
 )
@@ -36,8 +36,8 @@ from extensions.dayna_ss.agents.data_summarizer.parsing import (  # noqa: E402
 # Both shipped schemas must carry identical patch text (two source files, one
 # patch) — assert over both.
 SCHEMA_PATHS = [
-    REPO_ROOT / "extensions/dayna_ss/user_data/example/subjects_schema.json",
-    REPO_ROOT / "extensions/dayna_ss/user_data/example/schemas/subjects_schema_sceneagg.json",
+    EXTENSION_DIR / "user_data/example/subjects_schema.json",
+    EXTENSION_DIR / "user_data/example/schemas/subjects_schema_sceneagg.json",
 ]
 
 # A target node with DISTINCTIVE markers (used to prove its content is inlined),

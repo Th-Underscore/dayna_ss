@@ -14,9 +14,9 @@ REPO = Path(__file__).resolve().parents[1]
 for p in (REPO, REPO / "agents", REPO.parent.parent, REPO.parent):
     sys.path.insert(0, str(p))
 
-from extensions.dayna_ss.agents.data_summarizer.turn import DataTurn  # noqa: E402
-from extensions.dayna_ss.agents.data_summarizer.updates import Updates  # noqa: E402
-from extensions.dayna_ss.utils.schema_parser import SchemaParser  # noqa: E402
+from dayna_ss.agents.data_summarizer.turn import DataTurn  # noqa: E402
+from dayna_ss.agents.data_summarizer.updates import Updates  # noqa: E402
+from dayna_ss.utils.schema_parser import SchemaParser  # noqa: E402
 
 SCENEAGG = REPO / "user_data/example/schemas/subjects_schema_sceneagg.json"
 sp = SchemaParser(str(SCENEAGG), include_descriptions=True)

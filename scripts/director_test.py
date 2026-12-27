@@ -22,11 +22,11 @@ from types import SimpleNamespace
 from typing import Any, Generator
 
 TEST_DIR = Path(__file__).parent
-REPO_ROOT = TEST_DIR.parent.parent.parent
-sys.path.insert(0, str(REPO_ROOT))
+EXTENSION_DIR = TEST_DIR.parent
+sys.path.insert(0, str(EXTENSION_DIR.parent))
 
-from extensions.dayna_ss.agents.summarizer import Summarizer  # noqa: E402
-from extensions.dayna_ss.runtime import runtime  # noqa: E402
+from dayna_ss.agents.summarizer import Summarizer  # noqa: E402
+from dayna_ss.runtime import runtime  # noqa: E402
 
 
 class FakeModel:

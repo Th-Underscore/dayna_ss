@@ -7,9 +7,9 @@ REPO = Path(__file__).resolve().parents[1]
 for p in (REPO, REPO / "agents", REPO.parent.parent, REPO.parent):
     sys.path.insert(0, str(p))
 
-from extensions.dayna_ss.agents.data_summarizer.core import DataSummarizer  # noqa: E402
-from extensions.dayna_ss.utils.schema_parser import SchemaParser  # noqa: E402
-from extensions.dayna_ss.utils.subject_names import (  # noqa: E402
+from dayna_ss.agents.data_summarizer.core import DataSummarizer  # noqa: E402
+from dayna_ss.utils.schema_parser import SchemaParser  # noqa: E402
+from dayna_ss.utils.subject_names import (  # noqa: E402
     configure_subject_names,
     dynamic_option_fields,
     nearest_referents,
@@ -65,7 +65,7 @@ def validate(stub, resp, schema=CHAR, data=None):
 LIVE = ["bran_gale_lit_ember", "hakari_twins_present", "sweeper_stopped_at_door"]
 
 # --- the trait is declared where the referent lives -----------------------------------------
-from extensions.dayna_ss.agents.data_summarizer.turn import DataTurn  # noqa: E402
+from dayna_ss.agents.data_summarizer.turn import DataTurn  # noqa: E402
 
 chk("Character declares every relationship field as dynamic-options",
     list(dynamic_option_fields(CHAR)) == ["relationships", "group_status", "knows"],
@@ -195,7 +195,7 @@ valid, errors = validate(stub, [{"path": "knows._history", "value": []}])
 chk("a private _-prefixed key is not referent-checked", len(valid) == 1 and not errors, f"{valid} {errors}")
 
 # --- punctuation-only variants canonicalize onto the one live key ----------------------------
-from extensions.dayna_ss.agents.data_summarizer.parsing import resolve_live_referent  # noqa: E402
+from dayna_ss.agents.data_summarizer.parsing import resolve_live_referent  # noqa: E402
 
 check_ds = make_ds(LIVE, characters=["Kira Hakari", "Soren Hakari"], groups=["the Examiner"],
                    elements=["The Examiner's chalk slate", "The mason's notch"],
@@ -273,8 +273,8 @@ chk("ranking caps at three candidates",
 
 
 # --- supply side (11.6.6): the legal key list and the example placeholder --------------------
-from extensions.dayna_ss.agents.data_summarizer.prompts import Prompts  # noqa: E402
-from extensions.dayna_ss.utils.formatting import format_str_or_jinja  # noqa: E402
+from dayna_ss.agents.data_summarizer.prompts import Prompts  # noqa: E402
+from dayna_ss.utils.formatting import format_str_or_jinja  # noqa: E402
 
 
 def make_prompts(live=None, minted=None):

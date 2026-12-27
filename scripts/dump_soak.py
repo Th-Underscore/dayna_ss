@@ -239,8 +239,8 @@ def cmd_bundle(a):
 
 # --------------------------------------------------------------- prompts ---
 
-def _repo_root() -> Path:
-    return Path(__file__).resolve().parents[3]
+def _extension_dir() -> Path:
+    return Path(__file__).resolve().parents[1]
 
 
 def _load_history_pairs(run_dir: Path, upto: int) -> list[list[str]]:
@@ -316,8 +316,8 @@ def cmd_prompts(a):
       * plug a recording model into runtime, with step-aware canned replies,
       * run the REAL summarize_latest_state for exchange N.
     """
-    repo = _repo_root()
-    root_str = str(repo)
+    ext = _extension_dir()
+    root_str = str(ext.parent)
     if root_str not in sys.path:
         sys.path.insert(0, root_str)
 
@@ -334,7 +334,7 @@ def cmd_prompts(a):
     import shutil as _shutil
     import tempfile
 
-    from extensions.dayna_ss.utils import background_importer as _bi
+    from dayna_ss.utils import background_importer as _bi
     import threading as _threading
 
     def _sync_start(module_name, attribute_name=None):
@@ -348,15 +348,15 @@ def cmd_prompts(a):
     _bi.start_background_import = _sync_start
 
     spread_path = (Path(a.spreadsheet) if a.spreadsheet else
-                   repo / "extensions/dayna_ss/tests" / getattr(margs, "spreadsheet", ""))
-    from extensions.dayna_ss.tests.long_horizon_soak import load_spreadsheet
+                   ext / "benchmarks" / "spreadsheets" / getattr(margs, "spreadsheet", ""))
+    from dayna_ss.tests.long_horizon_soak import load_spreadsheet
     spreadsheet = load_spreadsheet(spread_path)
     greeting = spreadsheet.get("greeting", "")
     char2 = spreadsheet["characters"]["name2"]["name"]
 
-    from extensions.dayna_ss.runtime import runtime
-    from extensions.dayna_ss.agents.summarizer import Summarizer
-    from extensions.dayna_ss.tests.long_horizon_soak import build_state
+    from dayna_ss.runtime import runtime
+    from dayna_ss.agents.summarizer import Summarizer
+    from dayna_ss.tests.long_horizon_soak import build_state
 
     for turn in a.turns:
         result_n = _result(rd, turn)
