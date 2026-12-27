@@ -1,0 +1,121 @@
+{
+  "what": "Kira and Soren attempt to pry a sludge-covered flask from the shadows of the Basalt Maze",
+  "start": {
+    "who": {
+      "characters": [
+        {
+          "name": "Kira Hakari",
+          "location": "The dark, foggy bend of the basalt passage"
+        },
+        {
+          "name": "Soren Hakari",
+          "location": "The dark, foggy bend of the basalt passage"
+        }
+      ],
+      "groups": [
+        {
+          "name": "glowing applicants",
+          "location": "Ashen Gate"
+        }
+      ],
+      "elements": [
+        {
+          "name": "Ashen Gate",
+          "location": "The Cinder Reach"
+        },
+        {
+          "name": "chalk slate",
+          "location": "Ashen Gate"
+        }
+      ]
+    },
+    "when": {
+      "date": "N/A",
+      "time": "Early morning",
+      "specific_time": "06:27",
+      "_message_node": "36_1_1"
+    },
+    "where": "The dark, foggy bend of the basalt passage",
+    "why": [
+      {
+        "name": "Pursuing the Silhouette",
+        "details": "Kira and Soren are tracking the mysterious, wet shape to uncover its purpose and secure their path through the maze."
+      }
+    ]
+  },
+  "now": {
+    "who": {
+      "characters": [
+        {
+          "name": "Kira Hakari",
+          "location": "The dark, foggy bend of the basalt passage"
+        },
+        {
+          "name": "Soren Hakari",
+          "location": "The dark, foggy bend of the basalt passage"
+        }
+      ],
+      "groups": [
+        {
+          "name": "glowing applicants",
+          "location": "Ashen Gate"
+        }
+      ],
+      "elements": [
+        {
+          "name": "Ashen Gate",
+          "location": "The Cinder Reach"
+        },
+        {
+          "name": "chalk slate",
+          "location": "Ashen Gate"
+        }
+      ]
+    },
+    "when": {
+      "date": "N/A",
+      "time": "Early morning",
+      "specific_time": "06:27",
+      "_message_node": "36_1_1"
+    },
+    "where": "The dark, foggy bend of the basalt passage",
+    "why": [
+      {
+        "name": "Pursuing the Silhouette",
+        "details": "Kira and Soren are tracking the mysterious, wet shape to uncover its purpose and secure their path through the maze."
+      }
+    ]
+  },
+  "_scene_start_message": 36,
+  "_scene_number": 8,
+  "current_scene": {
+    "start": {
+      "when": {
+        "date": "N/A",
+        "time": "Early morning",
+        "specific_time": "06:36",
+        "_message_node": "38_1_1"
+      },
+      "who": {
+        "characters": []
+      },
+      "where": "The dark, foggy bend of the basalt passage",
+      "why": []
+    },
+    "now": {
+      "who": {
+        "characters": []
+      },
+      "when": {
+        "date": "N/A",
+        "time": "Early morning",
+        "specific_time": "06:36"
+      },
+      "where": "The dark, foggy bend of the basalt passage",
+      "why": []
+    },
+    "what": "Kira and Soren struggle to pry a sludge-covered flask from the dark, foggy bend of the basalt passage."
+  },
+  "_chapter_number": 2,
+  "_chapter_start_scene": 7
+}

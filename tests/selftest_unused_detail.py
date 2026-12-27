@@ -24,8 +24,10 @@ except SystemExit:
 
 failures = []
 
+from example_fixtures import example_sheet
+
 # ---- prompt rendering, both shapes -----------------------------------------
-sheet = json.loads((ROOT / "benchmarks" / "spreadsheets" / "shounen_twins.json").read_text(encoding="utf-8"))
+sheet = json.loads(example_sheet().read_text(encoding="utf-8"))
 msgs = soak.build_judge_messages(sheet, [], [], [["u", "r"]], "STATE", "the reply",
                                  memory_key={}, unused_detail_names=None)
 sysmsg = msgs[0]["content"]

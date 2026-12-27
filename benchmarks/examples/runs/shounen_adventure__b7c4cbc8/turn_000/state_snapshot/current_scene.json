@@ -1,0 +1,99 @@
+{
+  "what": "Kira and Soren confront Examiner Hesper Lowe at the Ashen Gate",
+  "start": {
+    "who": {
+      "characters": [
+        {
+          "name": "Soren Hakari",
+          "location": "The Ashen Gate"
+        },
+        {
+          "name": "Kira Hakari",
+          "location": "The Ashen Gate"
+        },
+        {
+          "name": "Examiner Hesper Lowe",
+          "location": "The Ashen Gate"
+        }
+      ],
+      "groups": [
+        {
+          "name": "glowing applicants",
+          "location": "Ashen Gate"
+        }
+      ],
+      "elements": [
+        {
+          "name": "Ashen Gate",
+          "location": "The Cinder Reach"
+        },
+        {
+          "name": "chalk slate",
+          "location": "Ashen Gate"
+        }
+      ]
+    },
+    "when": {
+      "date": "N/A",
+      "time": "Dawn",
+      "specific_time": "Dawn",
+      "_message_node": "4_1_1"
+    },
+    "where": "The Ashen Gate, Halcyon Forge Academy",
+    "why": [
+      {
+        "name": "Confrontation",
+        "details": "The twins are asserting their readiness for the Ninefold Trial despite their unlit Embers."
+      }
+    ]
+  },
+  "now": {
+    "who": {
+      "characters": [
+        {
+          "name": "Soren Hakari",
+          "location": "The Ashen Gate"
+        },
+        {
+          "name": "Kira Hakari",
+          "location": "The Ashen Gate"
+        },
+        {
+          "name": "Examiner Hesper Lowe",
+          "location": "The Ashen Gate"
+        }
+      ],
+      "groups": [
+        {
+          "name": "glowing applicants",
+          "location": "Ashen Gate"
+        }
+      ],
+      "elements": [
+        {
+          "name": "Ashen Gate",
+          "location": "The Cinder Reach"
+        },
+        {
+          "name": "chalk slate",
+          "location": "Ashen Gate"
+        }
+      ]
+    },
+    "when": {
+      "date": "N/A",
+      "time": "Dawn",
+      "specific_time": "Dawn",
+      "_message_node": "4_1_1"
+    },
+    "where": "The Ashen Gate, Halcyon Forge Academy",
+    "why": [
+      {
+        "name": "Confrontation",
+        "details": "The twins are asserting their readiness for the Ninefold Trial despite their unlit Embers."
+      }
+    ]
+  },
+  "_scene_start_message": 2,
+  "_scene_number": 2
+}

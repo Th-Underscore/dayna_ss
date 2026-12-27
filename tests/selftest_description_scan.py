@@ -30,7 +30,9 @@ parsing = importlib.import_module(f"{_ROOT_NAME}.agents.data_summarizer.parsing"
 _description_candidates = parsing._description_candidates
 _reciprocal_name_mention = parsing._reciprocal_name_mention
 
-FIXTURE = ROOT / "benchmarks" / "runs" / "shounen_adventure__56b797bb" / "turn_039" / "state_snapshot" / "characters.json"
+from example_fixtures import run_dir
+
+FIXTURE = run_dir("shounen_adventure__56b797bb") / "turn_039" / "state_snapshot" / "characters.json"
 fails = []
 
 

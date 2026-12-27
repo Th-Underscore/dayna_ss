@@ -20,10 +20,11 @@ from dayna_ss.utils.subject_names import configure_subject_names
 SCHEMA = Path(__file__).resolve().parent.parent / "user_data" / "example" / "schemas" / "subjects_schema_noschema.json"
 configure_subject_names(SchemaParser(str(SCHEMA)))
 
-# a surviving run fixture: the original path was removed during the runs/ cleanup, and
-# this sibling carries the same 2-archival-unit shape the checks assert against.
-RUN = (Path(__file__).resolve().parent.parent / "benchmarks" / "runs"
-       / "shounen_adventure__9c690aae")
+# the fixture run: benchmarks/runs when the full run is present, else the committed
+# turn_052 snapshot under benchmarks/examples/ (same 2-archival-unit shape).
+from example_fixtures import run_dir  # noqa: E402
+
+RUN = run_dir("shounen_adventure__9c690aae")
 SNAP = sorted(RUN.glob("turn_*"), key=lambda p: int(p.name.split("_")[1]))[-1] / "state_snapshot"
 
 failures = []

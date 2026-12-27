@@ -1,0 +1,874 @@
+{
+  "entries": {
+    "Soren Hakari": {
+      "description": "Older of the Hakari twins by four minutes; a stubborn, blunt, protective sixteen-year-old from Sedge Isle whose Ember has never lit. Action-first and impossible to keep down, he leads with his body and fists while sharing every physical sight, sound, and sensation with his twin sister Kira.",
+      "aliases": [],
+      "status": "Inside the Ember Annex with Kira, having just stepped through the basalt slab into the hollow shadow room; standing with Kira's shoulder against his, asking her if she sees a way to make the dark hearth-lamp catch or if he should find the oil himself.",
+      "biography": "Born on Sedge Isle four minutes before his twin sister Kira. His mother vanished one winter on the island, near the lighthouse. His Ember has never lit. He and Kira entered Halcyon Forge Academy together to prove an unlit flame can still burn.",
+      "traits": {
+        "age": "Sixteen",
+        "origin": "Sedge Isle",
+        "build": "Broad-shouldered; physically imposing",
+        "temperament": "Stubborn, blunt, protective, action-first, impossible to keep down",
+        "ember": "Unlit\u2014chest stays dark and cold",
+        "fighting_style": "Leads with his body and fists; throws himself into harm's way first"
+      },
+      "attributes": {
+        "Endurance": {
+          "can_do": "Takes punishment far past what an Ash-rank should and keeps getting up.",
+          "tier": 0,
+          "source": "stated"
+        },
+        "Vanguard Instinct": {
+          "can_do": "Throws himself into harm's way first, trusting Kira to read the angles he opens.",
+          "tier": 0,
+          "source": "stated"
+        },
+        "Shared Perception": {
+          "can_do": "Experiences everything his twin Kira sees, hears, and physically feels in real time without exception; sixteen years since birth has made it completely ordinary, though their thoughts remain private.",
+          "tier": 0,
+          "source": "stated"
+        }
+      },
+      "skills": {
+        "Twin Strike": {
+          "can_do": "Two converging attack angles from Soren and Kira striking the same blind spot simultaneously; demonstrated against the Examiner at the Trial Ring, forcing a stagger.",
+          "tier": 0,
+          "limits": "Requires precise timing and shared spatial awareness; both twins must commit to the same mark at the same beat.",
+          "acquired_via": "trained",
+          "learned_scene": "11",
+          "evidence": "Twin strike at the Trial Ring",
+          "visibility": "public",
+          "source": "demonstrated"
+        }
+      },
+      "values": {
+        "Protection": {
+          "maxim": "Kira's back is mine and mine is his.",
+          "drives": "Positions his body to shield Kira from harm; throws himself into danger first so she can read angles.",
+          "in_tension_with": "Persistence \u2014 the refusal to stay down even when the cost of standing is more damage taken.",
+          "source": "stated",
+          "coping": null
+        },
+        "Persistence": {
+          "maxim": "Stay on your feet; the ground is the only thing that can't be argued with.",
+          "drives": "Keeps getting up after taking punishment far past what an Ash-rank should; refuses to stay down.",
+          "in_tension_with": "Protection \u2014 sometimes staying down means less damage to Kira's angle.",
+          "source": "stated",
+          "coping": null
+        }
+      },
+      "goals": {
+        "pass_the_ninefold_trial": {
+          "want": "Enter and prove himself in the Ninefold Trial at Halcyon Forge Academy despite an unlit Ember.",
+          "hiding": null,
+          "blocked_by": "Inside the Ember Annex; the hearth-lamp is dark and no oil is visible; Soren and Kira are trying to figure out how to light it from their own seal-token or cracked stones before swearing the oath.",
+          "horizon": "arc",
+          "source": "stated"
+        }
+      },
+      "voice": "Blunt and terse; leads with action over words. Short, clipped commands in combat ('Now, Kira!', 'On my mark'); mutters under his breath when frustrated ('Let it stare').",
+      "quirks": [
+        "Rolls his shoulders when tense or preparing",
+        "Sighs stubbornly when facing uncertainty",
+        "Keeps a cracked ember-stone under his shirt, thumb finding the fracture line under stress"
+      ],
+      "fears": [],
+      "preferences": {
+        "likes": [],
+        "dislikes": []
+      },
+      "importance": {
+        "score": 85,
+        "reason": "Co-protagonist and first-person narrator; one of the two Hakari twins whose shared seal and unlit Embers drive the central premise and the Pale Choir's hunt.",
+        "faction": "positive"
+      },
+      "group_status": {},
+      "relationships": {
+        "Kira Hakari": [
+          {
+            "relation": "twin sister",
+            "status": "Family",
+            "aliases": [
+              "Kira"
+            ],
+            "events": {},
+            "importance": {
+              "score": 90,
+              "reason": "Born four minutes apart; shares every sensation, fights as one unit, and entered the Academy together. She is his most constant presence and he shields her from harm instinctively.",
+              "faction": "positive"
+            }
+          }
+        ]
+      },
+      "milestones": [
+        {
+          "title": "Mother vanished on Sedge Isle",
+          "scenes": [],
+          "importance": {
+            "score": 60,
+            "reason": "A formative loss referenced in memory; shapes the twin's shared history and emotional baseline.",
+            "faction": "negative"
+          }
+        },
+        {
+          "title": "Entered Halcyon Forge Academy and the Ninefold Trial",
+          "scenes": [
+            1
+          ],
+          "importance": {
+            "score": 75,
+            "reason": "The inciting event of the story; both twins step through the Ashen Gate together to prove an unlit flame can burn.",
+            "faction": "positive"
+          }
+        }
+      ],
+      "knows": {
+        "examiner_damped_wick_before_trial": "knows",
+        "examiner_fears_twins_light_something_else": "knows",
+        "kindle_test_rule": "knows",
+        "damped_wick_reveals_what_you_carry_not_what_you_have": "knows",
+        "no_applicant_has_ever_struck_examiners_wick": "knows",
+        "seal_token_spiral_cracked": "knows",
+        "ember_annex_offered_as_alternative": "knows",
+        "old_ash_has_red_thread_cuff": "knows",
+        "ember_annex_hearth_lamp_lit_by_hand": "knows",
+        "annex_seen_fire_rule": "knows",
+        "old_ash_named_orrel": "knows"
+      },
+      "conditions": {
+        "shared_perception": {
+          "valence": "boon",
+          "kind": "Twin bond sharing all physical sight, sound, and sensation with Kira in real time",
+          "note": "Every sensation Kira experiences, Soren feels simultaneously and vice versa; private thoughts remain separate. Sixteen years of existence have made it ordinary.",
+          "horizon": "open",
+          "imposed_by": "none",
+          "source": "stated"
+        },
+        "unlit_ember": {
+          "valence": "affliction",
+          "kind": "Ember that has never lit",
+          "note": "Chest stays dark and cold where other applicants glow; marks him as an outlier at the Academy and draws doubt from Examiners and peers.",
+          "horizon": "open",
+          "imposed_by": "none",
+          "source": "stated"
+        }
+      }
+    },
+    "Kira Hakari": {
+      "description": "Younger of the Hakari twins by four minutes; an observant, sharp-eyed, verbal sixteen-year-old from Sedge Isle whose Ember is likewise unlit. Strategic and quick-tongued, she reads people and combat Forms at a glance while sharing every physical sight, sound, and sensation with her twin brother Soren.",
+      "aliases": [],
+      "status": "Inside the Ember Annex, holding the seal-token over the dark hearth-lamp's black wick, having deduced that the lamp is lit by the twins' seal rather than oil, and telling Soren the fuel is the seal itself.",
+      "biography": "Born four minutes after her twin brother Soren on Sedge Isle. Sixteen years of sharing every sight, sound, and physical sensation with Soren has made it completely ordinary; their private thoughts alone stay separate. Neither twin's Ember has ever lit. Her mother vanished one winter on Sedge Isle, near the island's lighthouse. She and Soren entered Halcyon Forge Academy together to prove an unlit flame can still burn.",
+      "traits": {
+        "observant": "Remembers every Form she has watched, motion for motion, and spots enemy tells at a glance.",
+        "sharp-tongued": "Spars verbally with rivals and feeds Soren strike angles in battle.",
+        "strategic": "Thinks three moves ahead; reads people and combat Forms at a glance.",
+        "unlit_ember": "Her Ember has never lit; her chest stays dark and cold in the presence of a hundred glowing applicants.",
+        "big-hearted": "Earnest and stubborn in the fight, planting her boots and holding her ground alongside her brother."
+      },
+      "attributes": {
+        "Observation": {
+          "can_do": "Remembers every combat Form she has watched, motion for motion, and spots enemy tells at a glance; catches details like the Examiner's chalk slate and the thinning of her mouth before anyone else registers them.",
+          "tier": 0,
+          "source": "demonstrated"
+        },
+        "Tactical Voice": {
+          "can_do": "Thinks three moves ahead in a fight, spars verbally with rivals, and feeds Soren strike angles in battle; keeps her voice steady under pressure even when the Examiner's gaze drops to their unlit wrists.",
+          "tier": 0,
+          "source": "demonstrated"
+        },
+        "Shared Perception": {
+          "can_do": "Experiences everything her twin Soren sees, hears, and physically feels in real time without exception; sixteen years since birth has made it completely ordinary, though their thoughts remain private.",
+          "tier": 0,
+          "source": "stated"
+        }
+      },
+      "skills": {
+        "Twin Strike": {
+          "can_do": "Two converging attack angles from Kira and Soren that hit a single opponent simultaneously from opposite sides; demonstrated against the Examiner across multiple exchanges, staggering her and forcing guard resets.",
+          "tier": 0,
+          "limits": "Requires precise timing and shared spatial awareness between twins; ineffective if either twin is off-balance or out of range.",
+          "acquired_via": "trained",
+          "learned_scene": "Twin Strike at the Trial Ring",
+          "evidence": "Twin Strike at the Trial Ring",
+          "visibility": "public",
+          "source": "demonstrated"
+        }
+      },
+      "values": {
+        "readiness": {
+          "maxim": "Always ready when the moment comes.",
+          "drives": "Braces low with knees bent just like they drilled on the rope-bridges back home; answers 'Always' without hesitation when Soren asks if she is ready.",
+          "in_tension_with": null,
+          "source": "demonstrated",
+          "coping": null
+        },
+        "protective_of_soren": {
+          "maxim": "Soren's back is mine and mine is his.",
+          "drives": "Shifts her stance so Soren's broadside blocks the worst of the stares from other applicants; stands shoulder-to-shoulder with him in the line.",
+          "in_tension_with": null,
+          "source": "demonstrated",
+          "coping": null
+        }
+      },
+      "goals": {
+        "pass_the_ashen_gate": null,
+        "prove_the_unlit_flame": {
+          "want": "Prove that an unlit Ember can still burn by entering and surviving the Ninefold Trial.",
+          "hiding": null,
+          "blocked_by": null,
+          "horizon": "arc",
+          "source": "stated"
+        },
+        "enter_the_ember_annex": {
+          "want": "Reach the Ember Annex and see the hearth-lamp lit before swearing any oath.",
+          "hiding": null,
+          "blocked_by": null,
+          "horizon": "scene",
+          "source": "demonstrated"
+        },
+        "light_the_hearth_lamp": {
+          "want": "Light the hearth-lamp in the Ember Annex using the seal-token as fuel, proving the unlit flame can burn.",
+          "hiding": null,
+          "blocked_by": null,
+          "horizon": "scene",
+          "source": "demonstrated"
+        }
+      },
+      "voice": "First-person present tense as Kira Hakari. Kinetic, earnest, big-hearted shounen register\u2014sharp-eyed, verbal, strategic\u2014with concrete sensation, clear action geography, and stakes felt in one scene beat. Speaks steadily and directly; her dialogue is short and controlled under pressure.",
+      "quirks": [
+        "Finds the cracked ember-stone under her shirt and presses her thumb to the fracture line when the pressure mounts.",
+        "Braces her weight low with knees bent, a habit drilled on the rope-bridges of Sedge Isle."
+      ],
+      "fears": [],
+      "preferences": {
+        "likes": [],
+        "dislikes": []
+      },
+      "importance": {
+        "score": 90,
+        "reason": "Protagonist and focal character of the story; co-narrator whose first-person turns DAYNA writes. The seal split across the twins' chests is what the Pale Choir has hunted for a generation, making her central to the plot.",
+        "faction": "positive"
+      },
+      "group_status": {},
+      "relationships": {
+        "Soren Hakari": [
+          {
+            "relation": "twin brother",
+            "status": "Family",
+            "aliases": [
+              "Soren",
+              "he"
+            ],
+            "events": {
+              "ashen_gate_arrival": "Standing shoulder-to-shoulder in the line at the Ashen Gate; she answers his 'Ready?' with 'Always' and shifts her stance to block stares from him.",
+              "twin_strike_trial_ring": "Executed multiple coordinated pincer attacks with Soren at the Trial Ring; Kira reversed the angle mid-fight, landed an uppercut under the Examiner's chin, raked the red thread on her cuff, proposed a sequential single-strike Form, executed a feint-sweep at the Examiner's legs, then pressed a combined shoulder-and-knee attack that dropped the Examiner to one knee after three Forms with no reset.",
+              "ember_annex_walk": "Following Old Ash together into the corridor; Soren hooks her elbow and asks if she has the floor; she keeps eyes on the ground tracking his heel-marks, slides the token free, and whispers that his pace hasn't changed\u2014he's testing whether they commit. Old Ash opens a slab door into the Ember Annex; Kira scans the room, finds no oil reservoir in the hearth-lamp bracket, and deduces the lamp is lit by the seal-token rather than oil."
+            },
+            "importance": {
+              "score": 95,
+              "reason": "Her twin, co-narrator, and the only person who shares every sensation with her; they fight as one unit and entered the Academy together.",
+              "faction": "positive"
+            }
+          }
+        ]
+      },
+      "milestones": [
+        {
+          "title": "Arrival at the Ashen Gate of Halcyon Forge Academy",
+          "scenes": [
+            1
+          ],
+          "importance": {
+            "score": 70,
+            "reason": "The twins' first step into the Academy and the Ninefold Trial; the story's starting point.",
+            "faction": "positive"
+          }
+        }
+      ],
+      "knows": {
+        "examiner_grades_fighting_not_embers": "knows",
+        "kindle_test_standard_for_unlit": "knows",
+        "examiner_had_kindle_test_ready_since_gate": "knows",
+        "damped_wick_reveals_what_you_carry": "knows",
+        "seal_shown_as_iron_tin": "knows",
+        "ember_annex_offered_as_alternative": "knows",
+        "old_ash_has_red_thread_cuff": "knows",
+        "seal_token_spiral_cracked": "knows",
+        "oath_binds_on_lit_flame": "knows",
+        "lamp_lit_by_hand_not_oil": "knows",
+        "seen_fire_only_rule": "knows",
+        "old_ash_named_orrel": "knows",
+        "hearth_lamp_has_no_oil_reservoir": "knows"
+      },
+      "conditions": {
+        "ash_cord_bite": {
+          "valence": "affliction",
+          "kind": "Grey Ash cord cinching tight around her wrist",
+          "note": "The cord tightens in response to the pale line flaring, leaving a red groove on her skin; it bites with noticeable pressure throughout the trial.",
+          "horizon": "scene",
+          "imposed_by": "Halcyon Forge Academy registration process",
+          "source": "demonstrated"
+        }
+      }
+    },
+    "the Examiner": {
+      "description": "A Halcyon Forge Academy examiner who administers the Ninefold Trial entrance line, watching applicants' wrists for lit Embers with a thin-lipped, unimpressed demeanor. She calls pair numbers and directs them to the ring.",
+      "aliases": [],
+      "status": "On the Trial Ring, standing upright and silent behind the twins as they follow Old Ash into the Academy's inner corridor.",
+      "biography": "Assigned to the entrance examination at Halcyon Forge Academy, where she processes applicants in lines, checks their Ember status, and routes them to the Trial Ring. Her reaction to unlit Embers suggests she has seen many and is not impressed.",
+      "traits": {
+        "demeanor": "Thin-lipped, unimpressed, matter-of-fact at the line; on the ring she is physically engaged, striking back and demanding Forms rather than watching passively; she acknowledges a sharp observation (the red thread) without warmth, then escalates the test; now she administers the Kindle Test with deliberate, measured movements, has admitted aloud that she damped the wick because she fears the twins will light something other than their own Ember, and has gone silent when the twins opened the tin and demanded she answer what a seal-token does when it cracks.",
+        "role": "Entrance examiner at the Ninefold Trial; actively testing applicants' combat Forms on the Trial Ring, not merely processing the registration line."
+      },
+      "attributes": {
+        "Ember_Assessment": {
+          "can_do": "Reads an applicant's Ember status at a glance by inspecting their wrist; has never misjudged a lit or unlit Ember.",
+          "tier": 0,
+          "source": "demonstrated"
+        },
+        "Combat_Ability": {
+          "can_do": "Trades strikes with applicants on the ring; snatched at Kira's punch, countered with a flat-palmed strike to Soren, ducked a redirected hook, and absorbed multiple pincer and sequential sequences; staggered by the first pincer, left breathing hard after the single-file sequence, stumbled sideways from the base-break knee hit, and now dropped to one knee from a combined shoulder-and-neck-lock finisher.",
+          "tier": 0,
+          "source": "demonstrated"
+        }
+      },
+      "skills": {
+        "Kindle_Test": {
+          "can_do": "Reveals a pale line under the skin of her forearm by pressing the inside of her wrist, demonstrating the wick an unlit applicant must strike; she holds her arm out palm-up between the twins as a target.",
+          "tier": 0,
+          "limits": null,
+          "acquired_via": "trained",
+          "learned_scene": "scene 31",
+          "evidence": null,
+          "visibility": "public",
+          "source": "demonstrated"
+        }
+      },
+      "values": {
+        "Procedural_Exactness": {
+          "maxim": "The line moves when I say it moves.",
+          "drives": "Calls pair numbers in order and directs each pair to the ring; on the ring she enforces her standard by demanding 'Form first, Ember second' and engaging applicants physically rather than letting them pass on procedure alone.",
+          "in_tension_with": null,
+          "source": "inferred",
+          "coping": null
+        },
+        "Institutional_Pride": {
+          "maxim": "Halcyon Forge does not waste time on hesitation.",
+          "drives": "Gives no extra time or words to applicants who draw attention; her thin mouth and dismissive gaze at unlit Embers show she measures worth by the Ember standard; now she introduces a standardized test (the Kindle Test) specifically for unlit applicants, suggesting the institution has a protocol for their case.",
+          "in_tension_with": "Her recognition of the twins' Form\u2014eyes going wide\u2014suggests the standard she enforces has an exception she didn't expect.",
+          "source": "inferred",
+          "coping": null
+        }
+      },
+      "goals": {
+        "process_the_line": {
+          "want": "Let the twins walk away with the seal-token unanswered, or intervene if the Annex offer pulls them further from her jurisdiction.",
+          "hiding": null,
+          "blocked_by": "The twins have taken the seal-token and followed Old Ash toward the Ember Annex; she has not followed or spoken since they stepped off the ring.",
+          "horizon": "scene",
+          "source": "demonstrated"
+        }
+      },
+      "voice": "Clipped and functional at the line; on the ring she issues direct combat commands and observations like 'Form first, Ember second. Show me what you have,' 'Single file, but you hit like twins,' and 'Again. Different target.' She explains her reasoning plainly under pressure: 'Because a lit Ember tells me what you were born with. A damped wick tells me what you can make burn without it.' She gives terse, direct instructions when offering proof: 'Then strike this. Open it. See what's inside. That's what sealed means.'",
+      "quirks": [
+        "Mouth thins when she sees an unlit Ember, giving away her judgment without words."
+      ],
+      "fears": [
+        "That the twins will light something other than their own Ember\u2014the reason she damped the wick before the trial."
+      ],
+      "preferences": {
+        "likes": [
+          "An orderly line that moves without incident."
+        ],
+        "dislikes": [
+          "Applicants who draw attention with unlit Embers or visible hesitation."
+        ]
+      },
+      "importance": {
+        "score": 15,
+        "reason": "A functional background character who administers the entrance line; present in the current scene but unlikely to recur unless she becomes a recurring assessor or obstacle.",
+        "faction": "neutral"
+      },
+      "group_status": {
+        "Halcyon Forge Academy": {
+          "position": [
+            "Examiner"
+          ],
+          "aliases": [],
+          "events": {},
+          "importance": {
+            "score": 15,
+            "reason": "Staff member performing a routine administrative function at the entrance line.",
+            "faction": "neutral"
+          }
+        }
+      },
+      "relationships": {
+        "Soren Hakari": [
+          {
+            "relation": "examiner",
+            "status": "Ninefold Trial",
+            "aliases": [],
+            "events": {},
+            "importance": {
+              "score": 20,
+              "reason": "She has called his pair number, taken his midsection with a flat-palm strike, and is now actively testing his combat Form on the ring.",
+              "faction": "neutral"
+            },
+            "reason": "She has called his pair number, taken his midsection with a flat-palm strike, absorbed his shoulder charges, and is now actively testing his combat Form on the ring."
+          }
+        ],
+        "Kira Hakari": [
+          {
+            "relation": "examiner",
+            "status": "Ninefold Trial",
+            "aliases": [],
+            "events": {},
+            "importance": {
+              "score": 20,
+              "reason": "She has called Kira's pair number, knocked her chalk slate aside, and is now actively testing her Form on the ring; Kira read her recognition reaction.",
+              "faction": "neutral"
+            },
+            "reason": "She has called Kira's pair number, knocked her chalk slate aside, absorbed her reversed-angle uppercut and hook to the left shoulder, acknowledged she spotted the red thread on her cuff, and now orders a different target after Kira's leg-sweep feint."
+          }
+        ]
+      },
+      "milestones": [],
+      "knows": {
+        "examiner_reaction_to_unlit_embers": "knows",
+        "examiner_recognized_twin_strike": "knows",
+        "examiner_grades_fight_not_ember": "knows",
+        "examiner_values_red_thread_stitching": "knows",
+        "examiner_demands_second_form": "knows",
+        "examiner_administers_kindle_test": "knows",
+        "kindle_test_wick_damped_before_trial": "knows",
+        "examiner_has_no_dry_wick_available": "knows",
+        "seal_token_spiral_cracked": "knows",
+        "examiner_did_not_answer_seal_token_question": "knows"
+      },
+      "conditions": {}
+    },
+    "Bran Gale": {
+      "description": "A male applicant at Halcyon Forge Academy's Ninefold Trial, standing at the rail with iron-studded knuckle-wraps. He narrates his own fights aloud, naming each iron stud on his wraps after someone he has beaten, building a running tally of victories in real time. His companion Mirelle stands beside him in silence.",
+      "aliases": [],
+      "status": "At the rail of the Trial Ring, watching the twins as they are stopped by the old man in a wrapped sleeve; his knuckle-studs frozen silent.",
+      "biography": "An applicant at Halcyon Forge Academy. Has beaten enough opponents to build a roster of names for his iron knuckle-studs, and carries that tally as a verbal habit during fights and while watching others.",
+      "traits": {
+        "knuckle_wraps": "Iron-studded knuckle-wraps, each stud named after a person he has beaten.",
+        "vocal_habit": "Names each iron stud on his wraps aloud, lips moving, as a running tally of victories.",
+        "companion": "Stands at the rail with Mirelle, who watches in silence beside him."
+      },
+      "attributes": {
+        "Combat Confidence": {
+          "can_do": "Carries a visible tally of past victories on his knuckle-wraps and announces them without hesitation, suggesting a fighter who tracks his own record closely.",
+          "tier": 0,
+          "source": "demonstrated"
+        }
+      },
+      "skills": {},
+      "values": {
+        "self_record": {
+          "maxim": "Every win counts and every win has a name.",
+          "drives": "Names each iron stud on his wraps after someone he has beaten, turning his fists into a living ledger of victories.",
+          "in_tension_with": null,
+          "source": "demonstrated",
+          "coping": null
+        }
+      },
+      "goals": {
+        "watch_the_trial": {
+          "want": "Watch what happens as the twins are intercepted by the old man at the ring's edge.",
+          "hiding": null,
+          "blocked_by": null,
+          "horizon": "scene",
+          "source": "demonstrated"
+        }
+      },
+      "voice": "Talks to himself during fights, lips moving as he names each iron stud; speaks in a matter-of-fact, tally-keeping tone.",
+      "quirks": [
+        "Names each iron stud on his knuckle-wraps aloud after someone he has beaten."
+      ],
+      "fears": [],
+      "preferences": {
+        "likes": [
+          "Fighting and keeping track of victories"
+        ],
+        "dislikes": []
+      },
+      "importance": {
+        "score": 15,
+        "reason": "A background applicant at the rail with a distinctive verbal habit; salient in the current scene but no established narrative weight beyond being a spectator.",
+        "faction": "neutral"
+      },
+      "group_status": {
+        "Applicants": {
+          "position": [
+            "Applicant"
+          ],
+          "aliases": [],
+          "events": {
+            "watching_trial_ring": "Watching the Hakari twins' exchange with the Examiner from the rail during the Ninefold Trial."
+          },
+          "importance": {
+            "score": 15,
+            "reason": "A spectator applicant with a minor distinctive habit; no leadership or plot-bearing role.",
+            "faction": "neutral"
+          }
+        }
+      },
+      "relationships": {
+        "Mirelle": [
+          {
+            "relation": "companion",
+            "status": "Trial Ring",
+            "aliases": [],
+            "events": {
+              "standing_at_rail": "Standing beside Mirelle at the rail watching the twins' exchange."
+            },
+            "importance": {
+              "score": 10,
+              "reason": "A shared spectator presence; no established depth to the bond.",
+              "faction": "neutral"
+            }
+          }
+        ]
+      },
+      "milestones": [],
+      "knows": {},
+      "conditions": {}
+    },
+    "Mirelle": {
+      "description": "A young applicant at Halcyon Forge Academy who stands at the rail beside Bran Gale during the Hakari twins' trial, watching silently. She is introduced as a quiet observer, her stillness contrasting with Bran's verbal habit of naming his knuckle-studs.",
+      "aliases": [],
+      "status": "At the rail of the Trial Ring, beside Bran Gale, watching the twins' exchange with the Examiner and the arrival of the Old Ash at the ring's edge.",
+      "biography": "No background established beyond her presence as an applicant at Halcyon Forge Academy, observing the twins' trial from the rail.",
+      "traits": {
+        "silent_observer": "Watches without comment, contrasting with Bran's verbal habit of naming his knuckle-studs.",
+        "rail_position": "Stands at the rail alongside Bran Gale during the trial."
+      },
+      "attributes": {
+        "Observation": {
+          "can_do": "Watches the trial from the rail without speaking; no demonstrated aptitude beyond attentive presence.",
+          "tier": 0,
+          "source": "inferred"
+        }
+      },
+      "skills": {},
+      "values": {
+        "patience": {
+          "maxim": "Watch first, speak later.",
+          "drives": "Stands silently at the rail and observes rather than interjecting or commenting.",
+          "in_tension_with": null,
+          "source": "inferred",
+          "coping": null
+        }
+      },
+      "goals": {
+        "observe_the_trial": {
+          "want": "Watch the Hakari twins' trial from the rail without interfering.",
+          "hiding": null,
+          "blocked_by": null,
+          "horizon": "scene",
+          "source": "inferred"
+        }
+      },
+      "voice": "No dialogue yet; presumed quiet and minimal given her silent presence beside the talkative Bran.",
+      "quirks": [],
+      "fears": [],
+      "preferences": {
+        "likes": [],
+        "dislikes": []
+      },
+      "importance": {
+        "score": 8,
+        "reason": "A background applicant observed at the rail; no dialogue, no named history, and no demonstrated impact on the story yet. Salience is low and weight is minimal.",
+        "faction": "neutral"
+      },
+      "group_status": {
+        "Applicants": {
+          "position": [
+            "Observer"
+          ],
+          "aliases": [],
+          "events": {
+            "watching_twins_trial": "Stands at the rail beside Bran Gale during the Hakari twins' exchange with the Examiner."
+          },
+          "importance": {
+            "score": 8,
+            "reason": "A silent onlooker among the applicant crowd; no demonstrated influence on the trial or the twins.",
+            "faction": "neutral"
+          }
+        }
+      },
+      "relationships": {},
+      "milestones": [],
+      "knows": {},
+      "conditions": {}
+    },
+    "Old Ash": {
+      "description": "An elderly man named Orrel who blocks the Hakari twins' path at the edge of the Trial Ring, wearing a Warden's coat with red thread at the cuff matching the Examiner's stitch. His left forearm is hidden beneath a wrapped sleeve. He speaks in grunts, offers the twins a choice between the neglected Ember Annex and walking away dark, and demands they swear on the hearth-lamp. He knows the Annex's rules: the hearth-lamp must be lit by hand every dusk or the Forge strikes the place off as unclaimed, and only Seen-Fire qualifies\u2014watching a Form before throwing it.",
+      "aliases": [
+        "Old Ash",
+        "Orrel"
+      ],
+      "status": "Standing inside the Ember Annex after shoving open the basalt slab door, having just explained the hearth-lamp's rules\u2014lit by hand every dusk, Seen-Fire only\u2014while his wrapped sleeve hangs heavy at his side.",
+      "biography": "Named Orrel. Appears at the Trial Ring's edge after the twins' failed Kindle Test, wearing a Warden's coat with the same red-thread cuff stitch as the Examiner. Offers the Ember Annex as an alternative path for applicants the Forge won't take. Leads the twins into the Annex and explains its rules: the hearth-lamp must be lit by hand every dusk or the Forge claims the place as unclaimed, and only Seen-Fire qualifies. His connection to the Wardens or the seal-token remains unstated.",
+      "traits": {
+        "age": "Elderly, described in bulk and years",
+        "attire": "Warden's coat with red thread at the cuff; left forearm wrapped and hidden",
+        "demeanor": "Gruff, blunt, blocks the path without backing down",
+        "role": "Offers the Ember Annex as an alternative to the Forge for rejected applicants; knows the Annex's rules (hand-lit lamp at dusk, Seen-Fire only)"
+      },
+      "attributes": {
+        "Physical Presence": {
+          "can_do": "Blocks a path with sheer bulk and stillness; has not moved aside for the twins despite their standoff posture.",
+          "tier": 0,
+          "source": "demonstrated"
+        }
+      },
+      "skills": {},
+      "values": {
+        "Gatekeeping": {
+          "maxim": "The Annex takes what the Forge won't.",
+          "drives": "Intercepts rejected applicants at the ring's edge and offers an alternative path rather than letting them leave empty-handed.",
+          "in_tension_with": null,
+          "source": "stated",
+          "coping": null
+        },
+        "Oath-Binding": {
+          "maxim": "Swear on the hearth-lamp or walk dark.",
+          "drives": "Requires a binding oath before extending the Annex's offer, treating the commitment as non-negotiable.",
+          "in_tension_with": null,
+          "source": "stated",
+          "coping": null
+        },
+        "Discretion": {
+          "maxim": "Show the wick or show the door.",
+          "drives": "Keeps his left forearm hidden and reveals nothing beyond the offer itself, guarding whatever lies beneath the wrap.",
+          "in_tension_with": "Oath-Binding \u2014 the demand for a sworn commitment while offering no information of his own.",
+          "source": "demonstrated",
+          "coping": null
+        }
+      },
+      "goals": {
+        "recruit_twins_to_annex": {
+          "want": "Get the Hakari twins to swear on the hearth-lamp and accept the Ember Annex as their path.",
+          "hiding": null,
+          "blocked_by": "The twins have entered the Annex but have not sworn; Kira refuses to swear until she sees the hearth-lamp burn, and the lamp is currently dark with a black wick.",
+          "horizon": "scene",
+          "source": "stated"
+        }
+      },
+      "voice": "Gravel-throated grunts and terse declarations. Speaks in short, heavy sentences with no flourish. Calls the Annex 'what the Forge won't' take. Explains rules bluntly: 'Lit by hand, every dusk. Or the Forge strikes this place off as unclaimed.'",
+      "quirks": [
+        "Keeps his left forearm wrapped and hidden beneath his sleeve at all times",
+        "Blocks paths physically rather than calling from a distance"
+      ],
+      "fears": [],
+      "preferences": {
+        "likes": [],
+        "dislikes": []
+      },
+      "importance": {
+        "score": 35,
+        "reason": "A newly introduced gatekeeper figure who presents a concrete fork in the twins' path (Annex vs. walking away). Salient in this scene but his long-term weight depends on what the Annex holds and whether he recurs.",
+        "faction": "neutral"
+      },
+      "group_status": {},
+      "relationships": {
+        "Kira Hakari": [
+          {
+            "relation": "interceptor",
+            "status": "Trial Ring edge",
+            "aliases": [],
+            "events": {},
+            "importance": {
+              "score": 20,
+              "reason": "Blocks her path and demands an oath; she responds by demanding to see his hidden forearm.",
+              "faction": "neutral"
+            }
+          }
+        ],
+        "Soren Hakari": [
+          {
+            "relation": "interceptor",
+            "status": "Trial Ring edge",
+            "aliases": [],
+            "events": {},
+            "importance": {
+              "score": 20,
+              "reason": "Blocks his path and demands an oath; he responds by tapping the cracked stone and asking Kira whether to swear.",
+              "faction": "neutral"
+            }
+          }
+        ],
+        "the Examiner": [
+          {
+            "relation": "colleague",
+            "status": "Halcyon Forge Academy",
+            "aliases": [],
+            "events": {},
+            "importance": {
+              "score": 25,
+              "reason": "Shares the same red-thread cuff stitch, suggesting institutional affiliation, but no direct interaction is shown.",
+              "faction": "neutral"
+            }
+          }
+        ]
+      },
+      "milestones": [
+        {
+          "title": "Blocks the twins at the Trial Ring and offers the Ember Annex",
+          "scenes": [
+            59
+          ],
+          "importance": {
+            "score": 35,
+            "reason": "His appearance creates the immediate fork in the twins' path and introduces the Ember Annex as a live option.",
+            "faction": "neutral"
+          }
+        }
+      ],
+      "knows": {},
+      "conditions": {}
+    },
+    "Orrel": {
+      "description": "An elderly man who serves as the keeper and gatekeeper of the Ember Annex within Halcyon Forge Academy. He wears a dark coat with red thread at the cuff (the Warden's stitch), his left forearm hidden beneath a wrapped sleeve. He speaks in grunts and terse declarations, offers the Annex as a second path for applicants the Forge rejects, and demands they swear on the hearth-lamp. He gave his name as Orrel when the twins entered the Annex.",
+      "aliases": [
+        "Old Ash"
+      ],
+      "status": "Standing inside the Ember Annex beside the hearth-lamp bracket, watching the twins as Kira holds the seal-token over the black wick and declares the seal is the fuel.",
+      "biography": "Long-serving keeper of the Ember Annex, the neglected wing of Halcyon Forge Academy that takes applicants the main Forge rejects. He carries the Warden's red-thread cuff stitch and hides his left forearm beneath a wrapped sleeve. His role is to offer unlit or sealed applicants a second path\u2014swear on the hearth-lamp or walk dark\u2014and to maintain the lamp that marks the Annex as claimed rather than struck off by the Forge.",
+      "traits": {
+        "physical": "Elderly, weathered bulk; left forearm hidden under a wrapped sleeve; dark coat with red-thread cuff stitch matching the Examiner's.",
+        "demeanor": "Speaks in grunts and short declarations; leads by walking away in silence rather than explaining; tests commitment through pace and stillness.",
+        "role": "Gatekeeper of the Ember Annex; keeper of the hearth-lamp ritual."
+      },
+      "attributes": {
+        "Institutional Knowledge": {
+          "can_do": "Knows the Annex's rules, the hearth-lamp ritual, and the Seen-Fire requirement; can state conditions for admission without hesitation.",
+          "tier": 0,
+          "source": "stated"
+        },
+        "Physical Presence": {
+          "can_do": "Blocks a path with stillness and bulk; his silence and unwavering pace carry more weight than spoken commands.",
+          "tier": 0,
+          "source": "demonstrated"
+        }
+      },
+      "skills": {},
+      "values": {
+        "duty": {
+          "maxim": "The Annex takes what the Forge won't; I keep the door and the lamp.",
+          "drives": "Offers unlit applicants a second path, demands the oath ritual, and maintains the hearth-lamp without question.",
+          "in_tension_with": null,
+          "source": "stated",
+          "coping": null
+        },
+        "patience": {
+          "maxim": "Walk, and I'll see if you follow.",
+          "drives": "Leads the twins into the corridor without speaking, testing their commitment through silence and unchanged pace rather than explaining or persuading.",
+          "in_tension_with": null,
+          "source": "demonstrated",
+          "coping": null
+        },
+        "secrecy": {
+          "maxim": "What's under the sleeve stays under the sleeve until the right eyes see it.",
+          "drives": "Keeps his left forearm wrapped and hidden; does not volunteer information about himself, the lamp's fuel source, or the Annex's full requirements.",
+          "in_tension_with": "Duty \u2014 the oath demands transparency from the applicant, yet he withholds his own.",
+          "source": "inferred",
+          "coping": null
+        }
+      },
+      "goals": {
+        "admit_the_twins": {
+          "want": "Get the Hakari twins to swear on the hearth-lamp and claim the Annex so it is not struck off as unclaimed.",
+          "hiding": null,
+          "blocked_by": "The lamp is dark and the twins refuse to swear until they see it burn; Kira has declared the seal-token itself may be the fuel.",
+          "horizon": "scene",
+          "source": "stated"
+        }
+      },
+      "voice": "Gravel-throated grunts and terse declarations. Short, blunt sentences. Names things plainly ('Seen-Fire only. You watch a Form before you throw it.') and does not elaborate unless pressed.",
+      "quirks": [
+        "Leads by turning and walking away rather than explaining.",
+        "His wrapped left sleeve never moves or trembles regardless of circumstance.",
+        "Tests commitment through silence and unchanged pace rather than verbal persuasion."
+      ],
+      "fears": [
+        "The Annex being struck off as unclaimed if the lamp stays dark."
+      ],
+      "preferences": {
+        "likes": [
+          "Applicants who commit by following without needing every answer first."
+        ],
+        "dislikes": [
+          "Hesitation at the threshold; applicants who demand answers before stepping through."
+        ]
+      },
+      "importance": {
+        "score": 40,
+        "reason": "Introduces the Ember Annex as a second institutional path and the hearth-lamp oath ritual; salient as the twins' current gatekeeper but not yet central to the main arc's conflict.",
+        "faction": "neutral"
+      },
+      "group_status": {},
+      "relationships": {
+        "Kira Hakari": [
+          {
+            "relation": "gatekeeper_to_applicant",
+            "status": "Ember Annex",
+            "aliases": [],
+            "events": {
+              "annex_offer": "Blocks the twins' path at the Trial Ring's edge and offers the Ember Annex.",
+              "corridor_walk": "Leads the twins into the inner corridor without speaking, testing their commitment.",
+              "annex_entry": "Opens the slab door to the Annex and states the Seen-Fire rule and the lamp's ritual."
+            },
+            "importance": {
+              "score": 30,
+              "reason": "He is the threshold between the twins and a second institutional path; his silence and conditions shape their next choice.",
+              "faction": "neutral"
+            }
+          }
+        ],
+        "Soren Hakari": [
+          {
+            "relation": "gatekeeper_to_applicant",
+            "status": "Ember Annex",
+            "aliases": [],
+            "events": {
+              "annex_offer": "Blocks the twins' path and demands they swear on the hearth-lamp or walk dark.",
+              "annex_entry": "States the lamp ritual and Seen-Fire rule to both twins."
+            },
+            "importance": {
+              "score": 25,
+              "reason": "His interaction with Soren is brief and functional\u2014offering a door and stating conditions.",
+              "faction": "neutral"
+            }
+          }
+        ]
+      },
+      "milestones": [
+        {
+          "title": "Offers the Ember Annex to the Hakari twins",
+          "scenes": [
+            6
+          ],
+          "importance": {
+            "score": 35,
+            "reason": "Introduces the Annex as a live alternative path and sets the hearth-lamp oath as its condition.",
+            "faction": "neutral"
+          }
+        }
+      ],
+      "knows": {
+        "oath_binds_on_lit_flame": "knows",
+        "seen_fire_rule": "knows",
+        "lamp_must_burn_dusk": "knows",
+        "seal_token_spiral_cracked": "suspects"
+      },
+      "conditions": {}
+    }
+  }
+}

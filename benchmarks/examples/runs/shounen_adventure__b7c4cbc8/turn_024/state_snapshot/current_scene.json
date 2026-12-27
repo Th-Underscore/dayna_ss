@@ -1,0 +1,121 @@
+{
+  "what": "The twins navigate through a collapsing section of the maze toward a dark archway, pursuing the fresh trail of black sludge.",
+  "start": {
+    "who": {
+      "characters": [
+        {
+          "name": "Kira Hakari",
+          "location": "A narrow, debris-strewn passage within the Basalt Maze"
+        },
+        {
+          "name": "Soren Hakari",
+          "location": "A narrow, debris-strewn passage within the Basalt Maze"
+        }
+      ],
+      "groups": [
+        {
+          "name": "glowing applicants",
+          "location": "Ashen Gate"
+        }
+      ],
+      "elements": [
+        {
+          "name": "Ashen Gate",
+          "location": "The Cinder Reach"
+        },
+        {
+          "name": "chalk slate",
+          "location": "Ashen Gate"
+        }
+      ]
+    },
+    "when": {
+      "date": "N/A",
+      "time": "Early morning",
+      "specific_time": "06:32",
+      "_message_node": "50_1_1"
+    },
+    "where": "A narrow, debris-strewn passage within the Basalt Maze, choked with sulfurous fog.",
+    "why": [
+      {
+        "name": "Escape and Pursuit",
+        "details": "The twins are attempting to escape a collapsing corridor while continuing their pursuit of the mysterious entity and its trail of sludge."
+      }
+    ]
+  },
+  "now": {
+    "who": {
+      "characters": [
+        {
+          "name": "Kira Hakari",
+          "location": "A junction in the Basalt Maze, near a dark archway"
+        },
+        {
+          "name": "Soren Hakari",
+          "location": "A junction in the Basalt Maze, near a dark archway"
+        }
+      ],
+      "groups": [
+        {
+          "name": "glowing applicants",
+          "location": "Ashen Gate"
+        }
+      ],
+      "elements": [
+        {
+          "name": "Ashen Gate",
+          "location": "The Cinder Reach"
+        },
+        {
+          "name": "chalk slate",
+          "location": "Ashen Gate"
+        }
+      ]
+    },
+    "when": {
+      "date": "N/A",
+      "time": "Early morning",
+      "specific_time": "06:38",
+      "_message_node": "50_1_1"
+    },
+    "where": "A junction in the Basalt Maze, between leaning pillars and a dark, low archway.",
+    "why": [
+      {
+        "name": "Escape and Pursuit",
+        "details": "The twins are attempting to escape a collapsing corridor while continuing their pursuit of the mysterious entity and its trail of sludge."
+      }
+    ]
+  },
+  "_scene_start_message": 48,
+  "_scene_number": 10,
+  "current_scene": {
+    "start": {
+      "when": {
+        "date": "N/A",
+        "time": "Early morning",
+        "specific_time": "06:35",
+        "_message_node": "44_1_1"
+      },
+      "who": {
+        "characters": []
+      },
+      "where": "The dark, foggy bend of the basalt passage",
+      "why": []
+    },
+    "now": {
+      "who": {
+        "characters": []
+      },
+      "when": {
+        "date": "N/A",
+        "time": "Early morning",
+        "specific_time": "06:35"
+      },
+      "where": "The dark, foggy bend of the basalt passage",
+      "why": []
+    },
+    "what": "Kira and Soren attempt to navigate the sludge-strewn basalt corridor with the recovered flask."
+  },
+  "_chapter_number": 2,
+  "_chapter_start_scene": 7
+}

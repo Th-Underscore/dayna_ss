@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "benchmarks"))
 
 import note_ledger as L  # noqa: E402
+from example_fixtures import example_sheet, run_dir  # noqa: E402
 
 CHECKS = []
 
@@ -84,10 +85,10 @@ def test_summarize():
 
 # ------------------------------------------------------- recorded-run replay
 def test_recorded_run():
-    run = ROOT / "benchmarks/runs/shounen_adventure__9f35ce03"
-    sheet = ROOT / "benchmarks/spreadsheets/shounen_twins.json"
+    run = run_dir("shounen_adventure__9f35ce03")
+    sheet = example_sheet()
     if not (run.exists() and (run / "turn_085").exists() and sheet.exists()):
-        check("recorded-run replay (fixture present)", False, "fixture missing")
+        print("skip: recorded-run replay needs the full 86-turn run")
         return
     spreadsheet = json.load(open(sheet, encoding="utf-8"))
     led = L.scan(run, spreadsheet)
