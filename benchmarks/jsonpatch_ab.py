@@ -219,7 +219,7 @@ def main() -> None:
                 res = parse_response(content, arm)
                 res.update({"id": rid, "sample": i, "finish": r.get("finish"),
                             "completion_tokens": r.get("completion_tokens"),
-                            "dt": round(r.get("dt", 0.0), 1), "raw": content[:3000]})
+                            "dt": round(r.get("dt", 0.0), 1), "raw": content[:20000]})
                 rows.append(res)
                 print(f"  {arm}#{i} finish={res['finish']} tok={res['completion_tokens']} "
                       f"json={res['json_ok']} shape={res['shape_ok']} ops={res['n_ops']} "
