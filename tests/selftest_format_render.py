@@ -46,8 +46,9 @@ NOT_RENDERED = {
     # relationship subfields deliberately deferred (todo.md "more detailed
     # relationship info"); only relation/status render today
     "acquired_via", "learned_scene", "evidence", "visibility", "position",
-    # declared but never populated (dead schema fields)
-    "objectives", "why", "details", "scene_start_update_prompt_template",
+    # declared but never populated (dead schema fields); objectives renders when
+    # populated, the fixture leaves it empty
+    "why", "details", "scene_start_update_prompt_template",
 }
 
 rendered = {}
@@ -195,6 +196,43 @@ check("**Late Scene** (scene 7, importance 50)" in _ev_out, "events scenes rende
 _cs_out = _env.from_string(_templates["current_scene"]).render(
     data={"what": "w", "_scene_number": 12}, path="current_scene")
 check("Scene 12" in _cs_out, "current_scene renders the scene number")
+
+# ---- list items carry their index so the model copies an index instead of counting
+_cast = {"characters": [{"name": "A", "state": {}}, {"name": "B", "state": {}}], "groups": [],
+         "elements": [{"name": "E0", "state": {}}, {"name": "E1", "state": {}}, {"name": "E2", "state": {}}]}
+_now_out = _env.from_string(_templates["current_scene_now"]).render(
+    data={"now": {"who": _cast, "when": {}, "where": "w"}}, path="current_scene",
+    _cast_provisional=[])
+check("- [0] A" in _now_out and "- [1] B" in _now_out, "current_scene_now indexes the character cast")
+check("- [0] E0" in _now_out and "- [2] E2" in _now_out, "current_scene_now indexes the element cast")
+_start_out = _env.from_string(_templates["current_scene"]).render(
+    data={"what": "w", "start": {"who": _cast, "when": {}, "where": "w"}},
+    path="current_scene")
+check("- [1] B" in _start_out, "current_scene start block indexes the cast")
+_ch_idx = _env.from_string(_templates["chapters"]).render(
+    data=[{"title": "T", "_number": 1, "key_changes": ["first", "second"]}], path="chapters")
+check("  - [0] first" in _ch_idx and "  - [1] second" in _ch_idx, "chapters index key_changes")
+_ms_data = json.loads((EXAMPLE / "characters.json").read_text(encoding="utf-8"))
+_ms_first = next(iter(_ms_data["entries"]))
+_ms_data["entries"][_ms_first]["milestones"] = [{"title": "m0"}, {"title": "m1"}]
+_ms_idx = FormattedData.format_retrieval_data(_ms_data, "characters", context_cache=None,
+                                             extra_context={"_stale_entities": [], "metadata": []})
+check("  - [0] m0" in _ms_idx and "  - [1] m1" in _ms_idx, "characters index milestones")
+_res_data = json.loads((EXAMPLE / "groups.json").read_text(encoding="utf-8"))
+_res_first = next(iter(_res_data["entries"]))
+_res_data["entries"][_res_first]["resources"] = ["r0", "r1"]
+_res_data["entries"][_res_first]["importance"] = {"score": 90}
+_res_idx = FormattedData.format_retrieval_data(_res_data, "groups", context_cache=None,
+                                               extra_context={"_stale_entities": [], "metadata": []})
+check("Resources: [0] r0, [1] r1" in _res_idx, "groups index resources")
+_pt_idx = _env.from_string(_templates["arcs"]).render(
+    data=[{"title": "A", "_number": 1, "plot_threads": ["t0", "t1"]}], path="arcs")
+check("Plot Threads: [0] t0; [1] t1" in _pt_idx, "arcs index plot_threads")
+_obj_out = _env.from_string(_templates["general_info"]).render(
+    data={"objectives": [{"description": "d0", "importance": {"score": 60}}, "d1"]},
+    path="general_info")
+check("  - [0] d0 (importance 60)" in _obj_out and "  - [1] d1" in _obj_out,
+      "general_info renders and indexes objectives")
 
 print("\nFAILED:" if failures else "\nALL PASSED", failures or "")
 sys.exit(1 if failures else 0)

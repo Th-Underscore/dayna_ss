@@ -2,6 +2,7 @@
 """
 from __future__ import annotations
 
+import copy
 import json
 import traceback
 from typing import Any
@@ -22,6 +23,7 @@ from ...utils.helpers import (
     coerce_container_types,
     strip_thinking,
     strip_response,
+    strip_underscore_keys,
 )
 
 from ...runtime import check_stop, StopRequested
@@ -583,6 +585,34 @@ class Updates(TurnCollaborator):
             i += 1
         return None, None
 
+    def _declared_type_at(self, keyList: list, schema_class):
+        """The schema-declared type of the value a path addresses, or None when unresolvable.
+
+        Walks `keyList` from the entry class through field names, map keys and list
+        indices, resolving alias wrappers, and returns the type of the last step:
+        `['events']` on an Element gives `dict[str, str]`, `['relationships', '<name>']`
+        on a Character gives `list[CharacterRelationship]`. The origin of the result
+        says which container a terminal key writes into (dict = a map, list = a list,
+        no origin = an object of named fields or a scalar).
+        """
+        if schema_class is None or not keyList:
+            return None
+        node = self._resolve_alias_type(schema_class)
+        for key in keyList:
+            if node is None:
+                return None
+            origin = getattr(node, "__origin__", None)
+            if origin in (dict, list):
+                args = getattr(node, "__args__", None) or ()
+                node = self._resolve_alias_type(args[-1] if args else None)
+                continue
+            fields = getattr(node, "_fields", None)
+            if isinstance(fields, dict) and isinstance(key, str) and key in fields:
+                node = self._resolve_alias_type(fields[key].type)
+                continue
+            return None
+        return node
+
     def _path_targets_entry(self, keyList: list, schema_class) -> bool:
         """True when `keyList` addresses a whole dataclass entry, not a field inside one.
 
@@ -815,6 +845,28 @@ class Updates(TurnCollaborator):
         errors = []
         removals = 0
         alias_field = self._get_effective_setting(data, schema_class, "alias_field") or "aliases" if schema_class else "aliases"
+
+        # RFC 6902 semantics: each op in a patch applies to the state the earlier ops
+        # left behind, so an op may index a list that a previous op in the same batch
+        # just grew. Validate against a scratch copy; `data` is only touched by the
+        # apply pass. Copy-on-write: a single-op batch never copies.
+        _sim = data
+
+        def _sim_apply(update: dict) -> None:
+            nonlocal _sim
+            if _sim is data:
+                _sim = copy.deepcopy(data)
+            _keys = update["keyList"]
+            if update.get("remove"):
+                self._remove_entry(_sim, _keys)
+                return
+            if update.get("op") == "add" and len(_keys) > 1:
+                _p = recursive_get(_sim, _keys[:-1])
+                _tk = _keys[-1]
+                if isinstance(_p, list) and isinstance(_tk, str) and _tk.isdigit() and 0 <= int(_tk) < len(_p):
+                    _p.insert(int(_tk), update["value"])
+                    return
+            recursive_set(_sim, _keys, update["value"])
         for update_item in parsed_updates:
             path_str = update_item["path"]
             value = update_item["value"]
@@ -828,7 +880,40 @@ class Updates(TurnCollaborator):
                 path_str = ".".join(pointer_keys)
 
             keyList = list(pointer_keys) if pointer_keys else split_keys_to_list(path_str)
-            keyList = _resolve_path_keys(data, keyList)
+            keyList = _resolve_path_keys(_sim, keyList)
+            op = update_item.get("op")
+            move_from = None
+            from_path = None
+
+            # RFC 6902 move/copy: the source value is read here, the source entry is
+            # removed at apply time (move only). A move deletes from the state, so the
+            # source obeys the same removal rules as an explicit removal.
+            if op in ("move", "copy"):
+                from_keys = update_item.get("from_keys") or split_keys_to_list(update_item.get("from") or "")
+                from_keys = _resolve_path_keys(_sim, list(from_keys))
+                from_path = update_item.get("from") or ".".join(str(k) for k in from_keys)
+                _absent = object()
+                source = recursive_get(_sim, from_keys, _absent) if from_keys else _absent
+                if not from_keys or source is _absent:
+                    errors.append(f"path '{path_str}': {op} source '{from_path}' does not exist")
+                    continue
+                if any(isinstance(k, str) and k.startswith("_") for k in from_keys):
+                    errors.append(f"path '{path_str}': cannot {op} a private field ('{from_path}')")
+                    continue
+                if op == "move":
+                    if len(from_keys) < len(keyList) and keyList[:len(from_keys)] == from_keys:
+                        errors.append(f"path '{path_str}': cannot move '{from_path}' into itself")
+                        continue
+                    if self._is_top_level_entry_removal(from_keys, schema_class):
+                        errors.append(f"path '{path_str}': cannot move a top-level entry ('{from_path}')")
+                        continue
+                    if not self._is_entry_removal(from_keys, schema_class):
+                        errors.append(
+                            f"path '{path_str}': only an entry inside a container can be moved ('{from_path}')"
+                        )
+                        continue
+                    move_from = from_keys
+                value = copy.deepcopy(source)
 
             # Layer 2: parent existence — create missing intermediates with
             # schema-appropriate container types. recursive_get returns None the
@@ -836,7 +921,7 @@ class Updates(TurnCollaborator):
             # cannot distinguish "missing" from "blocked by a scalar" -- walk the
             # ancestor chain explicitly and report blocking scalars as errors.
             if len(keyList) > 1:
-                _ancestor = data
+                _ancestor = _sim
                 _blocked_at = None
                 _bad_index = None
                 for _pos, _k in enumerate(keyList[:-1]):
@@ -850,13 +935,14 @@ class Updates(TurnCollaborator):
                             _blocked_at = _k
                             break
                         if _k.startswith('-'):
-                            _bad_index = (_k, len(_ancestor), '.'.join(str(k) for k in keyList[:_pos]), True)
+                            _bad_index = (_k, len(_ancestor), '.'.join(str(k) for k in keyList[:_pos]), True, False)
                             break
                         _idx = int(_k)
-                        if _idx == len(_ancestor):
-                            break  # append: the terminal default materialises the new item
-                        if _idx > len(_ancestor):
-                            _bad_index = (_k, len(_ancestor), '.'.join(str(k) for k in keyList[:_pos]), False)
+                        if _idx >= len(_ancestor):
+                            # Writing a field below a missing index would materialise a blank entry
+                            # (no name), so only an existing index may be written through.
+                            _missing = _idx == len(_ancestor)
+                            _bad_index = (_k, len(_ancestor), '.'.join(str(k) for k in keyList[:_pos]), False, _missing)
                             break
                         _ancestor = _ancestor[_idx]
                     elif _ancestor is None or isinstance(_ancestor, (str, int, float, bool)):
@@ -865,22 +951,92 @@ class Updates(TurnCollaborator):
                     else:
                         break
                 if _blocked_at is not None:
+                    if _blocked_at == '-':
+                        errors.append(f"path '{path_str}': '-' appends to a list and must be the final key")
+                        continue
                     _traversed = '.'.join(str(k) for k in keyList[:keyList.index(_blocked_at)])
                     errors.append(f"path '{path_str}': cannot traverse into scalar at '{_traversed}'")
                     continue
                 if _bad_index is not None:
-                    _idx, _n, _prefix, _negative = _bad_index
+                    _idx, _n, _prefix, _negative, _missing = _bad_index
                     _range = f"0-{_n - 1}" if _n else "none"
-                    _what = f"negative index {_idx} is not supported" if _negative else f"index {_idx} is out of range"
+                    if _negative:
+                        _what = f"negative index {_idx} is not supported"
+                        _hint = f"use {_n} to append one or replace the whole list"
+                    elif _missing:
+                        _what = f"index {_idx} does not name an existing entry"
+                        _hint = f"write the whole entry at index {_n} or replace the whole list"
+                    else:
+                        _what = f"index {_idx} is out of range"
+                        _hint = f"use {_n} to append one or replace the whole list"
                     errors.append(
                         f"path '{path_str}': {_what} — '{_prefix}' has {_n} "
-                        f"entrie(s) (valid indices {_range}; use {_n} to append one or replace the whole list)"
+                        f"entrie(s) (valid indices {_range}; {_hint})"
                     )
                     continue
-                _parent = recursive_get(data, keyList[:-1])
+                if str(keyList[-1]).strip() == '-' and schema_class is not None:
+                    # '-' is an append position, which only a list has. A map key or an
+                    # object field cannot be appended: recursive_set would store '-' as a
+                    # literal key, and the referent layer then reports a fabricated entry.
+                    _declared = self._declared_type_at(keyList[:-1], schema_class)
+                    _corigin = getattr(_declared, "__origin__", None)
+                    if _declared is not None and _corigin is not list:
+                        _prefix = '.'.join(str(k) for k in keyList[:-1])
+                        if _corigin is dict:
+                            _shape = "a map keyed by name"
+                            if dynamic_option_fields(schema_class).get(_prefix):
+                                _hint = f"write '{_prefix}.<existing key>' (the keys are listed under REFERENT KEYS)"
+                            else:
+                                _hint = f"write '{_prefix}.<name>'"
+                        else:
+                            _shape = "an object of named fields"
+                            _hint = f"write '{_prefix}.<field>'"
+                        errors.append(
+                            f"path '{path_str}': '-' appends to a list, but '{_prefix}' is {_shape} ({_hint})"
+                        )
+                        continue
+                _parent = recursive_get(_sim, keyList[:-1])
+                if isinstance(_parent, list):
+                    # The walk above stops at keyList[:-1]; the terminal key itself
+                    # can name a list index, which recursive_set would pad with None.
+                    _tkey = str(keyList[-1]).strip()
+                    _prefix = '.'.join(str(k) for k in keyList[:-1])
+                    _n = len(_parent)
+                    _range = f"0-{_n - 1}" if _n else "none"
+                    if _tkey == '-':
+                        if op == 'remove':
+                            errors.append(
+                                f"path '{path_str}': '-' appends and cannot be removed — '{_prefix}' has {_n} entrie(s)"
+                            )
+                            continue
+                    elif _tkey.startswith('-'):
+                        errors.append(f"path '{path_str}': negative index {_tkey} is not supported — '{_prefix}' has {_n} entrie(s)")
+                        continue
+                    elif _tkey.isdigit() and int(_tkey) > _n:
+                        if op == 'remove':
+                            errors.append(
+                                f"path '{path_str}': index {int(_tkey)} is out of range — '{_prefix}' has {_n} "
+                                f"entrie(s) (valid indices {_range}; use {_n} to append one or replace the whole list)"
+                            )
+                            continue
+                        # Writing a whole entry past the end of a list: clamp to an append
+                        # rather than spending a retry on the arithmetic.
+                        log.info(
+                            f"{_GRAY}[{branch_name}] Clamping out-of-range index {_tkey} to append at {_n}: "
+                            f"{path_str}{_RESET}"
+                        )
+                        keyList[-1] = str(_n)
+                    if _tkey != '-' and not _tkey.isdigit():
+                        errors.append(
+                            f"path '{path_str}': '{_tkey}' is not a list index — '{_prefix}' has {_n} "
+                            f"entrie(s) (valid indices {_range}; use {_n} to append one or replace the whole list)"
+                        )
+                        continue
                 if _parent is None:
                     _term = self._path_terminal_default(keyList, schema_class)
-                    recursive_set(data, keyList[:-1], _term)
+                    recursive_set(_sim, keyList[:-1], _term)
+                    if _sim is not data:
+                        recursive_set(data, keyList[:-1], _term)
                 elif isinstance(_parent, (str, int, float, bool)):
                     _traversed = '.'.join(str(k) for k in keyList[:-1])
                     errors.append(f"path '{path_str}': cannot traverse into scalar at '{_traversed}'")
@@ -937,7 +1093,9 @@ class Updates(TurnCollaborator):
                     )
                     continue
                 removals += 1
-                valid_updates.append({"path": path_str, "value": None, "keyList": keyList, "remove": True})
+                _upd = {"path": path_str, "value": None, "keyList": keyList, "remove": True}
+                valid_updates.append(_upd)
+                _sim_apply(_upd)
                 continue
 
             # Layer 4c: a relationship key must name a live entry of the declared target
@@ -970,7 +1128,20 @@ class Updates(TurnCollaborator):
                 )
                 continue
 
-            valid_updates.append({"path": path_str, "value": value, "keyList": keyList})
+            if move_from is not None:
+                if removals >= self._MAX_ENTRY_REMOVALS:
+                    errors.append(
+                        f"path '{path_str}': too many removals in one update (max {self._MAX_ENTRY_REMOVALS})"
+                    )
+                    continue
+                removals += 1
+                _upd = {"path": from_path, "value": None, "keyList": move_from, "remove": True}
+                valid_updates.append(_upd)
+                _sim_apply(_upd)
+
+            _upd = {"path": path_str, "value": value, "keyList": keyList, "op": op}
+            valid_updates.append(_upd)
+            _sim_apply(_upd)
 
         return valid_updates, errors
 
@@ -999,6 +1170,19 @@ class Updates(TurnCollaborator):
                 except Exception as e:
                     log.error(f"{_ERROR}[{branch_name}] Failed to remove {path_str}: {e}{_RESET}")
                 continue
+            # RFC 6902 add on an array index inserts (shifting later elements); the native
+            # path/value form and replace both overwrite. Index == len and '-' append.
+            if update.get("op") == "add" and len(keyList) > 1:
+                _parent = recursive_get(data, keyList[:-1])
+                _tkey = keyList[-1]
+                if isinstance(_parent, list) and isinstance(_tkey, str) and _tkey.isdigit():
+                    _idx = int(_tkey)
+                    if 0 <= _idx < len(_parent):
+                        value = strip_underscore_keys(value)
+                        log.info(f"{_GRAY}[{branch_name}] Inserting entry at {path_str} == {json.dumps(value, indent=None)}{_RESET}")
+                        _parent.insert(_idx, value)
+                        formatted_updates.append({"path": path_str, "value": value, "old_value": None, "inserted": True})
+                        continue
             # H3 (referent-resolution gate): retarget dangling referents in the
             # value onto their canonical same-branch node.
             value = _retarget_value(value, data)

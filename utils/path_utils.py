@@ -86,7 +86,9 @@ def recursive_set(data: dict | list, keyList: Iterable, value: Any) -> None:
         if isinstance(current_level, dict):
             is_value_exists = key in current_level
         if isinstance(current_level, list):
-            if isinstance(key, str) and key.isdigit():
+            if key == "-":
+                key = len(current_level)  # RFC 6901 append token
+            elif isinstance(key, str) and key.isdigit():
                 key = int(key)
             elif not isinstance(key, int):
                 raise TypeError(f"Cannot use non-integer key '{key}' on a list.")

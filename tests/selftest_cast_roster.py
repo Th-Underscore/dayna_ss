@@ -111,9 +111,9 @@ scene = {"now": {
     "where": "yard",
 }}
 rendered = format_str_or_jinja(tmpl, data=scene, path="current_scene", _cast_provisional={"the man beside it", "stone basin"})
-chk("provisional character marked", "- the man beside it (no entry yet)" in rendered, rendered)
-chk("resolved character unmarked", "- Kira Hakari\n" in rendered or "- Kira Hakari " in rendered, rendered)
-chk("provisional element marked", "- stone basin (no entry yet)" in rendered, rendered)
+chk("provisional character marked", "- [0] the man beside it (no entry yet)" in rendered, rendered)
+chk("resolved character unmarked", "- [1] Kira Hakari\n" in rendered or "- [1] Kira Hakari " in rendered, rendered)
+chk("provisional element marked", "- [0] stone basin (no entry yet)" in rendered, rendered)
 rendered_clean = format_str_or_jinja(tmpl, data=scene, path="current_scene")
 chk("no marker when nothing provisional", "(no entry yet)" not in rendered_clean, rendered_clean)
 

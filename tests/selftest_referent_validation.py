@@ -145,7 +145,7 @@ valid, errors = validate(broader, [{"path": "group_status.Halcyon Forge Academy"
 chk("a live group referent passes", len(valid) == 1 and not errors, f"{valid} {errors}")
 
 milestone_data = {"milestones": [], "knows": {}, "status": "at the ring"}
-valid, errors = validate(broader, [{"path": "milestones.0.title", "value": "The Ashen Gate Cord Selection"}],
+valid, errors = validate(broader, [{"path": "milestones.0", "value": {"title": "The Ashen Gate Cord Selection"}}],
                          data=milestone_data)
 chk("a list-typed milestone write is not referent-checked", len(valid) == 1 and not errors, f"{valid} {errors}")
 

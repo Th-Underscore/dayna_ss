@@ -819,30 +819,49 @@ class DataSummarizer:
         return valid_updates
 
     @staticmethod
+    def _pointer_keys(ptr: str) -> list[str]:
+        """Decode an RFC 6901 JSON Pointer into its key segments.
+
+        A model occasionally puts the native dotted path in an `op` record; split
+        it the dotted way rather than treating the whole path as one key.
+        """
+        if not ptr.startswith("/"):
+            return split_keys_to_list(ptr)
+        return [
+            seg.replace("~1", "/").replace("~0", "~")
+            for seg in ptr.lstrip("/").split("/")
+        ]
+
+    @staticmethod
     def _normalize_update_item(item) -> dict[str, Any] | None:
         """Normalize one update item: the native {path, value} form or an RFC 6902 op.
 
         A JSON Pointer path is kept as its decoded key list (`keys`) so keys
         containing dots or slashes survive; `path` is the dotted form for logs.
+        `move`/`copy` carry their decoded source pointer as `from_keys`.
         """
         if not isinstance(item, dict):
             return None
         op = item.get("op")
         if op is not None:
-            if op not in ("add", "replace", "remove"):
+            if op not in ("add", "replace", "remove", "move", "copy"):
                 return None
             ptr = item.get("path")
             if not isinstance(ptr, str):
                 return None
-            keys = [
-                seg.replace("~1", "/").replace("~0", "~")
-                for seg in ptr.lstrip("/").split("/")
-            ]
+            keys = DataSummarizer._pointer_keys(ptr)
+            norm: dict[str, Any] = {"path": ".".join(keys), "op": op, "keys": keys}
             if op == "remove":
-                return {"path": ".".join(keys), "value": None, "op": "remove", "keys": keys}
+                return {**norm, "value": None}
+            if op in ("move", "copy"):
+                src = item.get("from")
+                if not isinstance(src, str):
+                    return None
+                from_keys = DataSummarizer._pointer_keys(src)
+                return {**norm, "value": None, "from": ".".join(from_keys), "from_keys": from_keys}
             if "value" not in item:
                 return None
-            return {"path": ".".join(keys), "value": item["value"], "op": op, "keys": keys}
+            return {**norm, "value": item["value"]}
         if "path" in item and "value" in item:
             return item
         return None

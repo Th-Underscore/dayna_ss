@@ -80,8 +80,8 @@ native = ds._parse_llm_field_updates(json.dumps([{"path": "status", "value": "x"
 chk("the native path/value form still parses", len(native) == 1 and native[0]["value"] == "x")
 full = ds._parse_llm_field_updates(json.dumps({"entries": {"a": {"status": "x"}}}), "characters")
 chk("a full-container response is still not an update list", full == [], str(full))
-bad = ds._parse_llm_field_updates(json.dumps([{"op": "move", "path": "/a/b"}]), "characters")
-chk("an unknown op is rejected", bad == [], str(bad))
+bad = ds._parse_llm_field_updates(json.dumps([{"op": "test", "path": "/a/b", "value": 1}]), "characters")
+chk("an unsupported op is rejected", bad == [], str(bad))
 
 
 # --- validation ---------------------------------------------------------------------------
