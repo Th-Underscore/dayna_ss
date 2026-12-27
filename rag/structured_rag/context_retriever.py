@@ -343,6 +343,11 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
     # 0.75-0.82 and are correctly rejected.
     _SEMANTIC_ENTITY_THRESHOLD = 0.85
 
+    # Relevance scores are only meaningful as a selection signal once they cover more
+    # than a sliver of the subject; below these floors the subject is kept whole.
+    _MIN_SCORED_ENTRIES = 2
+    _MIN_SCORED_SHARE = 0.25
+
     _R10_STOP = {"the", "a", "an", "of", "and", "at", "in", "to", "for", "on", "with", "during", "after", "before"}
     _R10_WORD = re.compile(r"[a-z0-9']+")
 
@@ -731,6 +736,16 @@ class StoryContextRetriever(RetrieverRelevanceMixin, RetrieverRelationshipMixin,
         if not scores:
             # No relevance signal for this subject (e.g. no `knows` edges yet):
             # filtering on an absent signal would hide the whole subject.
+            return data, set()
+        scored = sum(1 for name in entries if name in scores)
+        if scored < self._MIN_SCORED_ENTRIES or scored < len(entries) * self._MIN_SCORED_SHARE:
+            # A map covering only a sliver of the subject is not a relevance signal:
+            # every entry it does not mention scores 0.0 by default and would be
+            # dropped wholesale (s164: one `knows` edge, 1 of 69 entries rendered).
+            log.info(
+                f"{_DEBUG}{desc.key}: relevance signal covers {scored} of {len(entries)} "
+                f"entries; keeping all{_RESET}"
+            )
             return data, set()
         kept = {name: entry for name, entry in entries.items() if scores.get(name, 0.0) >= threshold}
         dropped = set(entries) - set(kept)

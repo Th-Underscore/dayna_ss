@@ -105,7 +105,8 @@ def recursive_set(data: dict | list, keyList: Iterable, value: Any) -> None:
                 next_key = keyList[i + 1]
                 if isinstance(next_key, TypedKey):
                     current_level[key] = next_key.type()
-                elif isinstance(next_key, str) and next_key.isdigit():
+                elif isinstance(next_key, str) and (next_key.isdigit() or next_key == "-"):
+                    # A numeric index or the '-' append token: the child is a list.
                     current_level[key] = []
                 else:
                     current_level[key] = {}

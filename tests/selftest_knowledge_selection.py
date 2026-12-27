@@ -42,6 +42,18 @@ no_signal, no_dropped = r._filter_entries_by_relevance(knowledge, data, {})
 check(list(no_signal["entries"]) == ["a", "b", "c"], f"absent relevance signal keeps every entry: {list(no_signal['entries'])}")
 check(no_dropped == set(), f"nothing is reported dropped without a signal: {no_dropped}")
 
+# 1c. A scores map covering only a sliver of the subject is not a signal either —
+#     the entries it does not mention score 0.0 by default (s164: one `knows` edge,
+#     knowledge retrieved 32 -> 1 of 69).
+many = {"entries": {f"k{i}": {"fact": f"fact {i}"} for i in range(10)}}
+thin, thin_dropped = r._filter_entries_by_relevance(knowledge, many, {"knowledge": {"k0": 75.0}})
+check(list(thin["entries"]) == [f"k{i}" for i in range(10)], f"one scored entry of ten keeps the subject whole: {len(thin['entries'])}")
+check(thin_dropped == set(), f"nothing is reported dropped on a sliver signal: {thin_dropped}")
+wide, wide_dropped = r._filter_entries_by_relevance(
+    knowledge, many, {"knowledge": {f"k{i}": (75.0 if i < 6 else 40.0) for i in range(10)}})
+check(list(wide["entries"]) == [f"k{i}" for i in range(6)], f"a real signal still filters: {list(wide['entries'])}")
+check(wide_dropped == {"k6", "k7", "k8", "k9"}, f"the below-threshold entries are still reported: {wide_dropped}")
+
 # 2. Relationship targets that were dropped or removed stop rendering as dangling references.
 result = SimpleNamespace(subjects={
     "characters": {

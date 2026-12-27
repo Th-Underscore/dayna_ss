@@ -38,6 +38,7 @@ from .parsing import (
     _classify_new_entry_names,
     _new_entry_validation_feedback,
     _extract_entry_records,
+    prune_unresolvable_referents,
 )
 from ...utils.log import log
 from .turn import TurnCollaborator
@@ -439,6 +440,10 @@ class Discovery(TurnCollaborator):
                 # if the model omitted the field.
                 new_entry_data[SUBJECTS.archive_field("key", "title")] = entry_name
             log.info(f"{_DEBUG}Auto-set '_message_node' to '{current_message_node}' for new entry '{entry_name}'.{_RESET}")
+            prune_unresolvable_referents(
+                value_schema_class, new_entry_data, self.all_subjects_data, self._turn_new_entries,
+                log_fn=lambda m: log.info(f"{_GRAY}[{branch_name}] Referent prune (mint): {m}{_RESET}"),
+            )
 
             if is_list_branch:
                 data.append(new_entry_data)
@@ -655,6 +660,10 @@ class Discovery(TurnCollaborator):
                 f" to avoid overwriting the earlier entry.{_RESET}"
             )
 
+        prune_unresolvable_referents(
+            value_schema_class, refined, self.all_subjects_data, self._turn_new_entries,
+            log_fn=lambda m: log.info(f"{_GRAY}[{branch_name}] Referent prune (archive): {m}{_RESET}"),
+        )
         data[final_name] = refined
         expanded_data = recursive_get(formatted_data.data, keys, default=None)
         if isinstance(expanded_data, dict):

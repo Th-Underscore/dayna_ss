@@ -43,6 +43,7 @@ from .parsing import (
     _tolerant_json_loads,
     _is_schema_echo,
     resolve_live_referent,
+    prune_unresolvable_referents,
 )
 from ...utils.log import log
 from ...utils.subject_names import (
@@ -410,6 +411,17 @@ class Updates(TurnCollaborator):
         if schema_class is None:
             return {}
         try:
+            # A path can end on a map key rather than a field name (`relationships.<name>`
+            # addresses a list declared as the map's value type). Resolve the declared
+            # type of the parent path first so an append into a missing list slot
+            # materialises a list, not a dict keyed by '-' (s165).
+            declared = self._declared_type_at(keyList[:-1], schema_class)
+            if getattr(declared, "__origin__", None) is list and (
+                str(keyList[-1]) == "-" or str(keyList[-1]).lstrip("-").isdigit()
+            ):
+                return []
+            if getattr(declared, "__origin__", None) is dict:
+                return {}
             cls = schema_class
             while cls.definition_type == "alias":
                 inner = cls._field.type if cls._field else None
@@ -1152,6 +1164,7 @@ class Updates(TurnCollaborator):
         valid_updates: list[dict],
         phase_id: str,
         pm,
+        schema_class=None,
     ) -> bool:
         """Apply pre-validated branch updates (recursive_set + null hygiene)."""
         formatted_updates = []
@@ -1186,6 +1199,16 @@ class Updates(TurnCollaborator):
             # H3 (referent-resolution gate): retarget dangling referents in the
             # value onto their canonical same-branch node.
             value = _retarget_value(value, data)
+            if isinstance(value, dict) and schema_class is not None:
+                # A whole-entry write (`entries.<name>` = {...}) carries its
+                # relationship maps past Layer 4c, which only sees paths ending at a
+                # relationship key. Drop the keys that name no live entry.
+                _entry_cls = self._declared_type_at(keyList, schema_class)
+                if _entry_cls is not None and getattr(_entry_cls, "_fields", None) is not None:
+                    prune_unresolvable_referents(
+                        _entry_cls, value, self.all_subjects_data, self._turn_new_entries,
+                        log_fn=lambda m: log.info(f"{_GRAY}[{branch_name}] Referent prune: {m}{_RESET}"),
+                    )
             try:
                 old_value = recursive_get(data, keyList)
                 value = merge_underscore_preserve(value, old_value)
@@ -1302,7 +1325,7 @@ class Updates(TurnCollaborator):
 
         # Apply whatever valid updates we have (fail-safe: partial is better than none)
         if merged_updates:
-            return self._apply_validated_updates(branch_name, data, list(merged_updates.values()), phase_id, pm)
+            return self._apply_validated_updates(branch_name, data, list(merged_updates.values()), phase_id, pm, schema_class)
         else:
             pm.done_step(phase_id, "apply_updates", "No valid updates after all attempts")
             log.info(f"{_GRAY}No valid updates to apply for '{branch_name}'.{_RESET}")

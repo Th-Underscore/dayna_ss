@@ -345,5 +345,15 @@ event_example = sp.generate_example_json(EVENT)
 chk("the event example key names the learned subject",
     list(event_example["learned"].keys()) == ["<existing_knowledge_key>"], str(event_example.get("learned")))
 
+# The placeholder used to tell the model that a plain 'knows' fact needs no entry
+# ("that's the default") while no default exists in the engine — an absent key is
+# no edge, no graph score and, past the knowledge relevance filter, no rendered entry.
+for _cls_name, _cls in (("Character", CHAR), ("Group", GROUP)):
+    _ph = (_cls.defaults.get("knows_placeholder") or "")
+    chk(f"the {_cls_name} knows placeholder does not excuse omitting a plain known fact",
+        "does NOT need an entry here" not in _ph and "differs from the default" not in _ph, _ph[-120:])
+    chk(f"the {_cls_name} knows placeholder asks for a stance on every learned fact",
+        "EVERY knowledge item" in _ph, _ph[-120:])
+
 print(f"\n{'FAILED: ' + ', '.join(FAILS) if FAILS else 'all referent-validation checks passed'}")
 sys.exit(1 if FAILS else 0)

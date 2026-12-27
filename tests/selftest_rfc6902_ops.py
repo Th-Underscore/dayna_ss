@@ -184,5 +184,25 @@ data, valid, errors = apply_ops([{"op": "move", "from": "/status", "path": "/goa
 chk("moving a struct field is rejected (removal policy)",
     not valid and any("only an entry inside a container can be moved" in e for e in errors), str(errors))
 
+# `-` appends into a list, so a missing container it creates must be a list, not a dict
+# keyed by '-' (s165: relationships.<name>.- stored {"-": {...}} where the schema declares
+# a list — CharacterRelationships is an alias for list[CharacterRelationship]).
+from extensions.dayna_ss.utils.path_utils import recursive_set  # noqa: E402
+
+fresh: dict = {}
+recursive_set(fresh, ["relationships", "the girl in front", "-"], {"relation": "x"})
+chk("an append into a missing relationship slot creates a list",
+    fresh == {"relationships": {"the girl in front": [{"relation": "x"}]}}, str(fresh))
+
+fresh2: dict = {}
+recursive_set(fresh2, ["aliases", "-"], "a")
+chk("an append into a missing list field creates a list", fresh2 == {"aliases": ["a"]}, str(fresh2))
+
+data, valid, errors = apply_ops([{"path": "relationships.the girl in front.-",
+                                  "value": {"relation": "fellow applicant"}}])
+chk("a branch-update append into a missing relationship slot stores a list",
+    isinstance(data.get("relationships", {}).get("the girl in front"), list),
+    str(data.get("relationships")))
+
 print(f"\n{len(FAILS)} failures" if FAILS else "\nALL GREEN")
 sys.exit(1 if FAILS else 0)

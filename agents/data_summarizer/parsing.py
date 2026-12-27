@@ -151,6 +151,55 @@ def resolve_live_referent(referent: str, live) -> tuple[str | None, list[str]]:
     return None, hits
 
 
+def prune_unresolvable_referents(entry_cls, value, all_subjects_data, turn_new_entries, log_fn=None) -> int:
+    """Strip relationship-map keys inside a whole-entry value that name no live entry.
+
+    Layer 4c only sees paths whose terminal is a relationship key, so an entry written
+    whole (a branch update on `entries.<name>`, an `add_new` mint, an archived scene)
+    carries its relationship maps unchecked — s165 stored 22 dangling of 85 element
+    relationships, 32 of 127 scene learned, 3 of 353 character knows. The entry itself
+    is still worth keeping, so an unresolvable key is dropped and a punctuation-only
+    variant is canonicalized onto the live key instead of rejecting the write.
+
+    Returns the number of keys changed.
+    """
+    if entry_cls is None or not isinstance(value, dict):
+        return 0
+    from ...utils.subject_names import dynamic_option_fields, live_referent_keys, referent_targets
+
+    fields = dynamic_option_fields(entry_cls)
+    if not fields:
+        return 0
+    changed = 0
+    for field_name, spec in fields.items():
+        mapping = value.get(field_name)
+        if not isinstance(mapping, dict):
+            continue
+        targets = referent_targets(spec)
+        if not targets:
+            continue
+        live = live_referent_keys(all_subjects_data, turn_new_entries, targets)
+        if not live:
+            continue
+        for key in list(mapping.keys()):
+            if not isinstance(key, str) or key.startswith("_"):
+                continue
+            canonical, _hits = resolve_live_referent(key, live)
+            if canonical == key:
+                continue
+            if canonical is None:
+                mapping.pop(key, None)
+                changed += 1
+                if log_fn:
+                    log_fn(f"dropped dangling {field_name} referent '{key}'")
+            else:
+                mapping[canonical] = mapping.pop(key)
+                changed += 1
+                if log_fn:
+                    log_fn(f"canonicalized {field_name} referent '{key}' -> '{canonical}'")
+    return changed
+
+
 def _retarget_dict_key(d: dict, key: Any, data: dict) -> None:
     """Retarget a single dangling dict key onto its canonical form, in place.
 
