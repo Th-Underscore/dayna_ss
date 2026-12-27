@@ -806,6 +806,46 @@ the seed-148 run before moving them to the validated list.
   words (`_REPLY_ECHO_SPAN`); `reply_flags` (`thinking_tag`, `echo_cross`, `echo_self`,
   `empty`) is present on every turn; a reasoning-only reply is retried, never published.
 
+### Branch-update hardening checks (every run until moved to Validated)
+
+What the hardening work (referent enforcement, sequential patch validation, prompt supply) must
+keep showing. Greps are against the run log unless noted; the snapshot sweep is the per-turn
+`turn_NNN/state_snapshot` JSON.
+
+- **Referent rejections are genuine only.** `is not a live <subject> entry` should name phantom
+  slugs, never a punctuation/case variant of a live key (those canonicalize instead and log
+  `Canonicalizing relationship key: <old> -> '<live>'`); a key that lives in another subject
+  reports `'<key>' is a <type> entry, not a <type> entry`. Expect 0 rejection lines whose
+  referent normalizes equal to a live key.
+- **No dangling relationship keys in the final snapshot.** For every declared
+  `relationship_format.<field>`, count keys that resolve (exact or alias) to no live entry in the
+  target subject: `characters.knows`, `groups.knows`, `characters.relationships`,
+  `characters.group_status`, `groups.characters`, `elements.relationships`, `elements.held_by`,
+  `elements.owned_by`, `elements.events`, `events.learned`, `events.participants`,
+  `events.setpieces`. Expect 0 in all of them — whole-entry writes are pruned, not just path ops.
+- **Relationship maps written one referent at a time.** A container write on a declared
+  relationship field is rejected (`one at a time`); `Applying update: knows` should stay in the
+  tens per run — a run with ~1 `knows` write collapses the knowledge relevance signal (s164).
+- **Knowledge never collapses.** `knowledge retrieved:` must not fall to 1 while the subject holds
+  many entries; the fail-open line (`relevance signal covers`) fires only when the score map
+  covers < 2 entries or < 25% of a subject, so it should be rare.
+- **Patch validation classes.** Expect 0 `is out of range`, 0 `does not name an existing entry`
+  (genuine over-indexing only), 0 `'-' appends to a list, but` on a map/object field that lands,
+  no literal `-` key in any map, no non-list `relationships.<name>` value. `Removing entry:` never
+  names a top-level `entries.<slug>` (inner-map removals only).
+- **Retry keeps the valid subset.** After a `path(s) failed validation` line, the applied updates
+  include the valid ones from the first attempt — no branch reduced to `No valid updates` over
+  one bad path.
+- **Prompt supply present.** In live prompts (oaiproxy): `REFERENT KEYS`, the `FIELD PATHS` block,
+  `New entries added this turn` / `New entries in <subject> this turn (tentative)`, the
+  `(in current scene)` cast roster, the `current_state` identity line. `knows_key_example` and
+  `traits.-` must be absent.
+- **Context ceiling.** `local_usage.max_prompt_tokens` vs `ctx_size` (65,536): count the turns over
+  budget and report the peak turn. s165 hit it on 25 of 75 turns (peak 122,456 at turn_072);
+  `context_budget_chars` is still 0 (off), so this is a report, not a pass/fail.
+- **Carried watch items.** Roster determiner share (contract <= 2 of 10), summaries still
+  pronoun-carrying, arcs gate (only fires past the chapter threshold).
+
 ### Open / watch list (carried from s145)
 
 - **Conditions accumulation** — conditions never resolve for the active cast (newcomer 14,

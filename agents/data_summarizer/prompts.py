@@ -20,12 +20,20 @@ from ...utils.helpers import (
 from ...utils.schema_parser import (
     ParsedSchemaClass,
 )
-from ...utils.subject_names import SUBJECTS, entries_of
+from ...utils.subject_names import (
+    SUBJECTS,
+    dynamic_option_fields,
+    entries_of,
+    live_referent_keys,
+    referent_subject_keys,
+    referent_targets,
+)
 
 from ...utils.data_expansion import _make_comments_inline
 
 from ..formatted_data import FormattedData
 from ...utils.log import log
+from .parsing import _normalize_entry_name
 from .turn import TurnCollaborator
 
 if False:  # forward refs only
@@ -33,6 +41,11 @@ if False:  # forward refs only
 
 
 RESTATE_MAP_THRESHOLD_CHARS = 10000
+
+
+# Referent-key list rendered in the branch-update prompt before it is relevance-gated.
+_DYNAMIC_OPTIONS_CAP = 60
+_FIELD_TYPES_CAP = 48
 
 
 class Prompts(TurnCollaborator):
@@ -63,6 +76,69 @@ class Prompts(TurnCollaborator):
             return set(rel[singular].keys())
 
         return None
+
+    def _new_entries_line(self, branch_name: str) -> str:
+        """Names minted this turn that the prompt for `branch_name` can legally reference.
+
+        Two sources, rendered as one block: this subject's own add_new mints (add_new
+        runs before the per-entry update prompts inside a subject pass -- s153:
+        add_new 21:03:11.531, first Character prompt 21:03:14.672) and whatever earlier
+        subjects minted this turn. The second set is what makes cross-subject
+        referencing possible without a subject reorder: processing order is the
+        `subjects` map order, so subjects that run later already see earlier mints.
+
+        Marked tentative because these entries were minted by an LLM query earlier in
+        the same pass, not corroborated against the story yet.
+
+        Returns "" when nothing was minted, so the template's {% if %} collapses the
+        block and static prompts stay byte-identical.
+        """
+        own = self._turn_new_entry_names(branch_name)
+        ledger = self.turn.turn_new_entries or {}
+        root = branch_name.split(".")[0]
+        others: dict[str, set[str]] = {}
+        if isinstance(ledger, dict):
+            for key, names in ledger.items():
+                if key == root or not names:
+                    continue
+                cleaned = {n for n in names if isinstance(n, str)}
+                if cleaned:
+                    others[str(key)] = cleaned
+
+        parts: list[str] = []
+        if own:
+            parts.append(self._format_name_list("New entries added this turn", own))
+        for key in sorted(others):
+            parts.append(
+                self._format_name_list(f"New entries in {key} this turn (tentative)", others[key])
+            )
+        return "\n".join(parts)
+
+    @staticmethod
+    def _format_name_list(label: str, names: set[str], cap: int = 40) -> str:
+        shown = sorted(names)
+        truncated = len(shown) > cap
+        shown = shown[:cap]
+        suffix = f", ... ({len(names) - cap} more)" if truncated else ""
+        return f"{label}: {', '.join(shown)}{suffix}"
+
+    def _turn_new_entry_names(self, branch_name: str) -> set[str]:
+        """Entry names recorded by add_new for `branch_name`'s subject, at any key granularity.
+
+        `new_entry_names` is keyed by the branch the mint was attributed to, which varies
+        (`characters.entries`, or a nested `knowledge.entries`), while the caller may hold
+        `characters`, `characters.entries` or a full entry path. Matching on the subject
+        root makes the lookup independent of that granularity.
+        """
+        ledger = self.turn.new_entry_names or {}
+        if not isinstance(ledger, dict):
+            return set()
+        root = branch_name.split(".")[0]
+        names: set[str] = set()
+        for key, value in ledger.items():
+            if str(key).split(".")[0] == root and value:
+                names.update(n for n in value if isinstance(n, str))
+        return names
 
     def _other_subject_entries(self, exclude_root: str) -> str:
         """Entry names tracked in the OTHER DSS subjects, for cross-subject dedup at mint time.
@@ -135,6 +211,104 @@ class Prompts(TurnCollaborator):
             if key in scene:
                 return set(scene[key])
         return set()
+
+    def _cast_roster(self) -> str:
+        """Retrieval-filtered entry roster for the cast subjects, with the authored
+        `now.who` cast marked.
+
+        Prompt templates get the same filtered roster the format templates render
+        (`scene_entities`). The mark comes from `now.who` because scene_entities
+        after assembly is the retrieved roster, not the authored cast.
+        """
+        try:
+            ctx = self.summarizer.last.context[0]
+        except (AttributeError, IndexError, KeyError):
+            return ""
+        who = SUBJECTS.scene_who(getattr(ctx, "current_scene", None) or {})
+        scene_entities = getattr(ctx, "scene_entities", None) or {}
+        lines: list[str] = []
+        for desc in SUBJECTS.cast_subjects():
+            names = sorted(str(n) for n in (scene_entities.get(desc.key) or []))
+            if not names:
+                continue
+            cast = {
+                _normalize_entry_name(item.get("name") if isinstance(item, dict) else item)
+                for item in (who.get(desc.key, []) or [])
+            }
+            cast.discard("")
+            rendered = [
+                f"{n} (in current scene)" if _normalize_entry_name(n) in cast else n
+                for n in names[:40]
+            ]
+            if len(names) > 40:
+                rendered.append(f"... ({len(names) - 40} more)")
+            lines.append(f"- {desc.key}: " + ", ".join(rendered))
+        return "\n".join(lines)
+
+    def _dynamic_options_block(self, schema_class) -> str:
+        """Legal referent keys for every dynamic-options relationship field (11.6.6).
+
+        The prompt side of the referent contract: the validator (Layer 4c) checks
+        existence against ALL live keys; this only shows the keys the model is most
+        likely to need. Full list while it is cheap; past the cap, graph-relevant keys
+        first (entry order as tiebreak).
+        """
+        fields = dynamic_option_fields(schema_class)
+        if not fields:
+            return ""
+        lines: list[str] = []
+        for field_name, spec in fields.items():
+            targets = referent_targets(spec)
+            if not targets:
+                continue
+            live = live_referent_keys(self.all_subjects_data, self._turn_new_entries, targets)
+            if not live:
+                continue
+            keys = sorted(live)
+            total = len(keys)
+            if total > _DYNAMIC_OPTIONS_CAP:
+                relevant = set()
+                for key in referent_subject_keys(spec):
+                    relevant |= self._get_relevance_names(key) or set()
+                keys = sorted(k for k in keys if k in relevant) + sorted(k for k in keys if k not in relevant)
+                keys = keys[:_DYNAMIC_OPTIONS_CAP]
+            more = f" ... ({total - len(keys)} more)" if total > len(keys) else ""
+            lines.append(f"  {field_name}: {', '.join(keys)}{more}")
+        if not lines:
+            return ""
+        return (
+            "REFERENT KEYS — a relationship key MUST be one of these live entries "
+            "(copy the key exactly; any other key is rejected):\n" + "\n".join(lines)
+        )
+
+    def _field_types_block(self, schema_class) -> str:
+        """Declared path form per field of this entry's schema.
+
+        The prompt-side twin of the Layer 2 container guard: `list` fields take an
+        index or `-`, `map` fields take a name, `object` fields take a field name.
+        Generated by walking the schema (`get_field_path_forms`), so the shape shown
+        is always the class being edited -- the static prose can only give generic
+        examples, and a wrong one (a map field offered as the list example) is what
+        produced the `events.-` rejections in s164.
+        """
+        if schema_class is None:
+            return ""
+        try:
+            forms = self.schema_parser.get_field_path_forms(schema_class)
+        except Exception as e:
+            log.debug(f"field path forms unavailable: {e}")
+            return ""
+        if not forms:
+            return ""
+        lines = [f"  {path}: {kind} -> {form}" for path, kind, form in forms]
+        if len(lines) > _FIELD_TYPES_CAP:
+            lines = lines[:_FIELD_TYPES_CAP] + [f"  ... ({len(forms) - _FIELD_TYPES_CAP} more)"]
+        return (
+            "FIELD PATHS — the declared shape of this entry's container and object fields "
+            "(a list takes an index or '-' to append; a map takes a <key>, never '-' or an "
+            "index; an unlisted field is a scalar and takes the bare field name):\n"
+            + "\n".join(lines)
+        )
 
     def _build_subject_routing_guide(self, subject_name: str) -> str:
         """Compose a dynamic routing block listing every subject and what belongs in each.
@@ -544,8 +718,12 @@ class Prompts(TurnCollaborator):
             "schema_snippet": schema_snippet_str,
             "example_json": example_json_str,
             "enum_constraints": enum_constraints,
+            "dynamic_options": lambda: self._dynamic_options_block(target_schema_or_type),
+            "field_types": lambda: self._field_types_block(target_schema_or_type),
             "branch_list": branch_list_str,
             "other_branch_lists": lambda: self._other_subject_entries(item_name.split(".")[0]),
+            "new_entries": lambda: self._new_entries_line(item_name),
+            "cast_roster": lambda: self._cast_roster(),
             "user_input": self.user_input,
             "output": self.output,
             "exchange": lambda: self.summarizer.format_dialogue(self.custom_state, [[self.user_input, self.output]], len(getattr(self, "real_history", None) or [])),

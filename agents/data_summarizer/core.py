@@ -102,6 +102,12 @@ class DataSummarizer:
         # (a fresh entry needs initial population even if the selection call
         # did not name it).
         self._new_entry_names: dict[str, set[str]] = {}
+        # Names minted so far THIS TURN, across subjects, keyed by subject root.
+        # Unlike _new_entry_names (cleared per subject), this survives the whole
+        # pass: a referent minted while processing an earlier subject is what an
+        # entry prompt built later needs in order to name it. Turn-scoped so a
+        # name minted two turns ago is not advertised as new.
+        self._turn_new_entries: dict[str, set[str]] = {}
         # Snapshot of _{unit}_number fields at turn start, used to detect
         # which units were archived this turn (for dynamic on_{unit}_archived triggers).
         self._turn_start_numbers: dict[str, int] = {}
@@ -116,6 +122,7 @@ class DataSummarizer:
             real_history=real_history,
             entry_whitelists=self._entry_whitelists,
             new_entry_names=self._new_entry_names,
+            turn_new_entries=self._turn_new_entries,
             turn_start_numbers=self._turn_start_numbers,
         )
         self._collabs = None
@@ -141,6 +148,7 @@ class DataSummarizer:
                 real_history=getattr(self, "real_history", None),
                 entry_whitelists=getattr(self, "_entry_whitelists", {}),
                 new_entry_names=getattr(self, "_new_entry_names", {}),
+                turn_new_entries=getattr(self, "_turn_new_entries", {}),
                 turn_start_numbers=getattr(self, "_turn_start_numbers", {}),
             )
             self._turn = turn
@@ -601,6 +609,8 @@ class DataSummarizer:
 
             self._entry_whitelists.clear()
             self._new_entry_names.clear()
+            # Deliberately NOT clearing _turn_new_entries: it spans the whole turn
+            # so a later subject's prompts can reference earlier subjects' mints.
 
             subject_type = self.schema_parser.subjects.get(data_type)
             log.info(f"{_HILITE}Subject type for '{data_type}':{_RESET} {subject_type}")
@@ -809,30 +819,49 @@ class DataSummarizer:
         return valid_updates
 
     @staticmethod
+    def _pointer_keys(ptr: str) -> list[str]:
+        """Decode an RFC 6901 JSON Pointer into its key segments.
+
+        A model occasionally puts the native dotted path in an `op` record; split
+        it the dotted way rather than treating the whole path as one key.
+        """
+        if not ptr.startswith("/"):
+            return split_keys_to_list(ptr)
+        return [
+            seg.replace("~1", "/").replace("~0", "~")
+            for seg in ptr.lstrip("/").split("/")
+        ]
+
+    @staticmethod
     def _normalize_update_item(item) -> dict[str, Any] | None:
         """Normalize one update item: the native {path, value} form or an RFC 6902 op.
 
         A JSON Pointer path is kept as its decoded key list (`keys`) so keys
         containing dots or slashes survive; `path` is the dotted form for logs.
+        `move`/`copy` carry their decoded source pointer as `from_keys`.
         """
         if not isinstance(item, dict):
             return None
         op = item.get("op")
         if op is not None:
-            if op not in ("add", "replace", "remove"):
+            if op not in ("add", "replace", "remove", "move", "copy"):
                 return None
             ptr = item.get("path")
             if not isinstance(ptr, str):
                 return None
-            keys = [
-                seg.replace("~1", "/").replace("~0", "~")
-                for seg in ptr.lstrip("/").split("/")
-            ]
+            keys = DataSummarizer._pointer_keys(ptr)
+            norm: dict[str, Any] = {"path": ".".join(keys), "op": op, "keys": keys}
             if op == "remove":
-                return {"path": ".".join(keys), "value": None, "op": "remove", "keys": keys}
+                return {**norm, "value": None}
+            if op in ("move", "copy"):
+                src = item.get("from")
+                if not isinstance(src, str):
+                    return None
+                from_keys = DataSummarizer._pointer_keys(src)
+                return {**norm, "value": None, "from": ".".join(from_keys), "from_keys": from_keys}
             if "value" not in item:
                 return None
-            return {"path": ".".join(keys), "value": item["value"], "op": op, "keys": keys}
+            return {**norm, "value": item["value"]}
         if "path" in item and "value" in item:
             return item
         return None

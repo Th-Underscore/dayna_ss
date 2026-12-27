@@ -384,6 +384,12 @@ class ParsedSchemaClass:
                                 example_obj[field_name] = [f"<example_for_{str(item_type)}>"]
                         elif origin is dict and len(args) == 2:
                             key_example = f"{field_name}_key_example"
+                            rel_spec = (self.relationship_format or {}).get(field_name)
+                            if isinstance(rel_spec, dict) and rel_spec.get("dynamic_options"):
+                                target = rel_spec.get("target_type")
+                                targets = target if isinstance(target, list) else [target]
+                                targets = [str(t) for t in targets if t]
+                                key_example = f"<existing_{'|'.join(targets)}_key>"
 
                             value_type = args[1]
                             if isinstance(value_type, ParsedSchemaClass):
@@ -824,6 +830,84 @@ class SchemaParser:
             walk(main, "")
 
         return constraints
+
+    def get_field_path_forms(
+        self, root_schema_or_type: ParsedSchemaClass | type | str, max_depth: int = 3
+    ) -> list[tuple[str, str, str]]:
+        """Declared path form for every container and object field of the target schema.
+
+        Walks the resolved JSON schema the same way `get_enum_constraints` does and
+        returns `(path, kind, form)` per container/object field, where `kind` is one of
+        `list`, `map`, `object` and `form` is the literal shape to write::
+
+            [("traits", "map", "traits.<key>"),
+             ("relationships", "map", "relationships.<key>"),
+             ("relationships.<key>", "list", "relationships.<key>.0 … relationships.<key>.- (append)"),
+             ("relationships.<key>.<index>", "object", ".relation, .status, .importance"),
+             ("milestones", "list", "milestones.0 … milestones.- (append)")]
+
+        Scalar fields are omitted: they take the bare field name. A map key is a name
+        (`<key>`), a list index is an integer (`<index>`), and only a list accepts `-` —
+        the prompt-side twin of the Layer 2 container guard.
+        """
+        schema = self.get_relevant_json_schema_definitions(root_schema_or_type)
+        definitions = schema.get("definitions", {})
+
+        main = schema.get("main_schema", {})
+        if "$ref" in main:
+            root_name = main["$ref"].split("/")[-1]
+        else:
+            root_name = None
+
+        forms: list[tuple[str, str, str]] = []
+
+        def classify(node: dict) -> str:
+            if "properties" in node:
+                return "object"
+            if "additionalProperties" in node:
+                return "map"
+            if node.get("type") == "array" or "items" in node:
+                return "list"
+            return "scalar"
+
+        def walk(node: Any, path: str, depth: int, seen: frozenset):
+            if not isinstance(node, dict) or depth > max_depth:
+                return
+            if "$ref" in node:
+                ref_name = node["$ref"].split("/")[-1]
+                if ref_name in seen or ref_name not in definitions:
+                    return
+                walk(definitions[ref_name], path, depth, seen | {ref_name})
+                return
+            kind = classify(node)
+            if kind == "scalar":
+                return
+            if path:
+                if kind == "list":
+                    form = f"{path}.0 … {path}.- (append)"
+                elif kind == "map":
+                    form = f"{path}.<key>"
+                else:
+                    form = ", ".join(
+                        f".{name}" for name in node["properties"] if not str(name).startswith("_")
+                    )
+                forms.append((path, kind, form))
+            if kind == "object":
+                for prop_name, prop_schema in node["properties"].items():
+                    if str(prop_name).startswith("_"):
+                        continue
+                    walk(prop_schema, f"{path}.{prop_name}" if path else prop_name, depth + 1, seen)
+            elif kind == "map":
+                walk(node["additionalProperties"], f"{path}.<key>" if path else "<key>", depth + 1, seen)
+            elif kind == "list":
+                walk(node.get("items"), f"{path}.<index>" if path else "<index>", depth + 1, seen)
+
+        if root_name and root_name in definitions:
+            walk(definitions[root_name], "", 0, frozenset({root_name}))
+        elif not root_name:
+            walk(main, "", 0, frozenset())
+
+        return forms
 
     def _collect_refs_from_schema_part(
         self, schema_part: Any, queue: list[str], visited: set[str], all_definition_keys: set[str]

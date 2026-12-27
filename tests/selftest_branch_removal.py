@@ -80,8 +80,8 @@ native = ds._parse_llm_field_updates(json.dumps([{"path": "status", "value": "x"
 chk("the native path/value form still parses", len(native) == 1 and native[0]["value"] == "x")
 full = ds._parse_llm_field_updates(json.dumps({"entries": {"a": {"status": "x"}}}), "characters")
 chk("a full-container response is still not an update list", full == [], str(full))
-bad = ds._parse_llm_field_updates(json.dumps([{"op": "move", "path": "/a/b"}]), "characters")
-chk("an unknown op is rejected", bad == [], str(bad))
+bad = ds._parse_llm_field_updates(json.dumps([{"op": "test", "path": "/a/b", "value": 1}]), "characters")
+chk("an unsupported op is rejected", bad == [], str(bad))
 
 
 # --- validation ---------------------------------------------------------------------------
@@ -108,6 +108,35 @@ chk("a remove op on a private path is rejected", not valid and bool(errors), f"{
 valid, errors = validate([{"path": "status", "value": None}])
 chk("a null on a plain field stays a normal null value",
     len(valid) == 1 and not valid[0].get("remove") and valid[0]["value"] is None, f"{valid} {errors}")
+
+
+# --- relationship containers are written one referent at a time ----------------------------
+# Re-emitting the whole map forces the model to reproduce every key from memory; that is
+# where the fabricated referents and the empty wipes (`knows == {}`) came from.
+valid, errors = validate([{"path": "knows", "value": {}}])
+chk("an empty whole-map write on knows is rejected", not valid and bool(errors), f"{valid} {errors}")
+
+valid, errors = validate([{"path": "knows", "value": {"a": "knows", "b": "believes"}}])
+chk("a full whole-map write on knows is rejected", not valid and bool(errors), f"{valid} {errors}")
+
+valid, errors = validate([{"op": "replace", "path": "/knows", "value": {}}])
+chk("an RFC 6902 replace of the knows map is rejected too",
+    not valid and bool(errors), f"{valid} {errors}")
+
+valid, errors = validate([{"path": "knows.halvard_stud_name", "value": "knows"}])
+chk("a single knows referent is still accepted",
+    len(valid) == 1 and not errors and valid[0]["path"] == "knows.halvard_stud_name", f"{valid} {errors}")
+
+valid, errors = validate([{"path": "knows.damp_wick", "value": None}])
+chk("a single knows referent can still be removed",
+    len(valid) == 1 and valid[0].get("remove") is True and not errors, f"{valid} {errors}")
+
+valid, errors = validate([{"path": "goals", "value": {}}])
+chk("a non-relationship container is not restricted", len(valid) == 1 and not errors, f"{valid} {errors}")
+
+valid, errors = validate([{"path": "knows", "value": {}}], data={"knows": {}, "status": "x"})
+chk("the guard does not depend on the map being non-empty",
+    not valid and bool(errors), f"{valid} {errors}")
 
 many = [{"op": "remove", "path": f"/goals/g{i}"} for i in range(21)]
 valid, errors = validate(many)

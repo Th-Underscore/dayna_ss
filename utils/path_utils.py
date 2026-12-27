@@ -86,7 +86,9 @@ def recursive_set(data: dict | list, keyList: Iterable, value: Any) -> None:
         if isinstance(current_level, dict):
             is_value_exists = key in current_level
         if isinstance(current_level, list):
-            if isinstance(key, str) and key.isdigit():
+            if key == "-":
+                key = len(current_level)  # RFC 6901 append token
+            elif isinstance(key, str) and key.isdigit():
                 key = int(key)
             elif not isinstance(key, int):
                 raise TypeError(f"Cannot use non-integer key '{key}' on a list.")
@@ -103,7 +105,8 @@ def recursive_set(data: dict | list, keyList: Iterable, value: Any) -> None:
                 next_key = keyList[i + 1]
                 if isinstance(next_key, TypedKey):
                     current_level[key] = next_key.type()
-                elif isinstance(next_key, str) and next_key.isdigit():
+                elif isinstance(next_key, str) and (next_key.isdigit() or next_key == "-"):
+                    # A numeric index or the '-' append token: the child is a list.
                     current_level[key] = []
                 else:
                     current_level[key] = {}
@@ -144,8 +147,8 @@ def merge_underscore_preserve(new_data: Any, old_data: Any) -> Any:
         return result
     elif isinstance(new_data, list):
         old_list = old_data if isinstance(old_data, list) else []
-        return [merge_underscore_preserve(n, o) if i < len(old_list) else strip_underscore_keys(n)
-                for i, (n, o) in enumerate(zip(new_data, old_list))]
+        return [merge_underscore_preserve(n, old_list[i]) if i < len(old_list) else strip_underscore_keys(n)
+                for i, n in enumerate(new_data)]
     return new_data
 
 

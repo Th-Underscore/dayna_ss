@@ -314,6 +314,21 @@ def _visit_strings(node, ctx: _StripCtx) -> int:
     return dropped
 
 
+def _strip_self_aliases(entities, alias_field: str = "aliases") -> int:
+    """Drop an alias that only restates the entry's own key (it resolves to nothing)."""
+    dropped = 0
+    for hid, row in entities:
+        aliases = row.get(alias_field) if isinstance(row, dict) else None
+        if not isinstance(aliases, list):
+            continue
+        own = canon_name(hid.split("\x00")[-1])
+        keep = [a for a in aliases if not (isinstance(a, str) and canon_name(a) == own)]
+        if len(keep) != len(aliases):
+            row[alias_field] = keep
+            dropped += len(aliases) - len(keep)
+    return dropped
+
+
 def _entity_hygiene_pass(entities, min_chars: int, near_ratio: float) -> int:
     """Single orchestrated sentence pass over every entity.
 
@@ -421,6 +436,7 @@ def clean_store(all_subjects_data, summarizer=None, peer_scope=True,
 
     stats = {
         "dropped_sentences": 0,
+        "self_aliases_removed": 0,
         "rel_rows_merged": 0,
         "rel_rows_pruned": 0,
         "rel_rows_capped": 0,
@@ -428,6 +444,8 @@ def clean_store(all_subjects_data, summarizer=None, peer_scope=True,
 
     stores = _subject_stores(all_subjects_data)
     universe = _collect_titles(all_subjects_data)
+
+    stats["self_aliases_removed"] = _strip_self_aliases(_entities(all_subjects_data))
 
     if peer_scope:
         stats["dropped_sentences"] = _entity_hygiene_pass(
@@ -444,12 +462,13 @@ def clean_store(all_subjects_data, summarizer=None, peer_scope=True,
             sanitize_relationships(entity_data, universe, cap, stats,
                                    prune_unknown=prune_unknown)
 
-    total = (stats["dropped_sentences"]
+    total = (stats["dropped_sentences"] + stats["self_aliases_removed"]
              + stats["rel_rows_merged"] + stats["rel_rows_pruned"]
              + stats["rel_rows_capped"])
     if total:
         log(f"Memory hygiene: {stats['dropped_sentences']} duplicate "
-            f"sentences removed, {stats['rel_rows_merged']} rel rows merged, "
+            f"sentences removed, {stats['self_aliases_removed']} self-aliases dropped, "
+            f"{stats['rel_rows_merged']} rel rows merged, "
             f"{stats['rel_rows_pruned']} junk-pruned, "
             f"{stats['rel_rows_capped']} capped")
     return stats

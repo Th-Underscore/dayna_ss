@@ -53,6 +53,34 @@ def entries_count(d):
     return 0
 
 
+def _norm_name(s):
+    s = str(s or "").lower().strip()
+    for art in ("a ", "an ", "the "):
+        if s.startswith(art):
+            s = s[len(art):]
+            break
+    return re.sub(r"[^a-z0-9]", "", s)
+
+
+def provisional_cast(scene, snapshot_dir: Path) -> list:
+    """Cast names in current_scene.now.who that resolve to no entry key."""
+    out = []
+    if not isinstance(scene, dict):
+        return out
+    who = (scene.get("now") or {}).get("who") or {}
+    for subj, items in who.items():
+        if not isinstance(items, list):
+            continue
+        data = load_json(snapshot_dir / f"{subj}.json")
+        entries = data.get("entries") if isinstance(data, dict) else None
+        keys = {_norm_name(k) for k in entries} if isinstance(entries, dict) else set()
+        for item in items:
+            name = item.get("name") if isinstance(item, dict) else item
+            if isinstance(name, str) and name and _norm_name(name) not in keys:
+                out.append((subj, name))
+    return out
+
+
 def who_names(scene, phase):
     out = []
     try:
@@ -174,9 +202,11 @@ def scan_turn_state(turn_dir: Path) -> dict | None:
         row["who_now"] = who_names(scene, "now")
         row["who_start"] = who_names(scene, "start")
         row["history_len"] = len(scene.get("_history", []) or [])
+        row["cast_provisional"] = provisional_cast(scene, ss)
     else:
         row.update({"scene_no": None, "chapter_no": None, "arc_no": None,
-                     "where": None, "who_now": [], "who_start": [], "history_len": 0})
+                     "where": None, "who_now": [], "who_start": [], "history_len": 0,
+                     "cast_provisional": []})
 
     if isinstance(gen, dict):
         row["synopsis_len"] = len(gen.get("synopsis", "") or "")
@@ -321,6 +351,15 @@ def write_state_section(L, run_dir: Path, turn_dirs: list[Path]):
                 flags.append(f"- **{t}**: MISSING {f}")
     L.append("\n".join(flags) + "\n" if flags else "- No anomalies detected.\n")
     L.append("")
+
+    # 9. Cast referents with no entry yet
+    L.append("## 9. Provisional Cast Referents (cast name resolves to no entry key)\n")
+    L.append("| Turn | Provisional |\n|------|-------------|\n")
+    for r in rows:
+        items = r.get("cast_provisional") or []
+        L.append(f"| {r['dir']} | {', '.join(f'{s}:{n}' for s, n in items) if items else '\u2205'} |\n")
+    L.append("")
+
 
 
 # ---------------------------------------------------------------------------

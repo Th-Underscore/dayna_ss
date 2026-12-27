@@ -87,6 +87,8 @@ stamped["scenes"] = {k: dict(v, _number=i) for i, (k, v) in enumerate(stamped["s
 r2 = compute_last_seen(stamped, {"_scene_number": 21})
 chk("a stamped _number takes precedence over node order", r2["Kira"]["scenes_since"] == 19,
     str(r2["Kira"]["scenes_since"]))
+chk("present_scene_numbers carries the stamped ordinals",
+    r2["Kira"]["present_scene_numbers"] == [1, 2], str(r2["Kira"]["present_scene_numbers"]))
 shuffled = {"scenes": dict(reversed(list(stamped["scenes"].items())))}
 chk("a scrambled dict still resolves the stamped ordinals",
     compute_last_seen(shuffled, {"_scene_number": 21})["Kira"]["scenes_since"] == 19)
@@ -159,6 +161,14 @@ chk("pluralizes for >1", '2 scenes ago ("A")' in plural_out)
 nomap = out.split("**NoMap**")[1].split("\n###")[0] if "**NoMap**" in out else ""
 chk("character absent from the map renders clean", "last in a scene" not in nomap and "Last scenes" not in nomap)
 chk("no unsubstituted jinja leaked", "{%" not in out and "{{" not in out)
+numbered = env.from_string(ft["characters"]).render(
+    data={"entries": {"Hi": dict(base)}},
+    _last_seen={"Hi": {"present_scenes": ["A", "B"], "present_scene_numbers": [7, 8],
+                    "scenes_since": 0}},
+    _stale_entities=[], path="characters",
+    defaults={"CharacterMap": {"importance_detail_threshold": 50}})
+chk("Last scenes carries the scene ordinal when supplied",
+    "Last scenes: A (scene 7); B (scene 8)" in numbered, numbered[:400])
 chk("groups template renders the same split", env.from_string(ft["groups"]).render(
     data={"entries": {"G": dict(base)}},
     _last_seen={"G": {"present_scenes": ["A"], "scenes_since": 4}},

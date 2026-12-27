@@ -209,7 +209,11 @@ def compute_last_seen(events: dict, current_scene: dict, tail: int = 3) -> dict:
             scene_number - ordinal
             if (scene_number is not None and ordinal is not None and ordinal <= scene_number) else None
         )
-        entry: dict = {"present_scenes": recent, "scenes_since": scenes_since}
+        entry: dict = {
+            "present_scenes": recent,
+            "present_scene_numbers": [scene_numbers.get(k) for k in recent],
+            "scenes_since": scenes_since,
+        }
         if name in known:
             entry["last_known"] = known[name][0]
             entry["last_known_is"] = known[name][1]
@@ -226,6 +230,7 @@ def compute_last_seen(events: dict, current_scene: dict, tail: int = 3) -> dict:
             continue
         result[name] = {
             "present_scenes": [],
+            "present_scene_numbers": [],
             "scenes_since": None,
             "last_known": key,
             "last_known_is": container_name,
@@ -483,6 +488,11 @@ class ContextEngine:
         tail_parts: list[str] = []
         late_parts: list[str] = []
         gi_template_rendered = False
+        _cast_provisional = {
+            name
+            for _names in (getattr(retrieval_context, "cast_provisional", None) or {}).values()
+            for name in _names
+        }
 
         for item in context_order:
             data_type = item.get("type")
@@ -530,7 +540,7 @@ class ContextEngine:
                 formatted = FormattedData(lines_data, data_type, parser=None, context_cache=self.last, extra_context=extra_context).st
             else:
                 extra_context = {"metadata": messages_metadata, "_stale_entities": stale_entities,
-                                 "_last_seen": last_seen}
+                                 "_last_seen": last_seen, "_cast_provisional": _cast_provisional}
                 formatted = FormattedData(data, data_type, self.last.schema_parser, context_cache=self.last, extra_context=extra_context, schema_type=attr_name, schema_class=item.get("schema")).st
 
             # Empty subjects render as a bare "<EMPTY>" placeholder — sending that
